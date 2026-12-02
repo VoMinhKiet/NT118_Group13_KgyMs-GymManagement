@@ -30,7 +30,7 @@ class ProfileFlowTest {
 
     private fun start(): StateRestorationTester {
         return StateRestorationTester(compose).also { tester ->
-            tester.setContent { KgyMsTheme { ProfileFlow() } }
+            tester.setContent { KgyMsTheme { ProfileFlow(initialProfile = com.kgyms.app.data.mock.MockMemberProfile) } }
         }
     }
 
@@ -183,7 +183,7 @@ class ProfileFlowTest {
         compose.setContent {
             val scope = rememberCoroutineScope()
             account = remember { MemberAccountState(MemberAccountSession(saved.uid, repository) { saved.uid }, scope, saved) }
-            CompositionLocalProvider(LocalMemberAccount provides account) { ProfileFlow() }
+            CompositionLocalProvider(LocalMemberAccount provides account) { ProfileFlow(initialProfile = com.kgyms.app.data.mock.MockMemberProfile) }
         }
         open(ProfileAction.EditProfile)
         compose.onNodeWithTag("profile_name").performTextReplacement("New display name")

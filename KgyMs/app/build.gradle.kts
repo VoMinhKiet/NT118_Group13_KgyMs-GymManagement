@@ -14,6 +14,12 @@ require(!(personalPlanEmulatorTests && memberIntegrationEmulatorTests)) {
 android {
     namespace = "com.kgyms.app"
 
+    // Dữ liệu giả dùng chung cho unit test và UI test, không nằm trong app.
+    sourceSets {
+        getByName("test").kotlin.directories.add("src/sharedTest/java")
+        getByName("androidTest").kotlin.directories.add("src/sharedTest/java")
+    }
+
     compileSdk {
         version = release(37)
     }

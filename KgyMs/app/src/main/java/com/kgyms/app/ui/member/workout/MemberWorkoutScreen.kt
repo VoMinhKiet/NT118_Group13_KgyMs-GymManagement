@@ -41,7 +41,6 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.kgyms.app.data.model.MemberWorkoutDataSource
-import com.kgyms.app.data.mock.MockMemberWorkoutDataSource
 import com.kgyms.app.data.model.VideoProvider
 import com.kgyms.app.data.model.VideoSourceUiModel
 import com.kgyms.app.data.model.WorkoutCatalog
@@ -62,8 +61,7 @@ internal fun MemberWorkoutScreen(entry: String, request: Int, onOverview: () -> 
         MemberDashboardAppearance {
             CompositionLocalProvider(LocalContentColor provides LocalProfilePalette.current.text) {
                 MemberWorkoutContent(entry, request, onOverview, onHome, onNutrition,
-                    dataSource ?: if (com.kgyms.app.ui.member.LocalMemberAccount.current == null) MockMemberWorkoutDataSource
-                        else com.kgyms.app.data.mock.ReferenceMemberWorkoutDataSource,
+                    dataSource ?: com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource,
                     catalog, onPlayVideo, owner, onCreatePersonalPlan)
             }
         }
@@ -393,7 +391,7 @@ private fun MemberWorkoutContent(entry: String, request: Int, onOverview: () -> 
 @Composable private fun TrainerEmptyPreview() {
     ProfileAppearance(false, "vi") {
         MemberWorkoutScreen("assigned", 0, {}, {},
-            catalog = MockMemberWorkoutDataSource.snapshot(System.currentTimeMillis()).copy(trainer = null, trainerPlan = null))
+            catalog = com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource.snapshot(System.currentTimeMillis()))
     }
 }
 

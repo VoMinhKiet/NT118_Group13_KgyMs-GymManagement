@@ -31,7 +31,7 @@ import com.kgyms.app.ui.member.profile.membershipState
 import com.kgyms.app.ui.member.profile.membershipSummaryText
 import com.kgyms.app.data.model.memberHome
 import com.kgyms.app.ui.member.LocalMemberAccount
-import com.kgyms.app.data.mock.createMockMemberHome
+import com.kgyms.app.data.reference.referenceMemberHome
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kgyms.app.viewmodel.home.MemberNotificationViewModel
 import com.kgyms.app.viewmodel.home.MemberNotificationUiState
@@ -54,7 +54,7 @@ private fun MemberHomeDashboard(
 ) {
     val preferences = LocalMemberPreferences.current
     val language = LocalProfileLanguage.current
-    // Refresh the sample week when an open screen crosses midnight/week boundaries.
+    // Refresh the week when an open screen crosses midnight/week boundaries.
     val clock by produceState(System.currentTimeMillis()) {
         while (true) { value = System.currentTimeMillis(); delay(60_000) }
     }
@@ -62,9 +62,9 @@ private fun MemberHomeDashboard(
     val baseHome = data ?: remember(account?.user, language, preferences?.weeklyTarget, clock) {
         if (account != null) (account.user ?: com.kgyms.app.data.model.User(uid = account.uid))
             .memberHome(language, preferences?.weeklyTarget ?: 0, clock)
-        else createMockMemberHome(language, preferences?.weeklyTarget ?: 0, clock)
+        else referenceMemberHome(language, preferences?.weeklyTarget ?: 0, clock)
     }
-    // Thông báo thật từ Firebase (notifications/{uid}) khi đã đăng nhập; chưa đăng nhập thì giữ dữ liệu mẫu.
+    // Thông báo thật từ Firebase (notifications/{uid}) khi đã đăng nhập; chưa đăng nhập thì để trống.
     val hasDefaultFirebase = remember {
         try { FirebaseApp.getInstance(); true } catch (_: IllegalStateException) { false }
     }
@@ -196,8 +196,8 @@ private fun HomePreviewDialog(
         title = { Text(title) },
         text = {
             Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (!(liveNotifications && key == "notifications")) {
-                    Text(tr("XEM TRƯỚC • DỮ LIỆU MẪU", "PREVIEW • SAMPLE DATA"),
+                if (key != "notifications") {
+                    Text(tr("NỘI DUNG THAM KHẢO", "REFERENCE CONTENT"),
                         style = MaterialTheme.typography.labelSmall, color = LocalProfilePalette.current.accent)
                 }
                 when {
@@ -228,9 +228,6 @@ private fun HomePreviewDialog(
                                 }
                             }
                             HorizontalDivider(color = LocalProfilePalette.current.border)
-                        }
-                        if (!liveNotifications) {
-                            Text(tr("Thông báo minh họa, không phải thông báo trực tiếp.", "These are sample notices, not live notifications."))
                         }
                     }
                     key == "pt" -> {

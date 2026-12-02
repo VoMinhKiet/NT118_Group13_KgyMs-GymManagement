@@ -9,7 +9,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import com.kgyms.app.data.mock.MockMemberProfile
+import com.kgyms.app.data.model.EmptyProfile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -104,7 +104,7 @@ internal class MemberAvatarState(
 }
 
 @Composable
-internal fun rememberMemberAvatarState(initialName: String = MockMemberProfile.name): MemberAvatarState {
+internal fun rememberMemberAvatarState(initialName: String = ""): MemberAvatarState {
     val account = LocalMemberAccount.current
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()

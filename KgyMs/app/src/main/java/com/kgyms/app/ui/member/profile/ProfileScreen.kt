@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kgyms.app.R
 import com.kgyms.app.ui.theme.KgyMsTheme
-import com.kgyms.app.data.mock.MockMemberProfile
+import com.kgyms.app.data.model.EmptyProfile
 import com.kgyms.app.data.model.ProfileUiData
 import com.kgyms.app.viewmodel.membership.MembershipUiState
 
@@ -49,7 +49,7 @@ import com.kgyms.app.viewmodel.membership.MembershipUiState
 fun ProfileScreen(
     onAction: (ProfileAction) -> Unit,
     modifier: Modifier = Modifier,
-    profile: ProfileUiData = MockMemberProfile,
+    profile: ProfileUiData = EmptyProfile,
     avatarUri: String? = null,
     membershipState: MembershipUiState? = null,
     bottomBar: @Composable () -> Unit = {},

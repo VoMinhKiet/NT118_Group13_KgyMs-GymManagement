@@ -39,7 +39,7 @@ internal object MockMemberWorkoutDataSource : MemberWorkoutDataSource {
                 if (confirmed) scheduled else null, if (confirmed) scheduled else null)
         }
         return WorkoutCatalog(exercises, workouts, sessions,
-            TrainerUiModel("trainer-huy", WorkoutMockData.trainer, "QH", WorkoutText("Sức mạnh & kỹ thuật", "Strength & technique")),
+            TrainerUiModel("trainer-huy", "Trần Quốc Huy", "QH", WorkoutText("Sức mạnh & kỹ thuật", "Strength & technique")),
             TrainerPlanUiModel("foundation-plan", "trainer-huy", WorkoutText("Xây nền tảng vững chắc", "Build a Strong Foundation"), at(0), sessions.filter { it.source == PlanSource.Trainer }.map { it.id }),
             listOf(TrainerMessageUiModel("m1", true, WorkoutText("Chào Minh Anh! Tuần này mình tập trung vào kỹ thuật và nhịp thở nhé.", "Hi Minh Anh! This week, let's focus on technique and breathing.")),
                 TrainerMessageUiModel("m2", false, WorkoutText("Em muốn xem lại động tác squat trước buổi tập.", "I'd like to review the squat before our session.")),
