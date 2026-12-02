@@ -38,12 +38,13 @@ internal fun HelpFaqScreen(onBack: () -> Unit, onContact: () -> Unit) {
     )
     val filtered = entries.filter { (it.category + " " + it.question + " " + it.answer).contains(search.trim(), ignoreCase = true) }
     ProfilePage(profileText("Trợ giúp & câu hỏi", "Help & FAQ"), onBack) {
-        ProfileHeading(profileText("Chúng tôi có thể giúp gì?", "How can we help?"))
         SupportTabs(true, onContact)
         ProfileField(profileText("Tìm kiếm", "Search"), search, { search = it }, "faq_search")
         filtered.forEach { entry ->
-            ProfileSettingRow(entry.category, profileText("Xem câu hỏi thường gặp", "View frequently asked questions")) {
-                expanded = if (expanded == entry.key) "" else entry.key
+            ProfileGroup {
+                ProfileSettingRow(entry.category, profileText("Xem câu hỏi thường gặp", "View frequently asked questions")) {
+                    expanded = if (expanded == entry.key) "" else entry.key
+                }
             }
             if (expanded == entry.key) ProfileCard {
                 Text(entry.question, color = LocalProfilePalette.current.accent)
@@ -80,7 +81,9 @@ internal fun ContactSupportScreen(
 
     ProfilePage(profileText("Liên hệ hỗ trợ", "Contact Support"), onBack) {
         SupportTabs(false, onFaq)
-        ProfileSettingRow(profileText("Hotline CSKH", "Customer Service Hotline"), uiState.hotlinePhone) { viewModel.onHotlineClick() }
+        ProfileGroup {
+            ProfileSettingRow(profileText("Hotline CSKH", "Customer Service Hotline"), uiState.hotlinePhone) { viewModel.onHotlineClick() }
+        }
         Text(profileText("Website và mạng xã hội chưa có địa chỉ hỗ trợ được cấu hình.",
             "Support website and social channels have no configured addresses."), color = LocalProfilePalette.current.muted)
     }
@@ -104,15 +107,9 @@ internal fun ContactSupportScreen(
 
 @Composable
 private fun SupportTabs(faqSelected: Boolean, onOtherTab: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        val faq = profileText("Câu hỏi", "FAQ")
-        val contact = profileText("Liên hệ", "Contact")
-        if (faqSelected) {
-            Text(faq, Modifier.weight(1f).padding(12.dp), color = LocalProfilePalette.current.accent)
-            ProfileChoice(contact, false, onOtherTab, Modifier.weight(1f))
-        } else {
-            ProfileChoice(faq, false, onOtherTab, Modifier.weight(1f))
-            Text(contact, Modifier.weight(1f).padding(12.dp), color = LocalProfilePalette.current.accent)
-        }
+    // Hai tab luôn cùng kiểu; chỉ tab đang chọn được tô sáng.
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ProfileChoice(profileText("Câu hỏi", "FAQ"), faqSelected, { if (!faqSelected) onOtherTab() }, Modifier.weight(1f).testTag("support_tab_faq"))
+        ProfileChoice(profileText("Liên hệ", "Contact"), !faqSelected, { if (faqSelected) onOtherTab() }, Modifier.weight(1f).testTag("support_tab_contact"))
     }
 }
