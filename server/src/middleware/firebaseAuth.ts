@@ -13,8 +13,9 @@ export function firebaseAuth(auth: AuthVerifier): RequestHandler {
       return;
     }
     try {
-      const { uid } = await auth.verifyIdToken(match[1]);
+      const { uid, authTime } = await auth.verifyIdToken(match[1]);
       res.locals.uid = uid;
+      res.locals.authTime = authTime;
     } catch {
       res.status(401).json({ error: 'unauthorized', message: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.' });
       return;

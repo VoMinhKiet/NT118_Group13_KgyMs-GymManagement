@@ -27,8 +27,9 @@ export const silentLogger = { info() {}, warn() {}, error() {} };
 export const fakeAuth: AuthVerifier = {
   async verifyIdToken(token) {
     if (!token.startsWith('token-')) throw new Error('bad token');
-    return { uid: token.slice('token-'.length) };
-  }
+    return { uid: token.slice('token-'.length), authTime: NOW / 1000 };
+  },
+  async deleteUser() {}
 };
 
 export function makeCtx(db: MemoryDb, now = NOW, push: PushSender = new FakePush()): Ctx & { setNow(ms: number): void } {

@@ -176,6 +176,26 @@ class FirebaseAuthService(
         check(firebaseAuth.currentUser?.uid == user.uid) { "Account changed" }
     }
 
+    /** Xác thực lại bằng mật khẩu và làm mới token (server yêu cầu vừa đăng nhập khi xóa tài khoản). */
+    suspend fun reauthenticateWithPassword(password: String) {
+        val user = firebaseAuth.currentUser
+            ?: throw IllegalStateException("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.")
+        val email = user.email
+            ?: throw IllegalStateException("Tài khoản không có email để xác thực.")
+        user.reauthenticate(EmailAuthProvider.getCredential(email, password)).await()
+        check(firebaseAuth.currentUser?.uid == user.uid) { "Account changed" }
+        user.getIdToken(true).await()
+    }
+
+    /** Như trên cho tài khoản Google; chọn nhầm tài khoản Google khác sẽ bị Firebase từ chối. */
+    suspend fun reauthenticateWithGoogle(idToken: String) {
+        val user = firebaseAuth.currentUser
+            ?: throw IllegalStateException("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.")
+        user.reauthenticate(GoogleAuthProvider.getCredential(idToken, null)).await()
+        check(firebaseAuth.currentUser?.uid == user.uid) { "Account changed" }
+        user.getIdToken(true).await()
+    }
+
     fun logout() {
         firebaseAuth.signOut()
     }

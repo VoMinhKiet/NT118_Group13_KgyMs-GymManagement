@@ -7,6 +7,7 @@ import com.kgyms.app.data.firebase.OnboardingMeasurements
 import com.kgyms.app.data.model.ActivityLogAction
 import com.kgyms.app.data.model.User
 import com.kgyms.app.data.push.PushTokenRepository
+import com.kgyms.app.data.server.KgyMsServerService
 import com.google.firebase.auth.FirebaseUser
 import com.kgyms.app.utils.PasswordPolicy
 import kotlinx.coroutines.CancellationException
@@ -31,7 +32,8 @@ class AuthRepository(
     private val authService: FirebaseAuthService = FirebaseAuthService(),
     private val userService: FirestoreService = FirestoreService(),
     private val activityLogRepository: ActivityLogRepository = ActivityLogRepository(),
-    private val pushTokens: PushTokenRepository = PushTokenRepository()
+    private val pushTokens: PushTokenRepository = PushTokenRepository(),
+    private val server: Lazy<KgyMsServerService> = lazy { KgyMsServerService() }
 ) {
     suspend fun login(
         email: String,
@@ -303,6 +305,23 @@ class AuthRepository(
         }
         authService.changePassword(currentPassword, newPassword)
         activityLogRepository.log(ActivityLogAction.ACCOUNT, "đổi mật khẩu")
+    }
+
+    /** Xóa tài khoản đang đăng nhập: xác thực lại rồi nhờ server xóa dữ liệu và tài khoản. */
+    suspend fun deleteAccountWithPassword(password: String) {
+        authService.reauthenticateWithPassword(password)
+        deleteOnServer()
+    }
+
+    suspend fun deleteAccountWithGoogle(idToken: String) {
+        authService.reauthenticateWithGoogle(idToken)
+        deleteOnServer()
+    }
+
+    private suspend fun deleteOnServer() {
+        server.value.deleteAccount()
+        // Tài khoản không còn nữa: bỏ phiên cục bộ.
+        authService.logout()
     }
 
     suspend fun completeOnboarding(

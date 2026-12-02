@@ -27,6 +27,8 @@ import com.kgyms.app.data.local.FitnessGoalPreferences
 import com.kgyms.app.data.repository.UserRepository
 import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.kgyms.app.viewmodel.profile.ChangePasswordViewModel
+import com.kgyms.app.viewmodel.profile.DeleteAccountViewModel
+import com.kgyms.app.viewmodel.membership.MembershipValidity
 import com.kgyms.app.viewmodel.profile.EmailChangeError
 
 internal enum class ProfileDestination {
@@ -97,7 +99,7 @@ private fun ProfileFlowContent(
     val dark = sharedPreferences?.dark ?: standaloneDark
     val language = sharedPreferences?.language ?: standaloneLanguage
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
-    var showDeletionHelp by rememberSaveable { mutableStateOf(false) }
+    var showDeleteAccount by rememberSaveable { mutableStateOf(false) }
     var message by rememberSaveable { mutableStateOf<String?>(null) }
     val holder = key(account?.uid) { rememberSaveableStateHolder() }
     var savingEmail by remember(account?.uid) { mutableStateOf(false) }
@@ -249,8 +251,8 @@ private fun ProfileFlowContent(
                             }
                         },
                     )
-                    ProfileDestination.Notifications -> NotificationSettingsScreen(back, account?.uid)
-                    ProfileDestination.Settings -> SettingsScreen(dark, language, back, navigate) { showDeletionHelp = true }
+                    ProfileDestination.Notifications -> NotificationSettingsScreen(back, account?.uid) { ProfileNotificationInbox(account?.uid) }
+                    ProfileDestination.Settings -> SettingsScreen(dark, language, back, navigate) { showDeleteAccount = true }
                     ProfileDestination.Password -> ChangePasswordScreen(back, onMessage = { message = it },
                         viewModel = viewModel<ChangePasswordViewModel>(key = "profile-password-${account?.uid.orEmpty()}"))
                     ProfileDestination.Appearance -> ThemeLanguageScreen(dark, language, back) { nextDark, nextLanguage ->
@@ -271,19 +273,17 @@ private fun ProfileFlowContent(
                 }
             }
         }
-        if (showDeletionHelp) {
-            AlertDialog(
-                onDismissRequest = { showDeletionHelp = false },
-                title = { Text(profileText("Trợ giúp xóa tài khoản", "Account deletion help")) },
-                text = { Text(profileText("Chưa thể xóa tài khoản trong ứng dụng. Liên hệ hỗ trợ để hỏi về quy trình.",
-                    "Account deletion is unavailable in the app. Contact support to ask about the process.")) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        showDeletionHelp = false
-                        navigate(ProfileDestination.Contact)
-                    }, modifier = Modifier.testTag("profile_deletion_contact")) { Text(profileText("Liên hệ", "Contact support")) }
+        if (showDeleteAccount) {
+            DeleteAccountDialog(
+                hasActivePackage = membershipState.owned.any {
+                    it.validity == MembershipValidity.Active || it.validity == MembershipValidity.NotStarted || it.validity == MembershipValidity.Frozen
                 },
-                dismissButton = { TextButton(onClick = { showDeletionHelp = false }) { Text(profileText("Đóng", "Close")) } },
+                onDismiss = { showDeleteAccount = false },
+                onDeleted = {
+                    showDeleteAccount = false
+                    onLogout?.invoke()
+                },
+                viewModel = viewModel<DeleteAccountViewModel>(key = "profile-delete-${account?.uid.orEmpty()}"),
             )
         }
         if (confirmLogout && onLogout != null) {
