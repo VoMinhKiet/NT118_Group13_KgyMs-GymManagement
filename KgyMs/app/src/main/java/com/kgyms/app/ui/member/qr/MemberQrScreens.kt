@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 import com.kgyms.app.data.model.SpecialPackages
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.profileText as tr
+import com.kgyms.app.viewmodel.qr.CheckInAccess
 import com.kgyms.app.viewmodel.qr.CheckInOutcome
 import com.kgyms.app.viewmodel.qr.QrCheckInPhase
 import com.kgyms.app.viewmodel.qr.QrCheckInResultUi
@@ -70,7 +71,8 @@ internal fun MemberQrScreen(onHome: () -> Unit) {
         )
         QrPage.CheckIn -> QrCheckInScreen(
             onBack = { pageName = QrPage.Hub.name },
-            onBuyDayPass = { preselect = SpecialPackages.DAY_PASS; pageName = QrPage.Payment.name }
+            onBuyDayPass = { preselect = SpecialPackages.DAY_PASS; pageName = QrPage.Payment.name },
+            onViewPackages = { preselect = null; pageName = QrPage.Payment.name }
         )
         QrPage.Payment -> QrPaymentScreen(
             preselectPackageId = preselect,
@@ -169,9 +171,11 @@ private fun QrHub(onCheckIn: () -> Unit, onPayment: () -> Unit, onHome: () -> Un
 private fun QrCheckInScreen(
     onBack: () -> Unit,
     onBuyDayPass: () -> Unit,
+    onViewPackages: () -> Unit,
     viewModel: QrCheckInViewModel = viewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    val access by viewModel.access.collectAsState()
     val context = LocalContext.current
     val p = LocalProfilePalette.current
 
@@ -182,15 +186,29 @@ private fun QrCheckInScreen(
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         hasPermission = granted
     }
-    LaunchedEffect(Unit) {
-        viewModel.scanAgain()
-        if (!hasPermission && !askedOnce) {
+    LaunchedEffect(Unit) { viewModel.scanAgain() }
+    // Chỉ xin quyền camera khi tài khoản được phép quét.
+    LaunchedEffect(access) {
+        if (access == CheckInAccess.Allowed && !hasPermission && !askedOnce) {
             askedOnce = true
             permissionLauncher.launch(Manifest.permission.CAMERA)
         }
     }
 
     QrPageScaffold(tr("Điểm danh", "Check-in"), "qr_checkin_screen", onBack, tr("Quay lại", "Back")) {
+        // Đã có kết quả thì giữ kết quả, kể cả khi gói vừa đổi.
+        if (access != CheckInAccess.Allowed && state.phase == QrCheckInPhase.Scanning) {
+            if (access == CheckInAccess.Checking) {
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = p.accent) }
+            } else QrCard(Modifier.testTag("qr_checkin_locked"), border = p.accent) {
+                Text(tr("Bạn chưa đăng ký gói tập", "You don't have a package yet"), style = MaterialTheme.typography.titleMedium)
+                Text(tr("Cần một gói tập còn hạn hôm nay để quét mã điểm danh.", "You need a package valid today to scan the check-in code."), color = p.muted)
+                QrPrimaryButton(tr("Xem gói tập", "View packages"), onViewPackages)
+                OutlinedButton(onClick = onBuyDayPass, modifier = Modifier.fillMaxWidth()) { Text(tr("Mua vé ngày", "Buy day pass")) }
+            }
+            return@QrPageScaffold
+        }
+
         if (!hasPermission) {
             QrCard {
                 Text(tr("Cần quyền camera", "Camera permission needed"), style = MaterialTheme.typography.titleMedium)
@@ -253,7 +271,7 @@ private fun CheckInResultCard(result: QrCheckInResultUi, onScanAgain: () -> Unit
             tr("Mã đổi mỗi 30 giây. Hãy quét mã mới trên màn hình ở quầy.", "The code changes every 30 seconds. Scan the current one at the desk.")
         CheckInOutcome.StaffNotRequired -> tr("Không cần điểm danh", "No check-in needed") to
             tr("Tài khoản admin và PT không cần điểm danh.", "Admin and trainer accounts don't need to check in.")
-        CheckInOutcome.NoActiveMembership -> tr("Chưa có gói đang hoạt động", "No active membership") to
+        CheckInOutcome.NoActiveMembership -> tr("Bạn chưa đăng ký gói tập", "You don't have a package yet") to
             tr("Bạn cần gói tập còn hạn hôm nay để vào phòng gym. Có thể mua vé ngày 5.000đ.",
                 "You need a membership valid today. You can buy a 5,000đ day pass.")
     }

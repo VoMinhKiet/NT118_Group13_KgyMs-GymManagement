@@ -8,6 +8,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,6 +41,9 @@ sealed interface QrCheckInPhase {
     data class Failed(val message: String) : QrCheckInPhase
 }
 
+/** Quyền mở camera theo gói tập. */
+enum class CheckInAccess { Checking, Allowed, NoMembership }
+
 data class QrCheckInUiState(val phase: QrCheckInPhase = QrCheckInPhase.Scanning) {
     val isScanning: Boolean get() = phase == QrCheckInPhase.Scanning
     val showCamera: Boolean get() = phase == QrCheckInPhase.Scanning || phase == QrCheckInPhase.Processing
@@ -51,6 +55,22 @@ class QrCheckInViewModel(
 
     private val _state = MutableStateFlow(QrCheckInUiState())
     val state: StateFlow<QrCheckInUiState> = _state.asStateFlow()
+
+    private val _access = MutableStateFlow(CheckInAccess.Checking)
+    val access: StateFlow<CheckInAccess> = _access.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            repository.observeCanScan().collect { allowed ->
+                _access.value = if (allowed) CheckInAccess.Allowed else CheckInAccess.NoMembership
+            }
+        }
+        // Mất mạng thì không chờ mãi: mở camera, server sẽ trả lời khi quét.
+        viewModelScope.launch {
+            delay(ACCESS_TIMEOUT_MS)
+            _access.compareAndSet(CheckInAccess.Checking, CheckInAccess.Allowed)
+        }
+    }
 
     /** Camera gọi liên tục mỗi khung hình đọc được mã; chỉ xử lý mã đầu tiên. */
     fun onCodeScanned(raw: String) {
@@ -85,6 +105,10 @@ class QrCheckInViewModel(
         CheckInResult.InvalidCode -> QrCheckInResultUi(CheckInOutcome.InvalidCode)
         CheckInResult.StaffNotRequired -> QrCheckInResultUi(CheckInOutcome.StaffNotRequired)
         CheckInResult.NoActiveMembership -> QrCheckInResultUi(CheckInOutcome.NoActiveMembership)
+    }
+
+    private companion object {
+        const val ACCESS_TIMEOUT_MS = 8_000L
     }
 
     private fun hhmm(millis: Long) = SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(millis))
