@@ -26,8 +26,9 @@ fun KgyMsButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     backgroundColor: Color = MaterialTheme.colorScheme.primary,
-    textColor: Color = MaterialTheme.colorScheme.onPrimary,
     isOutlined: Boolean = false,
+    // Nút viền nằm trên nền trang nên chữ/viền theo màu chữ của nền; màu trắng sẽ chìm vào nền sáng.
+    textColor: Color = if (isOutlined) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onPrimary,
     enabled: Boolean = true
 ) {
     if (isOutlined) {
