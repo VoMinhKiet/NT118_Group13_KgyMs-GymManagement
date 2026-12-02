@@ -1,12 +1,15 @@
 package com.kgyms.app.data.cloudinary
 
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -54,6 +57,28 @@ class CloudinaryService {
         }
     }
 
+    /**
+     * Đọc video theo từng khối để không nạp cả file vào bộ nhớ.
+     * [onProgress] nhận 0..100 và được gọi trên luồng IO.
+     */
+    suspend fun uploadVideo(length: Long, open: () -> InputStream, onProgress: (Int) -> Unit): String =
+        upload("video", VIDEO_PRESET, length) { output ->
+            open().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                var sent = 0L
+                var percent = -1
+                while (true) {
+                    coroutineContext.ensureActive()
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    output.write(buffer, 0, read)
+                    sent += read
+                    val next = (sent * 100 / length).toInt().coerceIn(0, 100)
+                    if (next != percent) { percent = next; onProgress(next) }
+                }
+            }
+        }
+
     /** Tải ảnh đại diện về để lưu cache trên máy. */
     suspend fun download(url: String): ByteArray = withContext(Dispatchers.IO) {
         require(url.startsWith("https://")) { "Unsupported avatar URL" }
@@ -76,5 +101,6 @@ class CloudinaryService {
     private companion object {
         const val CLOUD_NAME = "lmt9bi0c"
         const val AVATAR_PRESET = "kgyms_avatar"
+        const val VIDEO_PRESET = "kgyms_video"
     }
 }

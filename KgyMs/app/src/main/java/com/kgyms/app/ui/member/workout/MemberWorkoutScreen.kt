@@ -40,6 +40,8 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.kgyms.app.ui.components.InlineExerciseVideo
+import com.kgyms.app.ui.components.VideoLabels
 import com.kgyms.app.data.model.MemberWorkoutDataSource
 import com.kgyms.app.data.model.VideoProvider
 import com.kgyms.app.data.model.VideoSourceUiModel
@@ -94,6 +96,7 @@ private fun MemberWorkoutContent(entry: String, request: Int, onOverview: () -> 
     var category by rememberSaveable { mutableStateOf("") }
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
+    val videos = LocalExerciseVideos.current?.videos?.collectAsState()?.value.orEmpty()
     val scrollHolder = rememberSaveableStateHolder()
     LaunchedEffect(request) { if (handled != request) { stack = listOf(entry); handled = request; dialog = null } }
     val clock by produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); delay(60_000) } }
@@ -231,12 +234,22 @@ private fun MemberWorkoutContent(entry: String, request: Int, onOverview: () -> 
                     }
                     exercise != null -> {
                         item {
-                            if (exercise.video.provider == VideoProvider.Unavailable) {
+                            val uploaded = videos[exercise.id]
+                            var playing by rememberSaveable(exercise.id) { mutableStateOf(false) }
+                            if (uploaded != null && playing) {
+                                InlineExerciseVideo(uploaded, VideoLabels(
+                                    fullscreen = tr("Toàn màn hình", "Fullscreen"),
+                                    exitFullscreen = tr("Thu nhỏ", "Exit fullscreen"),
+                                    paused = tr("Chạm để phát", "Tap to play"),
+                                    error = tr("Không phát được video. Kiểm tra mạng rồi thử lại.", "Could not play the video. Check your connection and retry."),
+                                ), Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(24.dp)))
+                            } else if (exercise.video.provider == VideoProvider.Unavailable && uploaded == null) {
                                 Image(painterResource(exercise.thumbnailRes), null, Modifier.fillMaxWidth().aspectRatio(16f / 9f)
                                     .clip(RoundedCornerShape(24.dp)), contentScale = ContentScale.Crop)
                                 Text(tr("Chưa có video. Xem hướng dẫn bên dưới.", "Video unavailable. See the written instructions below."), color = p.muted)
                             } else Surface(onClick = {
-                                if (!exercise.video.sourceUrl.isNullOrBlank() && onPlayVideo != null) {
+                                if (uploaded != null) playing = true
+                                else if (!exercise.video.sourceUrl.isNullOrBlank() && onPlayVideo != null) {
                                     runCatching { onPlayVideo(exercise.video) }.onFailure { dialog = "video:${exercise.id}" }
                                 } else dialog = "video:${exercise.id}"
                             }, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().testTag("exercise_play")) {

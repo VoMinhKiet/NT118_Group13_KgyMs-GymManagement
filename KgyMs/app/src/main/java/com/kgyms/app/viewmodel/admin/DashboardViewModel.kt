@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 
 /** Nơi một mục trên Dashboard dẫn tới (UI tự đổi sang route điều hướng). */
 enum class AdminDestination {
-    Revenue, Members, Traffic, Staff, Assets, Packages, Invoice, Complaints, Notifications, ActivityLogs
+    Revenue, Members, Traffic, Staff, Assets, Packages, Invoice, Complaints, Notifications, ActivityLogs, Exercises
 }
 
 data class AlertUi(val text: String, val action: String, val tone: AdminTone, val target: AdminDestination)
@@ -115,7 +115,8 @@ class DashboardViewModel(
             ModuleUi("Thông báo", "$broadcastsCount lần đã gửi",
                 if (reminderEnabled) "Nhắc hạn: bật (${reminderDays.replace(",", ", ")} ngày)" else "Nhắc hạn: tắt",
                 AdminTone.Positive, AdminDestination.Notifications),
-            ModuleUi("Nhật ký", "$logsToday hôm nay", "Xem toàn bộ hoạt động", AdminTone.Neutral, AdminDestination.ActivityLogs)
+            ModuleUi("Nhật ký", "$logsToday hôm nay", "Xem toàn bộ hoạt động", AdminTone.Neutral, AdminDestination.ActivityLogs),
+            ModuleUi("Bài tập", "Video hướng dẫn", "Tải lên, thay hoặc gỡ", AdminTone.Brand, AdminDestination.Exercises)
         ),
         recentLogs = recentLogs.map { RecentLogUi(it.title, it.createdAt) }
     )

@@ -27,6 +27,7 @@ import com.kgyms.app.ui.admin.components.AdminBottomBar
 import com.kgyms.app.ui.admin.components.AdminColors
 import com.kgyms.app.ui.admin.components.AdminTopBar
 import com.kgyms.app.ui.admin.screens.ActivityLogsScreen
+import com.kgyms.app.ui.admin.screens.ExerciseVideoScreen
 import com.kgyms.app.ui.admin.screens.AssetDetailScreen
 import com.kgyms.app.ui.admin.screens.AssetScreen
 import com.kgyms.app.ui.admin.screens.ComplaintDetailScreen
@@ -81,6 +82,7 @@ private fun AdminRoute.title(): String = when (this) {
     AdminRoute.ComplaintDetail -> "Xử lý khiếu nại"
     AdminRoute.Notifications -> "Quản lý thông báo"
     AdminRoute.ActivityLogs -> "Nhật ký hoạt động"
+    AdminRoute.Exercises -> "Video bài tập"
 }
 
 @Composable
@@ -227,6 +229,7 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
                         AdminRoute.ComplaintDetail -> ComplaintDetailScreen(complaintId, onMissing = { currentRoute = AdminRoute.Complaints })
                         AdminRoute.Notifications -> NotificationScreen(notificationViewModel)
                         AdminRoute.ActivityLogs -> ActivityLogsScreen()
+                        AdminRoute.Exercises -> ExerciseVideoScreen()
                     }
                 }
             }

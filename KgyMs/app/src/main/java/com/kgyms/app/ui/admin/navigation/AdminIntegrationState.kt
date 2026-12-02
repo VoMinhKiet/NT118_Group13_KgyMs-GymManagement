@@ -11,7 +11,7 @@ private val routes = listOf(
     AdminRoute.Staff, AdminRoute.StaffDetail, AdminRoute.Assets, AdminRoute.AssetDetail,
     AdminRoute.Packages, AdminRoute.Invoice, AdminRoute.Transactions, AdminRoute.Receipt,
     AdminRoute.Reconciliation, AdminRoute.Revenue, AdminRoute.Traffic, AdminRoute.Complaints, AdminRoute.ComplaintDetail,
-    AdminRoute.Notifications, AdminRoute.ActivityLogs,
+    AdminRoute.Notifications, AdminRoute.ActivityLogs, AdminRoute.Exercises,
 )
 
 /** Tìm route theo chuỗi đã lưu; null nếu không có. */

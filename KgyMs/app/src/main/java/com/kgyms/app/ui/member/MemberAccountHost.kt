@@ -15,7 +15,9 @@ import com.kgyms.app.data.model.memberProfile
 import com.kgyms.app.data.repository.MemberAccountSession
 import com.kgyms.app.data.repository.MemberProfileRepository
 import com.kgyms.app.push.RequestNotificationPermissionOnce
+import com.kgyms.app.ui.member.workout.LocalExerciseVideos
 import com.kgyms.app.viewmodel.profile.AvatarViewModel
+import com.kgyms.app.viewmodel.workout.ExerciseVideoViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -135,7 +137,9 @@ internal fun MemberAccountHost(
             }
         } else {
             val avatarModel = viewModel(key = "member-avatar-$owner") { AvatarViewModel(owner) }
-            CompositionLocalProvider(LocalMemberAccount provides account, LocalAvatarModel provides avatarModel) {
+            val videoModel = viewModel(key = "member-videos-$owner") { ExerciseVideoViewModel() }
+            CompositionLocalProvider(LocalMemberAccount provides account, LocalAvatarModel provides avatarModel,
+                LocalExerciseVideos provides videoModel) {
                 Column(Modifier.fillMaxSize()) {
                     if (account.offline) {
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
