@@ -2,6 +2,7 @@
 
 package com.kgyms.app.ui.member.plan
 
+import com.kgyms.app.ui.member.MemberButton as Button
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll

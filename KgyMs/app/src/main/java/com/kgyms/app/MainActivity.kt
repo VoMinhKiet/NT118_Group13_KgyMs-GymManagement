@@ -1,6 +1,15 @@
 
 package com.kgyms.app
 
+import com.kgyms.app.viewmodel.settings.ThemeViewModel
+import com.kgyms.app.ui.theme.LocalSetDarkTheme
+import com.kgyms.app.ui.admin.components.AdminColors
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.isSystemInDarkTheme
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -23,12 +32,19 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            KgyMsTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    KgyMsApp()
+            val themeViewModel: ThemeViewModel = viewModel()
+            val chosenDark by themeViewModel.chosenDark.collectAsState()
+            val dark = chosenDark ?: isSystemInDarkTheme()
+            // Admin giữ trạng thái màu riêng, đồng bộ theo lựa chọn chung.
+            SideEffect { if (dark) AdminColors.setDarkTheme() else AdminColors.setLightTheme() }
+            CompositionLocalProvider(LocalSetDarkTheme provides themeViewModel::setDark) {
+                KgyMsTheme(dark) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background
+                    ) {
+                        KgyMsApp()
+                    }
                 }
             }
         }

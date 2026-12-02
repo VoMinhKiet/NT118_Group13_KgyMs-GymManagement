@@ -155,7 +155,7 @@ class MemberAccountDataTest {
     }
 
     @Test fun referenceCatalogHasNoPersonalRecordsOrTrainerAssignments() {
-        val catalog = com.kgyms.app.data.mock.ReferenceMemberWorkoutDataSource.snapshot(1_800_000_000_000L)
+        val catalog = com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource.snapshot(1_800_000_000_000L)
         assertTrue(catalog.sessions.isEmpty())
         assertNull(catalog.trainer)
         assertNull(catalog.trainerPlan)

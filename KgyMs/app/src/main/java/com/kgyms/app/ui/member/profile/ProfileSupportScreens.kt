@@ -19,7 +19,7 @@ import com.kgyms.app.viewmodel.profile.ContactSupportViewModel
 private data class FaqEntry(val key: String, val category: String, val question: String, val answer: String)
 
 @Composable
-internal fun HelpFaqScreen(onBack: () -> Unit, onContact: () -> Unit) {
+internal fun HelpFaqScreen(onBack: () -> Unit, onContact: () -> Unit, onComplaint: () -> Unit = {}) {
     var search by rememberSaveable { mutableStateOf("") }
     var expanded by rememberSaveable { mutableStateOf("") }
     val entries = listOf(
@@ -38,12 +38,13 @@ internal fun HelpFaqScreen(onBack: () -> Unit, onContact: () -> Unit) {
     )
     val filtered = entries.filter { (it.category + " " + it.question + " " + it.answer).contains(search.trim(), ignoreCase = true) }
     ProfilePage(profileText("Trợ giúp & câu hỏi", "Help & FAQ"), onBack) {
-        ProfileHeading(profileText("Chúng tôi có thể giúp gì?", "How can we help?"))
-        SupportTabs(true, onContact)
+        SupportTabs(SupportTab.Faq, onFaq = {}, onContact = onContact, onComplaint = onComplaint)
         ProfileField(profileText("Tìm kiếm", "Search"), search, { search = it }, "faq_search")
         filtered.forEach { entry ->
-            ProfileSettingRow(entry.category, profileText("Xem câu hỏi thường gặp", "View frequently asked questions")) {
-                expanded = if (expanded == entry.key) "" else entry.key
+            ProfileGroup {
+                ProfileSettingRow(entry.category, profileText("Xem câu hỏi thường gặp", "View frequently asked questions")) {
+                    expanded = if (expanded == entry.key) "" else entry.key
+                }
             }
             if (expanded == entry.key) ProfileCard {
                 Text(entry.question, color = LocalProfilePalette.current.accent)
@@ -59,6 +60,7 @@ internal fun ContactSupportScreen(
     onBack: () -> Unit,
     onFaq: () -> Unit,
     onMessage: (String) -> Unit,
+    onComplaint: () -> Unit = {},
     viewModel: ContactSupportViewModel = viewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -79,8 +81,11 @@ internal fun ContactSupportScreen(
     }
 
     ProfilePage(profileText("Liên hệ hỗ trợ", "Contact Support"), onBack) {
-        SupportTabs(false, onFaq)
-        ProfileSettingRow(profileText("Hotline CSKH", "Customer Service Hotline"), uiState.hotlinePhone) { viewModel.onHotlineClick() }
+        SupportTabs(SupportTab.Contact, onFaq = onFaq, onContact = {}, onComplaint = onComplaint)
+        ProfileGroup {
+            ProfileSettingRow(profileText("Hotline CSKH", "Customer Service Hotline"),
+                uiState.hotlinePhone.ifEmpty { profileText("Chưa lấy được số, kiểm tra mạng rồi mở lại.", "Number unavailable. Check your connection.") }) { viewModel.onHotlineClick() }
+        }
         Text(profileText("Website và mạng xã hội chưa có địa chỉ hỗ trợ được cấu hình.",
             "Support website and social channels have no configured addresses."), color = LocalProfilePalette.current.muted)
     }
@@ -102,17 +107,19 @@ internal fun ContactSupportScreen(
     }
 }
 
+internal enum class SupportTab { Faq, Contact, Complaint }
+
 @Composable
-private fun SupportTabs(faqSelected: Boolean, onOtherTab: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        val faq = profileText("Câu hỏi", "FAQ")
-        val contact = profileText("Liên hệ", "Contact")
-        if (faqSelected) {
-            Text(faq, Modifier.weight(1f).padding(12.dp), color = LocalProfilePalette.current.accent)
-            ProfileChoice(contact, false, onOtherTab, Modifier.weight(1f))
-        } else {
-            ProfileChoice(faq, false, onOtherTab, Modifier.weight(1f))
-            Text(contact, Modifier.weight(1f).padding(12.dp), color = LocalProfilePalette.current.accent)
+internal fun SupportTabs(selected: SupportTab, onFaq: () -> Unit, onContact: () -> Unit, onComplaint: () -> Unit) {
+    // Các tab luôn cùng kiểu; chỉ tab đang chọn được tô sáng.
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+            Triple(SupportTab.Faq, profileText("Câu hỏi", "FAQ"), onFaq),
+            Triple(SupportTab.Contact, profileText("Liên hệ", "Contact"), onContact),
+            Triple(SupportTab.Complaint, profileText("Khiếu nại", "Complaint"), onComplaint),
+        ).forEach { (tab, label, open) ->
+            ProfileChoice(label, tab == selected, { if (tab != selected) open() },
+                Modifier.weight(1f).testTag("support_tab_${tab.name.lowercase()}"))
         }
     }
 }

@@ -51,6 +51,11 @@ class KgyMsServerService(
         post("/push/token/remove", JSONObject().put("token", token))
     }
 
+    /** POST /account/delete: xóa tài khoản đang đăng nhập (phải vừa xác thực lại). */
+    suspend fun deleteAccount() {
+        post("/account/delete", JSONObject())
+    }
+
     /* ============================ ADMIN ============================ */
 
     /**

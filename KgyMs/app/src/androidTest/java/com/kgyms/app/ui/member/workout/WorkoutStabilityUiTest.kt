@@ -7,7 +7,7 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import com.kgyms.app.data.mock.MockMemberWorkoutDataSource
-import com.kgyms.app.data.mock.ReferenceMemberWorkoutDataSource
+import com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource
 import com.kgyms.app.data.mock.createMockMemberHome
 import com.kgyms.app.data.model.MemberProfileEdit
 import com.kgyms.app.data.model.MemberWorkoutDataSource

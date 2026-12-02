@@ -41,6 +41,22 @@ data class OwnedMembershipUi(
     val remainingSessions: Int? get() = totalSessions?.let { total -> usedSessions?.let { (total - it).coerceAtLeast(0) } }
 }
 
+/** Số ngày còn lại tính từ hôm nay (0 = hết hạn hôm nay); null nếu gói không đang chạy. */
+fun OwnedMembershipUi.daysLeft(now: Long): Int? {
+    if (validity != MembershipValidity.Active) return null
+    val end = AppDates.parseDay(membership.endDate) ?: return null
+    return Math.round((end - AppDates.startOfDay(now)) / 86_400_000.0).toInt()
+}
+
+/** Phần thời gian đã trôi qua của gói (0..1); null nếu gói không đang chạy. */
+fun OwnedMembershipUi.elapsedFraction(now: Long): Float? {
+    if (validity != MembershipValidity.Active) return null
+    val start = AppDates.parseDay(membership.startDate) ?: return null
+    val end = AppDates.parseDay(membership.endDate) ?: return null
+    if (end <= start) return 1f
+    return ((AppDates.startOfDay(now) - start).toFloat() / (end - start)).coerceIn(0f, 1f)
+}
+
 data class MembershipUiState(
     val uid: String? = null,
     val packages: List<GymPackage> = emptyList(),

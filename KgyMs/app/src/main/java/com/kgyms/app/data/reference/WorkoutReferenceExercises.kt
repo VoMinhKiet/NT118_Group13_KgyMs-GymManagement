@@ -1,9 +1,9 @@
-package com.kgyms.app.data.mock
+package com.kgyms.app.data.reference
 
 import com.kgyms.app.data.model.Exercise
 import com.kgyms.app.data.model.WorkoutText
 
-internal object WorkoutMockData {
+internal object WorkoutReferenceExercises {
     private val beginner = WorkoutText("Cơ bản", "Beginner")
     private val intermediate = WorkoutText("Trung cấp", "Intermediate")
     val exercises = listOf(
@@ -38,5 +38,4 @@ internal object WorkoutMockData {
                 WorkoutText("Cuốn tạ lên rồi hạ chậm, giữ thân không đung đưa.", "Curl the weights up and lower slowly without swinging.")),
             WorkoutText("Giữ cổ tay trung tính, giảm tạ nếu phải vung người.", "Keep wrists neutral; reduce weight if you need to swing.")),
     )
-    const val trainer = "Trần Quốc Huy"
 }

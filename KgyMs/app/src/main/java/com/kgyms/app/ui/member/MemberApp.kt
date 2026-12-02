@@ -36,7 +36,7 @@ import com.kgyms.app.ui.member.profile.LocalMembershipModel
 import com.kgyms.app.ui.member.profile.MemberMembershipRoute
 import com.kgyms.app.ui.member.profile.membershipState
 import com.kgyms.app.ui.member.profile.ProfileFlow
-import com.kgyms.app.data.mock.MockMemberProfile
+import com.kgyms.app.data.model.EmptyProfile
 import com.kgyms.app.data.model.ProfileUiData
 import com.kgyms.app.ui.member.workout.MemberWorkoutScreen
 import com.kgyms.app.ui.member.home.MemberHomeAction
@@ -68,7 +68,7 @@ private fun MemberTab.title(): String = when (this) {
 fun MemberApp(
     modifier: Modifier = Modifier,
     onLogout: (() -> Unit)? = null,
-    initialProfile: ProfileUiData = MockMemberProfile,
+    initialProfile: ProfileUiData = EmptyProfile,
     onPackageCheckout: ((String, com.kgyms.app.data.model.GymPackage) -> Unit)? = null,
     membershipViewModel: MembershipViewModel? = null,
     profileContent: @Composable (@Composable () -> Unit) -> Unit = { bar ->
@@ -191,9 +191,7 @@ private fun MemberShell(
                                 onHome = { select(MemberTab.Home) },
                                 onNutrition = { planSection = MemberPlanSection.Nutrition.name },
                                 onCreatePersonalPlan = { planSetup = true },
-                                dataSource = if (LocalMemberAccount.current != null)
-                                    com.kgyms.app.data.mock.ReferenceMemberWorkoutDataSource
-                                else com.kgyms.app.data.mock.MockMemberWorkoutDataSource)
+                                dataSource = com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource)
                         }
                     } else workoutState.SaveableStateProvider("nutrition") {
                         NutritionScreen(

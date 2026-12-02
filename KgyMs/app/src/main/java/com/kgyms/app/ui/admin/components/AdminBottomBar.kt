@@ -83,14 +83,14 @@ fun AdminBottomBar(
             route = AdminRoute.Members
         ),
         AdminBottomItem(
-            title = "Nhân sự",
-            icon = "staff",
-            route = AdminRoute.Staff
+            title = "Hóa đơn",
+            icon = "invoice",
+            route = AdminRoute.Invoice
         ),
         AdminBottomItem(
-            title = "Tài sản",
-            icon = "assets",
-            route = AdminRoute.Assets
+            title = "Báo cáo",
+            icon = "reports",
+            route = AdminRoute.Revenue
         )
     )
 
@@ -126,7 +126,8 @@ fun AdminBottomBar(
                         AdminBarItem(
                             title = item.title,
                             icon = adminBarIcon(item.icon),
-                            active = currentRoute == item.route,
+                            active = currentRoute == item.route ||
+                                (item.route == AdminRoute.Revenue && currentRoute == AdminRoute.Traffic),
                             tag = "admin_tab_${item.route.route}",
                             modifier = Modifier.weight(1f),
                             onClick = {
@@ -247,7 +248,8 @@ private data class AdminMoreEntry(
 
 private val moreEntries = listOf(
     AdminMoreEntry("Quản lý gói tập", "Tạo và quản lý các gói tập", AdminRoute.Packages),
-    AdminMoreEntry("Quản lý hóa đơn", "Tạo hóa đơn và giao dịch", AdminRoute.Invoice),
+    AdminMoreEntry("Nhân sự & PT", "Hồ sơ, ca làm, phân công PT", AdminRoute.Staff),
+    AdminMoreEntry("Tài sản", "Máy móc và phiếu bảo trì", AdminRoute.Assets),
     AdminMoreEntry("Quản lý khiếu nại", "Theo dõi và xử lý khiếu nại", AdminRoute.Complaints),
     AdminMoreEntry("Quản lý thông báo", "Gửi ưu đãi, nhắc hết hạn gói", AdminRoute.Notifications),
     AdminMoreEntry("Nhật ký hoạt động", "Theo dõi hoạt động hệ thống", AdminRoute.ActivityLogs),
@@ -343,23 +345,19 @@ private fun adminBarIcon(name: String): ImageVector =
                     moveTo(4f, 22f); lineTo(4f, 19f)
                     curveTo(4f, 12f, 20f, 12f, 20f, 19f); lineTo(20f, 22f)
                 }
-                "staff" -> {
-                    // Thẻ nhân viên.
-                    moveTo(4f, 6f); lineTo(20f, 6f); lineTo(20f, 20f)
-                    lineTo(4f, 20f); close()
-                    moveTo(9f, 3f); lineTo(15f, 3f)
-                    moveTo(9f, 11f); curveTo(9f, 8f, 13f, 8f, 13f, 11f)
-                    curveTo(13f, 14f, 9f, 14f, 9f, 11f); close()
-                    moveTo(7f, 17.5f); curveTo(8f, 14.5f, 14f, 14.5f, 15f, 17.5f)
-                    moveTo(16f, 10f); lineTo(18f, 10f)
-                    moveTo(16f, 13f); lineTo(18f, 13f)
+                "invoice" -> {
+                    // Tờ hóa đơn.
+                    moveTo(6f, 3f); lineTo(18f, 3f); lineTo(18f, 21f)
+                    lineTo(15f, 19f); lineTo(12f, 21f); lineTo(9f, 19f); lineTo(6f, 21f); close()
+                    moveTo(9f, 8f); lineTo(15f, 8f)
+                    moveTo(9f, 12f); lineTo(15f, 12f)
                 }
-                "assets" -> {
-                    // Hộp tài sản.
-                    moveTo(3f, 8f); lineTo(12f, 3f); lineTo(21f, 8f)
-                    lineTo(21f, 17f); lineTo(12f, 22f); lineTo(3f, 17f); close()
-                    moveTo(3f, 8f); lineTo(12f, 13f); lineTo(21f, 8f)
-                    moveTo(12f, 13f); lineTo(12f, 22f)
+                "reports" -> {
+                    // Biểu đồ cột.
+                    moveTo(4f, 21f); lineTo(20f, 21f)
+                    moveTo(7f, 18f); lineTo(7f, 12f)
+                    moveTo(12f, 18f); lineTo(12f, 5f)
+                    moveTo(17f, 18f); lineTo(17f, 9f)
                 }
                 else -> {
                     // Ba chấm "Thêm".

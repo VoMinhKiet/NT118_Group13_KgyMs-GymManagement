@@ -1,13 +1,12 @@
 package com.kgyms.app.data.reference
 
 import com.kgyms.app.R
-import com.kgyms.app.data.mock.WorkoutMockData
 import com.kgyms.app.data.model.*
 
 /** Static exercise content only; never contains member history or trainer assignments. */
 internal object WorkoutReferenceCatalog {
     fun snapshot(): WorkoutCatalog {
-        val exercises = WorkoutMockData.exercises.map { e ->
+        val exercises = WorkoutReferenceExercises.exercises.map { e ->
             val level = if (e.id == "plank") WorkoutLevel.Intermediate else WorkoutLevel.Beginner
             val category = when (e.id) { "plank" -> WorkoutCategory.Core; "bridge" -> WorkoutCategory.Mobility; else -> WorkoutCategory.Strength }
             val image = when (e.id) { "squat", "bridge" -> R.drawable.workout_lower; "plank" -> R.drawable.workout_core; else -> R.drawable.workout_upper }

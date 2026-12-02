@@ -1,11 +1,13 @@
 package com.kgyms.app.ui.member
 
+import com.kgyms.app.ui.member.MemberButton as Button
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.firebase.auth.FirebaseAuth
 import com.kgyms.app.data.model.MemberProfileEdit
 import com.kgyms.app.data.model.User
@@ -13,6 +15,9 @@ import com.kgyms.app.data.model.memberProfile
 import com.kgyms.app.data.repository.MemberAccountSession
 import com.kgyms.app.data.repository.MemberProfileRepository
 import com.kgyms.app.push.RequestNotificationPermissionOnce
+import com.kgyms.app.ui.member.workout.LocalExerciseVideos
+import com.kgyms.app.viewmodel.profile.AvatarViewModel
+import com.kgyms.app.viewmodel.workout.ExerciseVideoViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -131,7 +136,10 @@ internal fun MemberAccountHost(
                 }
             }
         } else {
-            CompositionLocalProvider(LocalMemberAccount provides account) {
+            val avatarModel = viewModel(key = "member-avatar-$owner") { AvatarViewModel(owner) }
+            val videoModel = viewModel(key = "member-videos-$owner") { ExerciseVideoViewModel() }
+            CompositionLocalProvider(LocalMemberAccount provides account, LocalAvatarModel provides avatarModel,
+                LocalExerciseVideos provides videoModel) {
                 Column(Modifier.fillMaxSize()) {
                     if (account.offline) {
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant) {

@@ -27,6 +27,8 @@ data class DashboardSummary(
     val revenueThisMonth: Long = 0,
     val revenueLast7Days: List<RevenueDay> = emptyList(),
     val paidThisMonthCount: Int = 0,
+    /** Mỗi khoản đã thu: (thời điểm, số tiền) để so sánh cùng kỳ. */
+    val paidHistory: List<Pair<Long, Long>> = emptyList(),
     val pendingPayments: Int = 0,
     // Hội viên
     val totalUsers: Int = 0,
@@ -35,6 +37,8 @@ data class DashboardSummary(
     // Check-in
     val checkInsToday: Int = 0,
     val inGymNow: Int = 0,
+    /** Số lượt vào 7 ngày gần nhất, phần tử cuối là hôm nay. */
+    val checkInsLast7Days: List<RevenueDay> = emptyList(),
     // Vận hành
     val openComplaints: Int = 0,
     val inProgressComplaints: Int = 0,
@@ -144,6 +148,12 @@ class DashboardRepository(
         val todayCheckIns = checkIns.filter { c -> toMillis(c.long("checkInAt")) >= todayStart }
         val inGymNow = todayCheckIns.count { it.long("checkOutAt") == 0L }
 
+        val checkInDays = (6 downTo 0).map { back ->
+            val dayStart = todayStart - back * DAY_MS
+            val count = checkIns.count { toMillis(it.long("checkInAt")).let { at -> at >= dayStart && at < dayStart + DAY_MS } }
+            RevenueDay(weekdayLabel(dayStart), count.toLong())
+        }
+
         /* ---------- Khiếu nại ---------- */
         val complaints = children("complaints")
 
@@ -174,12 +184,14 @@ class DashboardRepository(
             revenueThisMonth = paidThisMonth.sumOf { it.second },
             revenueLast7Days = last7,
             paidThisMonthCount = paidThisMonth.size,
+            paidHistory = paid,
             pendingPayments = payments.count { it.text("status") == "pending" },
             totalUsers = memberUids.size,
             activeMemberUsers = activeMemberUsers,
             expiringSoon = expiringSoon,
             checkInsToday = todayCheckIns.size,
             inGymNow = inGymNow,
+            checkInsLast7Days = checkInDays,
             openComplaints = complaints.count { it.text("status") == "open" },
             inProgressComplaints = complaints.count { it.text("status") == "in_progress" },
             assetQuantity = assets.sumOf { it.long("quantity").toInt() },

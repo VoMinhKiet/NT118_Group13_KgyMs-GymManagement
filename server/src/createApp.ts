@@ -3,6 +3,7 @@ import express, { type ErrorRequestHandler, type Express } from 'express';
 import type { AuthVerifier } from './db.js';
 import { HttpError } from './errors.js';
 import { firebaseAuth, requireAdmin } from './middleware/firebaseAuth.js';
+import { accountRouter } from './routes/account.js';
 import { adminRouter } from './routes/admin.js';
 import { checkInRouter } from './routes/checkIn.js';
 import { healthRouter } from './routes/health.js';
@@ -18,6 +19,7 @@ export function createApp(ctx: Ctx, auth: AuthVerifier): Express {
 
   const requireUser = firebaseAuth(auth);
   app.use(healthRouter());
+  app.use(accountRouter(ctx, auth, requireUser));
   app.use(webhookRouter(ctx));
   app.use(paymentsRouter(ctx, requireUser));
   app.use(checkInRouter(ctx, requireUser));

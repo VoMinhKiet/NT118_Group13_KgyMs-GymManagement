@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminInsight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -61,6 +62,8 @@ fun StaffScreen(
             AdminStatCard("Đang làm việc", state.activeCount, modifier = cell, tone = AdminTone.Info)
             AdminStatCard("PT", state.trainerCount, modifier = cell, tone = AdminTone.Brand)
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        AdminInsight("Bấm vào một người để xem ca làm, chỉnh hồ sơ hoặc cho nghỉ việc.", tone = AdminTone.Info)
         Spacer(modifier = Modifier.height(10.dp))
         AdminChipGroup(state.filters, { it == state.filter }, viewModel::onFilterSelected, tagPrefix = "staff_filter")
         Spacer(modifier = Modifier.height(12.dp))
@@ -72,6 +75,7 @@ fun StaffScreen(
             else -> state.rows.forEach { row ->
                 AdminListRow(
                     title = row.title,
+                    avatarName = row.title.substringBefore(" •"),
                     subtitle = row.subtitle,
                     tone = row.tone,
                     modifier = Modifier.testTag("staff_row_${row.uid}"),
@@ -208,6 +212,7 @@ private fun UserPicker(state: StaffUiState, viewModel: StaffViewModel) {
             state.candidates.forEach { user ->
                 AdminListRow(
                     title = user.name,
+                    avatarName = user.name,
                     subtitle = user.email,
                     modifier = Modifier.testTag("staff_pick_${user.uid}"),
                     onClick = { viewModel.pickUser(user.uid) }

@@ -2,6 +2,7 @@
 
 package com.kgyms.app.ui.member.nutrition
 
+import com.kgyms.app.ui.member.MemberButton as Button
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -76,8 +77,8 @@ private fun nutritionColors(): NutritionColors {
         mint = Color(0xFF173936),
         onMint = Color(0xFFB9E8DF),
     ) else NutritionColors(
-        accent = Color(0xFF6B4BC3),
-        accentSoft = Color(0xFFF0EAFF),
+        accent = Color(0xFFC72D72),
+        accentSoft = Color(0xFFFCE2EE),
         mint = Color(0xFFE7F5F1),
         onMint = Color(0xFF28665E),
     )

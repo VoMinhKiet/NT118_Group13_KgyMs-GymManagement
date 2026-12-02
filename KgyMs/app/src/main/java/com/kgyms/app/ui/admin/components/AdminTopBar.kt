@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.admin.components
 
+import com.kgyms.app.ui.theme.LocalSetDarkTheme
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -103,6 +104,13 @@ fun AdminTopBar(
                 }
             }
 
+            val setAppTheme = LocalSetDarkTheme.current
+            val toggleTheme: () -> Unit = {
+                val nextDark = !AdminColors.isDarkTheme
+                AdminColors.toggleTheme()
+                setAppTheme?.invoke(nextDark)
+            }
+
             Box {
                 Image(
                     painter = painterResource(id = R.drawable.profile_kgyms_logo),
@@ -150,11 +158,11 @@ fun AdminTopBar(
                         tint = AdminColors.Primary,
                         title = "Giao diện",
                         subtitle = if (AdminColors.isDarkTheme) "Đang dùng giao diện tối" else "Đang dùng giao diện sáng",
-                        onClick = { AdminColors.toggleTheme() },
+                        onClick = toggleTheme,
                         trailing = {
                             Switch(
                                 checked = !AdminColors.isDarkTheme,
-                                onCheckedChange = { AdminColors.toggleTheme() },
+                                onCheckedChange = { toggleTheme() },
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = AdminColors.TextPrimary,
                                     checkedTrackColor = AdminColors.Primary

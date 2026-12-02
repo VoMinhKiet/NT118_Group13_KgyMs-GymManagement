@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.viewmodel.admin.AdminInsights
+import com.kgyms.app.ui.admin.components.AdminRatioCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -78,6 +80,20 @@ fun AssetScreen(
             AdminStatCard("Cần sửa/bảo trì", state.needFixQuantity, modifier = cell, tone = AdminTone.Critical)
         }
 
+        val total = state.totalQuantity.toIntOrNull()
+        val broken = state.needFixQuantity.toIntOrNull()
+        if (total != null && broken != null && total > 0) {
+            Spacer(modifier = Modifier.height(8.dp))
+            val working = (total - broken).coerceAtLeast(0)
+            AdminRatioCard(
+                title = "Thiết bị dùng được",
+                value = "$working/$total",
+                fraction = AdminInsights.fraction(working.toLong(), total.toLong()),
+                explanation = if (broken == 0) "Tất cả thiết bị đang hoạt động bình thường."
+                else "$broken thiết bị đang chờ sửa hoặc bảo trì.",
+                tone = if (broken == 0) AdminTone.Positive else AdminTone.Warning
+            )
+        }
         Spacer(modifier = Modifier.height(12.dp))
 
         when {

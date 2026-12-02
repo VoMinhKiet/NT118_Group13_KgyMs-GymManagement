@@ -57,4 +57,7 @@ sealed class AdminRoute(
 
     data object ActivityLogs :
         AdminRoute("activity_logs")
+
+    data object Exercises :
+        AdminRoute("exercises")
 }

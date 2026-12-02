@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.admin.navigation
 
+import com.kgyms.app.viewmodel.admin.AdminAccountViewModel
+import androidx.compose.runtime.collectAsState
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -25,6 +27,7 @@ import com.kgyms.app.ui.admin.components.AdminBottomBar
 import com.kgyms.app.ui.admin.components.AdminColors
 import com.kgyms.app.ui.admin.components.AdminTopBar
 import com.kgyms.app.ui.admin.screens.ActivityLogsScreen
+import com.kgyms.app.ui.admin.screens.ExerciseVideoScreen
 import com.kgyms.app.ui.admin.screens.AssetDetailScreen
 import com.kgyms.app.ui.admin.screens.AssetScreen
 import com.kgyms.app.ui.admin.screens.ComplaintDetailScreen
@@ -45,8 +48,10 @@ import com.kgyms.app.ui.admin.screens.TransactionsScreen
 import com.kgyms.app.viewmodel.admin.BillingViewModel
 import com.kgyms.app.viewmodel.admin.NotificationAdminViewModel
 
-/** 4 tab chính có bottom bar; mọi màn khác là màn phụ. */
-private val primaryRoutes = listOf(AdminRoute.Dashboard, AdminRoute.Members, AdminRoute.Staff, AdminRoute.Assets)
+/** Các màn thuộc tab chính (Báo cáo gồm Doanh thu và Ra vào) có bottom bar; còn lại là màn phụ. */
+private val primaryRoutes = listOf(
+    AdminRoute.Dashboard, AdminRoute.Members, AdminRoute.Invoice, AdminRoute.Revenue, AdminRoute.Traffic
+)
 
 /** Màn chi tiết quay về màn danh sách cha của nó. */
 private val detailParents = mapOf(
@@ -71,12 +76,13 @@ private fun AdminRoute.title(): String = when (this) {
     AdminRoute.Transactions -> "Lịch sử giao dịch"
     AdminRoute.Receipt -> "Biên lai"
     AdminRoute.Reconciliation -> "Đối soát ngân hàng"
-    AdminRoute.Revenue -> "Doanh thu"
-    AdminRoute.Traffic -> "Lưu lượng ra vào"
+    AdminRoute.Revenue -> "Báo cáo"
+    AdminRoute.Traffic -> "Báo cáo"
     AdminRoute.Complaints -> "Quản lý khiếu nại"
     AdminRoute.ComplaintDetail -> "Xử lý khiếu nại"
     AdminRoute.Notifications -> "Quản lý thông báo"
     AdminRoute.ActivityLogs -> "Nhật ký hoạt động"
+    AdminRoute.Exercises -> "Video bài tập"
 }
 
 @Composable
@@ -115,6 +121,9 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
     var notificationReturn by rememberSaveable { mutableStateOf("") }
 
     val billingViewModel: BillingViewModel = viewModel()
+    val accountViewModel: AdminAccountViewModel = viewModel()
+    val account by accountViewModel.state.collectAsState()
+    var showAccount by rememberSaveable { mutableStateOf(false) }
 
     fun navigate(target: AdminRoute) {
         if (target in primaryRoutes) primaryParent = target
@@ -162,7 +171,7 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
                 subtitle = if (currentRoute == AdminRoute.Dashboard) "Tổng quan hệ thống" else null,
                 showBackButton = currentRoute != AdminRoute.Dashboard,
                 onBack = ::goBack,
-                onProfileClick = { feedback = "Thông tin tài khoản Admin • Bản thử nghiệm tích hợp, chưa có tài khoản backend." },
+                onProfileClick = { accountViewModel.load(); showAccount = true },
                 onLogoutClick = { logoutConfirmation = true }
             )
 
@@ -211,12 +220,16 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
                         AdminRoute.Transactions -> TransactionsScreen(onReceiptClick = { invoiceId = it; navigate(AdminRoute.Receipt) }, viewModel = billingViewModel)
                         AdminRoute.Receipt -> ReceiptScreen(invoiceId, onMissing = ::goBack, viewModel = billingViewModel)
                         AdminRoute.Reconciliation -> ReconciliationScreen(onReceiptClick = { invoiceId = it; navigate(AdminRoute.Receipt) })
-                        AdminRoute.Revenue -> RevenueScreen(onReceiptClick = { invoiceId = it; navigate(AdminRoute.Receipt) })
-                        AdminRoute.Traffic -> TrafficScreen()
+                        AdminRoute.Revenue -> RevenueScreen(
+                            onReceiptClick = { invoiceId = it; navigate(AdminRoute.Receipt) },
+                            onOpenTraffic = { navigate(AdminRoute.Traffic) }
+                        )
+                        AdminRoute.Traffic -> TrafficScreen(onOpenRevenue = { navigate(AdminRoute.Revenue) })
                         AdminRoute.Complaints -> ComplaintScreen(onComplaintClick = { complaintId = it; navigate(AdminRoute.ComplaintDetail) })
                         AdminRoute.ComplaintDetail -> ComplaintDetailScreen(complaintId, onMissing = { currentRoute = AdminRoute.Complaints })
                         AdminRoute.Notifications -> NotificationScreen(notificationViewModel)
                         AdminRoute.ActivityLogs -> ActivityLogsScreen()
+                        AdminRoute.Exercises -> ExerciseVideoScreen()
                     }
                 }
             }
@@ -225,6 +238,29 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
                 AdminBottomBar(currentRoute = currentRoute, onNavigate = ::navigate)
             }
         }
+    }
+
+    if (showAccount) {
+        AlertDialog(
+            onDismissRequest = { showAccount = false },
+            containerColor = AdminColors.Surface,
+            titleContentColor = AdminColors.TextPrimary,
+            textContentColor = AdminColors.TextSecondary,
+            title = { Text("Tài khoản quản trị") },
+            text = {
+                Text(
+                    listOf(
+                        "Họ tên: " + account.name.ifBlank { "Chưa cập nhật" },
+                        "Email: " + account.email.ifBlank { "Chưa cập nhật" },
+                        "Số điện thoại: " + account.phone.ifBlank { "Chưa cập nhật" },
+                        "Vai trò: Quản trị viên"
+                    ).joinToString("\n")
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showAccount = false }) { Text("Đóng", color = AdminColors.Primary) }
+            }
+        )
     }
 
     if (logoutConfirmation) {

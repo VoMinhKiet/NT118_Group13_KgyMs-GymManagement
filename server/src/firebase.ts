@@ -59,7 +59,10 @@ export function createFirebaseDeps(config: Config): { db: Db; auth: AuthVerifier
   const verifier: AuthVerifier = {
     async verifyIdToken(token) {
       const decoded = await auth.verifyIdToken(token);
-      return { uid: decoded.uid };
+      return { uid: decoded.uid, authTime: decoded.auth_time };
+    },
+    async deleteUser(uid) {
+      await auth.deleteUser(uid);
     }
   };
 

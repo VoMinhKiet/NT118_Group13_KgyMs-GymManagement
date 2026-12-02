@@ -22,7 +22,7 @@ import com.kgyms.app.ui.member.rememberMemberPreferences
 import com.kgyms.app.ui.member.progress.*
 import com.google.firebase.auth.FirebaseAuth
 import com.kgyms.app.data.model.*
-import com.kgyms.app.data.mock.ReferenceMemberWorkoutDataSource
+import com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource
 import com.kgyms.app.data.repository.SyncedPersonalPlanRepository
 import com.kgyms.app.data.repository.MemberAccountSession
 import com.kgyms.app.data.repository.MemberProfileDataSource

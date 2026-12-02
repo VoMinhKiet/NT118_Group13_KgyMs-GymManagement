@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.member.profile
 
+import com.kgyms.app.ui.member.MemberButton as Button
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -143,29 +145,44 @@ internal fun ProfileHeading(title: String, subtitle: String? = null) {
 @Composable
 internal fun ProfileCard(content: @Composable ColumnScope.() -> Unit) {
     val p = LocalProfilePalette.current
-    Surface(
-        Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-        color = p.card, contentColor = p.text, border = BorderStroke(1.dp, p.border),
-    ) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = p.card, contentColor = p.text, border = BorderStroke(1.dp, p.border)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }
 
+/** Tiêu đề nhóm trong danh sách, kiểu trang cài đặt mạng xã hội. */
 @Composable
-internal fun ProfileSettingRow(title: String, detail: String? = null, onClick: () -> Unit) {
+internal fun ProfileSectionTitle(title: String) {
+    Text(title, Modifier.padding(top = 12.dp, bottom = 2.dp), color = LocalProfilePalette.current.muted,
+        fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+}
+
+/** Khối bo góc chứa nhiều dòng liền nhau. */
+@Composable
+internal fun ProfileGroup(content: @Composable ColumnScope.() -> Unit) {
     val p = LocalProfilePalette.current
-    Surface(
-        onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-        color = p.card, contentColor = p.text, border = BorderStroke(1.dp, p.border),
-    ) {
-        Row(Modifier.heightIn(min = 64.dp).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = p.card, contentColor = p.text, border = BorderStroke(1.dp, p.border)) {
+        Column(content = content)
+    }
+}
+
+@Composable
+internal fun ProfileSettingRow(title: String, detail: String? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val p = LocalProfilePalette.current
+    Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), color = p.card, contentColor = p.text) {
+        Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                if (detail != null) Text(detail, color = p.muted, fontSize = 12.sp)
+                if (detail != null) Text(detail, color = p.muted, fontSize = 13.sp)
             }
-            Text("›", fontSize = 24.sp, color = p.muted)
+            Text("›", fontSize = 22.sp, color = p.muted, modifier = Modifier.clearAndSetSemantics {})
         }
     }
+}
+
+@Composable
+internal fun ProfileDivider() {
+    HorizontalDivider(Modifier.padding(start = 16.dp), color = LocalProfilePalette.current.border)
 }
 
 @Composable
@@ -175,13 +192,14 @@ internal fun ProfileField(
     error: String? = null, password: Boolean = false, visible: Boolean = false,
     onVisibility: (() -> Unit)? = null,
     readOnly: Boolean = false,
+    minLines: Int = 1,
 ) {
     val p = LocalProfilePalette.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, color = p.muted, fontSize = 13.sp)
         OutlinedTextField(
             value = value, onValueChange = onChange, readOnly = readOnly,
-            modifier = Modifier.fillMaxWidth().testTag(tag), singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag(tag), singleLine = minLines == 1, minLines = minLines,
             shape = RoundedCornerShape(16.dp), isError = error != null,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             visualTransformation = if (password && !visible) PasswordVisualTransformation() else VisualTransformation.None,

@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.member.qr
 
+import com.kgyms.app.ui.member.MemberButton as Button
 import android.Manifest
 import android.content.ClipData
 import android.content.Intent
@@ -7,6 +8,17 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
+import com.kgyms.app.viewmodel.qr.CheckInAccess
+import com.kgyms.app.ui.member.isMemberLightTheme
+import com.kgyms.app.ui.member.memberAccentBrush
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.graphics.Brush
+import com.kgyms.app.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.Canvas
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -49,8 +61,7 @@ import com.kgyms.app.viewmodel.qr.QrPaymentViewModel
 private enum class QrPage { Hub, CheckIn, Payment }
 
 /**
- * Tab QR của hội viên: chọn "Quét QR điểm danh" hoặc "QR thanh toán".
- * Màn thanh toán ở đây là chỗ test tạm; sau này tích hợp vào tab Kế hoạch.
+ * Tab QR của hội viên: hai ô chia đôi, "Điểm danh" (quét mã ở quầy) và "Thanh toán gói tập" (tạo mã VietQR).
  */
 @Composable
 internal fun MemberQrScreen(onHome: () -> Unit) {
@@ -69,7 +80,8 @@ internal fun MemberQrScreen(onHome: () -> Unit) {
         )
         QrPage.CheckIn -> QrCheckInScreen(
             onBack = { pageName = QrPage.Hub.name },
-            onBuyDayPass = { preselect = SpecialPackages.DAY_PASS; pageName = QrPage.Payment.name }
+            onBuyDayPass = { preselect = SpecialPackages.DAY_PASS; pageName = QrPage.Payment.name },
+            onViewPackages = { preselect = null; pageName = QrPage.Payment.name }
         )
         QrPage.Payment -> QrPaymentScreen(
             preselectPackageId = preselect,
@@ -94,9 +106,10 @@ private fun QrPageScaffold(
             .padding(24.dp).testTag(tag),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp).testTag("${tag}_back"),
+            contentPadding = PaddingValues(end = 12.dp)) { Text("‹ $backLabel") }
         Text(title, style = MaterialTheme.typography.headlineMedium)
         content()
-        TextButton(onClick = onBack, modifier = Modifier.testTag("${tag}_back")) { Text(backLabel) }
     }
 }
 
@@ -150,14 +163,51 @@ private fun QrToast(text: String?, onShown: () -> Unit) {
 @Composable
 private fun QrHub(onCheckIn: () -> Unit, onPayment: () -> Unit, onHome: () -> Unit) {
     val p = LocalProfilePalette.current
-    QrPageScaffold(tr("Dịch vụ QR", "QR services"), "member_screen_qr", onHome, tr("Về Trang chủ", "Back to Home")) {
-        QrCard(Modifier.testTag("qr_checkin"), onClick = onCheckIn) {
-            Text(tr("Quét QR điểm danh tại gym", "Scan gym check-in QR"), style = MaterialTheme.typography.titleMedium)
-            Text(tr("Quét mã trên màn hình ở quầy để vào/ra phòng tập.", "Scan the code at the front desk to check in or out."), color = p.muted)
+    QrPageScaffold(tr("Dịch vụ QR", "QR services"), "member_screen_qr", onHome, tr("Trang chủ", "Home")) {
+        Text(tr("Bạn muốn làm gì?", "What would you like to do?"), color = p.muted)
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            QrTile(
+                icon = R.drawable.qr_icon_scan,
+                title = tr("Điểm danh", "Check in"),
+                detail = tr("Quét mã ở quầy để vào hoặc ra", "Scan the desk code to enter or leave"),
+                action = tr("Mở camera", "Open camera"),
+                modifier = Modifier.weight(1f).fillMaxHeight().testTag("qr_checkin"),
+                onClick = onCheckIn
+            )
+            QrTile(
+                icon = R.drawable.qr_icon_pay,
+                title = tr("Thanh toán gói tập", "Pay for a package"),
+                detail = tr("Chọn gói rồi chuyển khoản bằng VietQR", "Pick a package and pay by VietQR"),
+                action = tr("Chọn gói", "Choose"),
+                modifier = Modifier.weight(1f).fillMaxHeight().testTag("qr_payment"),
+                onClick = onPayment
+            )
         }
-        QrCard(Modifier.testTag("qr_payment"), onClick = onPayment) {
-            Text(tr("QR thanh toán", "QR payment"), style = MaterialTheme.typography.titleMedium)
-            Text(tr("Chọn gói tập và chuyển khoản bằng mã VietQR.", "Pick a package and pay by VietQR bank transfer."), color = p.muted)
+    }
+}
+
+/** Một nửa của màn chọn: biểu tượng lớn, tên, mô tả và nút gợi ý hành động. */
+@Composable
+private fun QrTile(
+    icon: Int,
+    title: String,
+    detail: String,
+    action: String,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    val p = LocalProfilePalette.current
+    Surface(onClick = onClick, modifier = modifier.heightIn(min = 280.dp), shape = RoundedCornerShape(24.dp),
+        color = p.card, border = BorderStroke(1.dp, p.border)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(88.dp).background(p.tint, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(painterResource(icon), null, Modifier.size(44.dp), tint = p.accent)
+            }
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text(detail, color = p.muted, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+            Spacer(Modifier.weight(1f))
+            Text("$action ›", color = p.accent, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -168,9 +218,11 @@ private fun QrHub(onCheckIn: () -> Unit, onPayment: () -> Unit, onHome: () -> Un
 private fun QrCheckInScreen(
     onBack: () -> Unit,
     onBuyDayPass: () -> Unit,
+    onViewPackages: () -> Unit,
     viewModel: QrCheckInViewModel = viewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    val access by viewModel.access.collectAsState()
     val context = LocalContext.current
     val p = LocalProfilePalette.current
 
@@ -181,15 +233,29 @@ private fun QrCheckInScreen(
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         hasPermission = granted
     }
-    LaunchedEffect(Unit) {
-        viewModel.scanAgain()
-        if (!hasPermission && !askedOnce) {
+    LaunchedEffect(Unit) { viewModel.scanAgain() }
+    // Chỉ xin quyền camera khi tài khoản được phép quét.
+    LaunchedEffect(access) {
+        if (access == CheckInAccess.Allowed && !hasPermission && !askedOnce) {
             askedOnce = true
             permissionLauncher.launch(Manifest.permission.CAMERA)
         }
     }
 
     QrPageScaffold(tr("Điểm danh", "Check-in"), "qr_checkin_screen", onBack, tr("Quay lại", "Back")) {
+        // Đã có kết quả thì giữ kết quả, kể cả khi gói vừa đổi.
+        if (access != CheckInAccess.Allowed && state.phase == QrCheckInPhase.Scanning) {
+            if (access == CheckInAccess.Checking) {
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = p.accent) }
+            } else QrCard(Modifier.testTag("qr_checkin_locked"), border = p.accent) {
+                Text(tr("Bạn chưa đăng ký gói tập", "You don't have a package yet"), style = MaterialTheme.typography.titleMedium)
+                Text(tr("Cần một gói tập còn hạn hôm nay để quét mã điểm danh.", "You need a package valid today to scan the check-in code."), color = p.muted)
+                QrPrimaryButton(tr("Xem gói tập", "View packages"), onViewPackages)
+                OutlinedButton(onClick = onBuyDayPass, modifier = Modifier.fillMaxWidth()) { Text(tr("Mua vé ngày", "Buy day pass")) }
+            }
+            return@QrPageScaffold
+        }
+
         if (!hasPermission) {
             QrCard {
                 Text(tr("Cần quyền camera", "Camera permission needed"), style = MaterialTheme.typography.titleMedium)
@@ -210,16 +276,21 @@ private fun QrCheckInScreen(
                 contentAlignment = Alignment.Center
             ) {
                 QrCameraPreview(onCode = viewModel::onCodeScanned, modifier = Modifier.fillMaxSize())
+                ScanFrame(p.accent, Modifier.fillMaxSize(0.68f))
                 if (state.phase == QrCheckInPhase.Processing) {
                     CircularProgressIndicator(color = Color.White)
                 }
             }
             Text(
                 if (state.phase == QrCheckInPhase.Processing) tr("Đang xử lý…", "Processing…")
-                else tr("Đưa mã QR trên màn hình ở quầy vào khung. Mã đổi mỗi 30 giây.",
-                    "Point the camera at the QR on the front-desk screen. It changes every 30 seconds."),
-                color = p.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+                else tr("Đưa mã QR vào trong khung, app tự quét.", "Fit the QR inside the frame; it scans automatically."),
+                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
             )
+            if (state.phase != QrCheckInPhase.Processing) QrCard {
+                QrStep(1, tr("Đến quầy lễ tân, tìm mã QR trên màn hình.", "Find the QR code on the front-desk screen."))
+                QrStep(2, tr("Hướng camera vào mã. Mã đổi mỗi 30 giây.", "Point your camera at it. It changes every 30 seconds."))
+                QrStep(3, tr("Khi ra về, quét lại để check-out.", "Scan again when you leave to check out."))
+            }
         }
 
         when (val phase = state.phase) {
@@ -231,6 +302,32 @@ private fun QrCheckInScreen(
             }
             else -> Unit
         }
+    }
+}
+
+/** Bốn góc khung ngắm vẽ đè lên camera. */
+@Composable
+private fun ScanFrame(color: Color, modifier: Modifier) {
+    Canvas(modifier) {
+        val length = size.minDimension * 0.18f
+        val stroke = 5.dp.toPx()
+        listOf(Offset(0f, 0f), Offset(size.width, 0f), Offset(0f, size.height), Offset(size.width, size.height)).forEach { corner ->
+            val x = if (corner.x == 0f) length else -length
+            val y = if (corner.y == 0f) length else -length
+            drawLine(color, corner, corner + Offset(x, 0f), stroke, StrokeCap.Round)
+            drawLine(color, corner, corner + Offset(0f, y), stroke, StrokeCap.Round)
+        }
+    }
+}
+
+@Composable
+private fun QrStep(number: Int, text: String) {
+    val p = LocalProfilePalette.current
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(28.dp).background(p.tint, CircleShape), contentAlignment = Alignment.Center) {
+            Text("$number", color = p.accent, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+        }
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -252,7 +349,7 @@ private fun CheckInResultCard(result: QrCheckInResultUi, onScanAgain: () -> Unit
             tr("Mã đổi mỗi 30 giây. Hãy quét mã mới trên màn hình ở quầy.", "The code changes every 30 seconds. Scan the current one at the desk.")
         CheckInOutcome.StaffNotRequired -> tr("Không cần điểm danh", "No check-in needed") to
             tr("Tài khoản admin và PT không cần điểm danh.", "Admin and trainer accounts don't need to check in.")
-        CheckInOutcome.NoActiveMembership -> tr("Chưa có gói đang hoạt động", "No active membership") to
+        CheckInOutcome.NoActiveMembership -> tr("Bạn chưa đăng ký gói tập", "You don't have a package yet") to
             tr("Bạn cần gói tập còn hạn hôm nay để vào phòng gym. Có thể mua vé ngày 5.000đ.",
                 "You need a membership valid today. You can buy a 5,000đ day pass.")
     }
@@ -299,6 +396,7 @@ private fun QrPaymentScreen(
         viewModel::onMessageShown
     )
 
+    var detailId by rememberSaveable { mutableStateOf<String?>(null) }
     val detail = state.detail
     if (detail != null) {
         BackHandler { viewModel.closePayment() }
@@ -312,32 +410,19 @@ private fun QrPaymentScreen(
             onClose = viewModel::closePayment
         )
     } else {
-        PackageList(state, onSelect = viewModel::selectPackage, onOpenPending = viewModel::openPayment, onBack = onBack)
+        PackageList(state, onDetail = { detailId = it }, onSelect = viewModel::selectPackage,
+            onOpenPending = viewModel::openPayment, onBack = onBack)
+    }
+
+    state.packages.firstOrNull { it.id == detailId }?.takeIf { detail == null }?.let { pkg ->
+        PackageDetailDialog(pkg, onDismiss = { detailId = null }) {
+            detailId = null
+            viewModel.selectPackage(pkg.id)
+        }
     }
 
     state.confirm?.let { pkg ->
-        AlertDialog(
-            onDismissRequest = viewModel::dismissConfirm,
-            modifier = Modifier.testTag("qr_payment_confirm"),
-            title = { Text(pkg.name) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(pkg.priceLabel, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(packageSummary(pkg))
-                    Text(tr("Hệ thống sẽ tạo hoá đơn và mã VietQR. Gói được kích hoạt sau khi KgyMs xác nhận đã nhận tiền.",
-                        "An invoice and VietQR code will be created. The package activates once KgyMs confirms the payment."),
-                        color = LocalProfilePalette.current.muted)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = viewModel::confirmPurchase, enabled = !state.isSubmitting) {
-                    Text(if (state.isSubmitting) tr("Đang tạo…", "Creating…") else tr("Tạo mã QR", "Create QR"))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::dismissConfirm, enabled = !state.isSubmitting) { Text(tr("Đóng", "Close")) }
-            }
-        )
+        ConfirmPurchaseDialog(pkg, state.isSubmitting, viewModel::dismissConfirm, viewModel::confirmPurchase)
     }
 }
 
@@ -351,13 +436,14 @@ private fun packageSummary(pkg: QrPackageUi): String = buildList {
 @Composable
 private fun PackageList(
     state: QrPaymentUiState,
+    onDetail: (String) -> Unit,
     onSelect: (String) -> Unit,
     onOpenPending: (String) -> Unit,
     onBack: () -> Unit
 ) {
     val p = LocalProfilePalette.current
-    QrPageScaffold(tr("QR thanh toán", "QR payment"), "qr_payment_screen", onBack, tr("Quay lại", "Back")) {
-        Text(tr("Màn thử nghiệm: chọn gói để tạo hoá đơn và mã VietQR.", "Test screen: pick a package to create an invoice and VietQR code."),
+    QrPageScaffold(tr("Thanh toán gói tập", "Pay for a package"), "qr_payment_screen", onBack, tr("Quay lại", "Back")) {
+        Text(tr("Chọn một gói, app sẽ tạo mã VietQR để bạn chuyển khoản.", "Pick a package and we'll create a VietQR code to pay."),
             color = p.muted)
 
         if (state.isLoading) {
@@ -375,24 +461,135 @@ private fun PackageList(
             }
         }
 
-        Text(tr("Gói tập đang bán", "Available packages"), style = MaterialTheme.typography.titleMedium)
         if (state.packages.isEmpty()) {
             Text(tr("Chưa có gói nào đang bán.", "No packages for sale yet."), color = p.muted)
         }
-        state.packages.forEach { pkg ->
-            QrCard(Modifier.testTag("qr_package_${pkg.id}"), onClick = { onSelect(pkg.id) }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(pkg.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    Text(pkg.priceLabel, fontWeight = FontWeight.Bold, color = p.accent)
-                }
-                Text(packageSummary(pkg), color = p.muted)
-                if (pkg.description.isNotBlank()) Text(pkg.description, color = p.muted, style = MaterialTheme.typography.bodySmall)
-                if (pkg.pendingPaymentId != null) {
-                    Text(tr("Đang chờ thanh toán • bấm để xem mã QR", "Awaiting payment • tap to view QR"),
-                        color = p.accent, style = MaterialTheme.typography.labelMedium)
+        val (trainerPackages, memberPackages) = state.packages.partition { it.isPt }
+        if (memberPackages.isNotEmpty()) {
+            Text(tr("Gói hội viên", "Memberships"), style = MaterialTheme.typography.titleMedium)
+            memberPackages.forEach { PackageCard(it, onDetail, onSelect) }
+        }
+        if (trainerPackages.isNotEmpty()) {
+            Text(tr("Gói PT", "Personal training"), style = MaterialTheme.typography.titleMedium)
+            trainerPackages.forEach { PackageCard(it, onDetail, onSelect) }
+        }
+    }
+}
+
+/** Màu nhận diện theo loại gói: hội viên theo màu chủ đạo của app, PT một màu khác để dễ phân biệt. */
+@Composable
+private fun packageColor(isPt: Boolean): Color = when {
+    !isPt -> LocalProfilePalette.current.accent
+    isMemberLightTheme() -> Color(0xFF6A45C2)
+    else -> Color(0xFF5CC8DA)
+}
+
+@Composable
+private fun packageHeaderBrush(isPt: Boolean): Brush = if (!isPt) memberAccentBrush()
+    else Brush.horizontalGradient(
+        if (isMemberLightTheme()) listOf(Color(0xFF4A2E9E), Color(0xFF8464D0))
+        else listOf(Color(0xFF1C6672), Color(0xFF123F4A))
+    )
+
+/** Thẻ nền thường, màu lan nhẹ từ góc. Chạm thẻ xem chi tiết; chạm nút để đi thanh toán. */
+@Composable
+private fun PackageCard(pkg: QrPackageUi, onDetail: (String) -> Unit, onSelect: (String) -> Unit) {
+    val p = LocalProfilePalette.current
+    val color = packageColor(pkg.isPt)
+    val pending = pkg.pendingPaymentId != null
+    Surface(onClick = { onDetail(pkg.id) }, shape = RoundedCornerShape(22.dp), color = p.card,
+        border = BorderStroke(1.dp, if (pending) color else p.border),
+        modifier = Modifier.fillMaxWidth().testTag("qr_package_${pkg.id}")) {
+        Column(
+            Modifier.background(Brush.linearGradient(listOf(Color.Transparent, Color.Transparent, color.copy(alpha = 0.18f))))
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(pkg.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(packageSummary(pkg), color = p.muted, style = MaterialTheme.typography.bodySmall)
+            Text(pkg.priceLabel, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = color)
+            if (pending) Text(tr("Đang chờ thanh toán", "Awaiting payment"), color = color,
+                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Xem chi tiết ›", "Details ›"), Modifier.weight(1f), color = p.muted,
+                    style = MaterialTheme.typography.labelLarge)
+                OutlinedButton(onClick = { onSelect(pkg.id) }, border = BorderStroke(1.dp, color),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
+                    modifier = Modifier.testTag("qr_package_select_${pkg.id}")) {
+                    Text(if (pending) tr("Xem mã QR", "View QR") else tr("Chọn gói", "Select"), fontWeight = FontWeight.SemiBold)
                 }
             }
         }
+    }
+}
+
+/* ============================ HỘP THOẠI GÓI TẬP ============================ */
+
+/** Khung chung: đầu hộp phủ màu (tên, giá), thân cuộn được, hàng nút ở đáy. */
+@Composable
+private fun PackageDialog(
+    pkg: QrPackageUi,
+    tag: String,
+    onDismiss: () -> Unit,
+    actions: @Composable ColumnScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val p = LocalProfilePalette.current
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(28.dp), color = p.card, contentColor = p.text, modifier = Modifier.testTag(tag)) {
+            Column {
+                Column(Modifier.fillMaxWidth().background(packageHeaderBrush(pkg.isPt)).padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(packageSummary(pkg), color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelMedium)
+                    Text(pkg.name, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(pkg.priceLabel, color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                }
+                // Danh sách quyền lợi dài thì cuộn, nút vẫn luôn thấy.
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+                Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, content = actions)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PackageDetailDialog(pkg: QrPackageUi, onDismiss: () -> Unit, onSelect: () -> Unit) {
+    val p = LocalProfilePalette.current
+    val color = packageColor(pkg.isPt)
+    PackageDialog(pkg, "qr_package_detail", onDismiss, actions = {
+        QrPrimaryButton(if (pkg.pendingPaymentId != null) tr("Xem mã QR", "View QR") else tr("Chọn gói", "Select"), onSelect)
+        TextButton(onClick = onDismiss) { Text(tr("Đóng", "Close")) }
+    }) {
+        if (pkg.description.isNotBlank()) Text(pkg.description, color = p.muted)
+        Text(tr("Quyền lợi và tiện ích", "What's included"), style = MaterialTheme.typography.titleMedium)
+        if (pkg.benefits.isEmpty()) Text(tr("Chưa có thông tin quyền lợi. Hỏi quầy lễ tân để biết thêm.",
+            "No benefit details yet. Ask the front desk."), color = p.muted)
+        pkg.benefits.forEach { benefit ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(22.dp).background(color.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
+                    Text("✓", color = color, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                }
+                Text(benefit, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConfirmPurchaseDialog(pkg: QrPackageUi, submitting: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val p = LocalProfilePalette.current
+    PackageDialog(pkg, "qr_payment_confirm", onDismiss, actions = {
+        QrPrimaryButton(tr("Tạo mã QR", "Create QR"), onConfirm, loading = submitting)
+        TextButton(onClick = onDismiss, enabled = !submitting) { Text(tr("Đóng", "Close")) }
+    }) {
+        Text(tr("Xác nhận mua gói", "Confirm purchase"), style = MaterialTheme.typography.titleMedium)
+        QrStep(1, tr("Hệ thống tạo hoá đơn và mã VietQR.", "We create an invoice and a VietQR code."))
+        QrStep(2, tr("Bạn chuyển khoản đúng số tiền và nội dung.", "Transfer the exact amount with the given note."))
+        QrStep(3, tr("Gói được kích hoạt khi KgyMs nhận được tiền.", "The package activates once KgyMs receives it."))
+        Text(tr("Chưa có khoản tiền nào bị trừ ở bước này.", "No money is taken at this step."),
+            color = p.muted, style = MaterialTheme.typography.bodySmall)
     }
 }
 
