@@ -1,5 +1,16 @@
 package com.kgyms.app.ui.member.profile
 
+import com.kgyms.app.ui.member.isMemberLightTheme
+import com.kgyms.app.ui.member.MemberPinkGradient
+import com.kgyms.app.ui.member.MemberButton as Button
+import com.kgyms.app.viewmodel.membership.elapsedFraction
+import com.kgyms.app.viewmodel.membership.daysLeft
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -65,10 +76,7 @@ internal fun MemberPackagesMembershipScreen(
                         state.membershipsError != null -> item { LoadError(state.membershipsError, onRetry) }
                         owned.isEmpty() -> item { Text(profileText("Bạn chưa đăng ký gói tập nào.", "You have no memberships yet."), Modifier.testTag("memberships_empty")) }
                         else -> items(owned, key = { it.membership.id }) { row ->
-                            PackageCard(onClick = { membershipId = row.membership.id }, tag = "membership_${row.membership.id}") {
-                                OwnedContent(row, state, details = false)
-                                Text(profileText("Xem chi tiết ›", "View details ›"), color = p.accent)
-                            }
+                            MembershipPassCard(row, state, tag = "membership_${row.membership.id}") { membershipId = row.membership.id }
                         }
                     }
                 } else {
@@ -137,53 +145,90 @@ private fun PackageContent(pkg: GymPackage, trainerName: String?, details: Boole
     if (details) PackageDescription(pkg)
 }
 
+/** Thẻ hội viên: nhìn là biết gói gì, còn bao lâu, còn mấy buổi PT. */
 @Composable
-private fun OwnedContent(row: OwnedMembershipUi, state: MembershipUiState, details: Boolean) {
-    val membership = row.membership
-    Text(row.pkg?.name ?: profileText("Thiếu thông tin gói", "Package information unavailable"),
-        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-    Text(validityText(row.validity), color = if (row.validity in listOf(MembershipValidity.PastEnd, MembershipValidity.InvalidDates))
-        LocalProfilePalette.current.danger else LocalProfilePalette.current.accent,
-        modifier = Modifier.testTag("membership_validity_${membership.id}"))
-    Text(profileText("Trạng thái Firebase: ", "Firebase status: ") + storedStatusText(membership.status))
-    Text(profileText("Bắt đầu: ", "Starts: ") + membership.startDate.ifBlank { profileText("Chưa có", "Not available") })
-    Text(profileText("Hết hạn: ", "Ends: ") + membership.endDate.ifBlank { profileText("Chưa có", "Not available") })
-    if (row.pkg == null) {
-        Text(when {
-            state.packagesLoading -> profileText("Đang tải thông tin gói…", "Loading package information…")
-            state.packagesError != null -> profileText("Không tải được catalog. Chưa xác định được thông tin gói.", "Catalog unavailable. Package information cannot be determined.")
-            else -> profileText("Gói không còn trong catalog. Bản ghi sở hữu vẫn được giữ; chưa có tên, loại hoặc quyền lợi để hiển thị.",
-                "This package is missing from the catalog. Your membership is retained; its name, type and benefits are unavailable.")
-        })
-    } else {
-        Text(packageTypeText(row.pkg.type))
-        if (!row.pkg.isActive) Text(profileText("Gói đã ngừng bán • không thay đổi hiệu lực hội viên", "No longer on sale • membership validity is unchanged"))
-    }
-    if (row.pkg?.type == PackageType.PT || membership.trainerUid.isNotBlank()) {
-        TrainerText(membership.trainerUid, row.trainerName)
-        val unknown = profileText("Chưa có dữ liệu", "Unavailable")
-        Text(profileText("Tổng buổi: ", "Total sessions: ") + (row.totalSessions?.toString() ?: unknown))
-        Text(profileText("Đã sử dụng: ", "Used: ") + (row.usedSessions?.toString() ?: unknown))
-        Text(profileText("Còn lại: ", "Remaining: ") + (row.remainingSessions?.toString() ?: unknown))
-        if (row.totalSessions != null && (row.usedSessions ?: 0) > row.totalSessions!!) {
-            Text(profileText("Dữ liệu buổi đã dùng vượt tổng buổi. Vui lòng liên hệ phòng tập.", "Used sessions exceed the total. Please contact the gym."), color = LocalProfilePalette.current.danger)
-        }
-    }
-    if (details) {
-        Text(profileText("Mã Membership: ", "Membership ID: ") + membership.id)
-        Text(profileText("Mã gói: ", "Package ID: ") + membership.packageId)
-        if (membership.createdAt.isNotBlank()) Text(profileText("Đăng ký: ", "Registered: ") + membership.createdAt)
-        row.pkg?.let {
-            PackageDescription(it)
-            Text(profileText("Thông tin mô tả và quyền lợi theo catalog hiện tại của phòng tập.", "Description and benefits reflect the gym's current catalog."), style = MaterialTheme.typography.bodySmall)
+private fun MembershipPassCard(row: OwnedMembershipUi, state: MembershipUiState, tag: String, onClick: () -> Unit) {
+    val p = LocalProfilePalette.current
+    // Gói còn giá trị thì thẻ tô màu; gói đã hết/hủy thì thẻ xám để phân biệt ngay.
+    val live = row.validity in listOf(MembershipValidity.Active, MembershipValidity.NotStarted, MembershipValidity.Pending, MembershipValidity.Frozen)
+    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag(tag), color = p.card,
+        contentColor = if (live) Color.White else p.text, shape = RoundedCornerShape(20.dp),
+        border = if (live) null else BorderStroke(1.dp, p.border)) {
+        Column(
+            Modifier.background(Brush.linearGradient(if (live) if (isMemberLightTheme()) MemberPinkGradient else listOf(Color(0xFF7B2FF7), Color(0xFF2B1B6B)) else listOf(p.card, p.card)))
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            OwnedContent(row, state, details = false)
+            Text(profileText("Xem chi tiết ›", "View details ›"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
 @Composable
+private fun OwnedContent(row: OwnedMembershipUi, state: MembershipUiState, details: Boolean) {
+    val membership = row.membership
+    val color = LocalContentColor.current
+    val soft = color.copy(alpha = 0.75f)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text("KgyMs", fontWeight = FontWeight.Bold, color = soft)
+        Surface(shape = RoundedCornerShape(50), color = color.copy(alpha = 0.16f), contentColor = color) {
+            Text(validityText(row.validity), Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                .testTag("membership_validity_${membership.id}"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+    Text(row.pkg?.name ?: profileText("Thiếu thông tin gói", "Package information unavailable"),
+        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    if (row.pkg == null) {
+        Text(when {
+            state.packagesLoading -> profileText("Đang tải thông tin gói…", "Loading package information…")
+            state.packagesError != null -> profileText("Chưa tải được thông tin gói.", "Could not load package information.")
+            else -> profileText("Gói này không còn được bán.", "This package is no longer offered.")
+        }, color = soft)
+    } else {
+        Text(packageTypeText(row.pkg.type), color = soft, fontSize = 13.sp)
+        if (!row.pkg.isActive) Text(profileText("Gói đã ngừng bán, bạn vẫn dùng đến hết hạn.", "No longer on sale; you keep it until it ends."), color = soft, fontSize = 13.sp)
+    }
+    row.daysLeft(state.now)?.let { Text(daysLeftText(it), fontSize = 26.sp, fontWeight = FontWeight.Bold) }
+    row.elapsedFraction(state.now)?.let { elapsed ->
+        LinearProgressIndicator(progress = { 1f - elapsed }, modifier = Modifier.fillMaxWidth(),
+            color = color, trackColor = color.copy(alpha = 0.25f))
+    }
+    val unset = profileText("Chưa có", "Not available")
+    val startLabel = profileText("Bắt đầu", "Starts")
+    val endLabel = profileText("Hết hạn", "Ends")
+    Row(Modifier.fillMaxWidth()) {
+        listOf(startLabel to membership.startDate.ifBlank { unset }, endLabel to membership.endDate.ifBlank { unset })
+            .forEach { (label, value) ->
+                Column(Modifier.weight(1f)) {
+                    Text(label, color = soft, fontSize = 12.sp)
+                    Text(value, fontWeight = FontWeight.SemiBold)
+                }
+            }
+    }
+    if (row.pkg?.type == PackageType.PT || membership.trainerUid.isNotBlank()) {
+        TrainerText(membership.trainerUid, row.trainerName)
+        val total = row.totalSessions
+        val used = row.usedSessions
+        val remaining = row.remainingSessions
+        if (total != null && used != null && remaining != null) {
+            Text(profileText("Còn $remaining/$total buổi PT (đã tập $used)", "$remaining of $total PT sessions left ($used used)"), fontWeight = FontWeight.SemiBold)
+            if (used > total) Text(profileText("Số buổi đã tập vượt quá gói. Vui lòng liên hệ phòng tập.", "Used sessions exceed the total. Please contact the gym."))
+        } else {
+            Text(profileText("Chưa có số buổi PT.", "PT sessions unavailable."), color = soft)
+        }
+    }
+    if (details) row.pkg?.let { PackageDescription(it) }
+}
+
+@Composable
+internal fun daysLeftText(days: Int): String = if (days <= 0) profileText("Hết hạn hôm nay", "Ends today")
+    else profileText("Còn $days ngày", if (days == 1) "1 day left" else "$days days left")
+
+@Composable
 private fun TrainerText(uid: String, name: String?) {
     Text(profileText("PT phụ trách: ", "Assigned PT: ") + (name ?: if (uid.isBlank()) profileText("Chưa phân công", "Not assigned")
-        else profileText("Đã phân công • chưa có tên được phép đọc", "Assigned • readable name unavailable")))
+        else profileText("Đã phân công", "Assigned")))
 }
 
 @Composable
@@ -236,20 +281,10 @@ internal fun validityText(validity: MembershipValidity): String = when (validity
     MembershipValidity.Frozen -> profileText("Bị đóng băng", "Frozen")
     MembershipValidity.Expired -> profileText("Hết hạn", "Expired")
     MembershipValidity.Cancelled -> profileText("Đã hủy", "Cancelled")
-    MembershipValidity.NotStarted -> profileText("Active trên Firebase • chưa đến ngày bắt đầu", "Active in Firebase • starts in the future")
-    MembershipValidity.PastEnd -> profileText("Active trên Firebase • đã quá ngày hết hạn", "Active in Firebase • past end date")
-    MembershipValidity.InvalidDates -> profileText("Active trên Firebase • chưa xác định hiệu lực do ngày thiếu hoặc không hợp lệ", "Active in Firebase • validity unknown due to missing or invalid dates")
+    MembershipValidity.NotStarted -> profileText("Chưa đến ngày bắt đầu", "Not started yet")
+    MembershipValidity.PastEnd -> profileText("Đã quá hạn", "Past end date")
+    MembershipValidity.InvalidDates -> profileText("Cần liên hệ phòng tập để kiểm tra", "Please ask the gym to check")
     MembershipValidity.Unknown -> profileText("Trạng thái chưa hỗ trợ", "Unsupported status")
-}
-
-@Composable
-private fun storedStatusText(status: String): String = when (status) {
-    MembershipStatus.ACTIVE -> profileText("Đang hoạt động (active)", "Active (active)")
-    MembershipStatus.PENDING -> profileText("Đang chờ (pending)", "Pending (pending)")
-    MembershipStatus.FROZEN -> profileText("Đóng băng (frozen)", "Frozen (frozen)")
-    MembershipStatus.EXPIRED -> profileText("Hết hạn (expired)", "Expired (expired)")
-    MembershipStatus.CANCELLED -> profileText("Đã hủy (cancelled)", "Cancelled (cancelled)")
-    else -> status
 }
 
 @Preview(widthDp = 320, heightDp = 640, fontScale = 1.3f)

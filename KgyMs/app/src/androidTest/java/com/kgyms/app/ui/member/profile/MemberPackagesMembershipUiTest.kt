@@ -74,7 +74,7 @@ class MemberPackagesMembershipUiTest {
         }
         scroll("membership_deleted")
         compose.onNodeWithTag("membership_deleted").performClick()
-        compose.onNodeWithText("Mã gói: deleted").assertExists()
+        compose.onAllNodesWithText("Gói này không còn được bán.").onLast().assertExists()
         compose.onNodeWithText("Gym access").assertDoesNotExist()
     }
 
@@ -82,10 +82,8 @@ class MemberPackagesMembershipUiTest {
         val members = listOf(member(packageId = "pt").copy(trainerUid = "trainer", sessionsUsed = 5, endDate = "17/11/2026"))
         compose.setContent { ProfileAppearance(true, "en") { MemberPackagesMembershipScreen(state(members), {}, {}) } }
         compose.onNodeWithTag("membership_m").performClick()
-        compose.onAllNodesWithText("Active in Firebase • past end date").onLast().assertExists()
-        compose.onAllNodesWithText("Firebase status: Active (active)").onLast().assertExists()
-        compose.onAllNodesWithText("Used: 5").onLast().assertExists()
-        compose.onAllNodesWithText("Remaining: 7").onLast().assertExists()
+        compose.onAllNodesWithText("Past end date").onLast().assertExists()
+        compose.onAllNodesWithText("7 of 12 PT sessions left (5 used)").onLast().assertExists()
     }
 
     @Test fun uidSwitchClosesOldDetailAndClearsPreviousMemberships() {

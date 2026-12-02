@@ -18,94 +18,116 @@ import com.kgyms.app.data.repository.LanguageRepository
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun SettingsScreen(dark: Boolean, language: String, onBack: () -> Unit, onNavigate: (ProfileDestination) -> Unit, onDeleteHelp: () -> Unit) {
+internal fun SettingsScreen(dark: Boolean, language: String, onBack: () -> Unit, onNavigate: (ProfileDestination) -> Unit, onDeleteAccount: () -> Unit) {
     ProfilePage(profileText("Cài đặt", "Settings"), onBack) {
-        ProfileSettingRow(profileText("Giao diện", "Appearance"), if (dark) profileText("Tối", "Dark") else profileText("Sáng", "Light")) { onNavigate(ProfileDestination.Appearance) }
-        ProfileSettingRow(profileText("Ngôn ngữ", "Language"), if (language == "vi") "Tiếng Việt" else "English") { onNavigate(ProfileDestination.Appearance) }
-        ProfileSettingRow(profileText("Thông báo", "Notifications")) { onNavigate(ProfileDestination.Notifications) }
-        ProfileSettingRow(profileText("Mật khẩu", "Password")) { onNavigate(ProfileDestination.Password) }
-        ProfileSettingRow(profileText("Quyền riêng tư", "Privacy")) { onNavigate(ProfileDestination.Privacy) }
-        ProfileSettingRow(profileText("Thẻ hội viên", "Membership cards")) { onNavigate(ProfileDestination.MembershipCards) }
-        ProfileSettingRow(profileText("Trợ giúp xóa tài khoản", "Account deletion help")) { onDeleteHelp() }
+        ProfileSectionTitle(profileText("Hiển thị & thông báo", "Display & notifications"))
+        ProfileGroup {
+            ProfileSettingRow(
+                profileText("Giao diện & ngôn ngữ", "Theme & Language"),
+                (if (dark) profileText("Tối", "Dark") else profileText("Sáng", "Light")) + " • " + if (language == "vi") "Tiếng Việt" else "English",
+            ) { onNavigate(ProfileDestination.Appearance) }
+            ProfileDivider()
+            ProfileSettingRow(profileText("Thông báo", "Notifications")) { onNavigate(ProfileDestination.Notifications) }
+        }
+        ProfileSectionTitle(profileText("Bảo mật", "Security"))
+        ProfileGroup {
+            ProfileSettingRow(profileText("Mật khẩu", "Password")) { onNavigate(ProfileDestination.Password) }
+            ProfileDivider()
+            ProfileSettingRow(profileText("Quyền riêng tư", "Privacy")) { onNavigate(ProfileDestination.Privacy) }
+        }
+        ProfileSectionTitle(profileText("Tài khoản", "Account"))
+        ProfileGroup {
+            ProfileSettingRow(profileText("Thẻ hội viên", "Membership cards")) { onNavigate(ProfileDestination.MembershipCards) }
+            ProfileDivider()
+            ProfileSettingRow(profileText("Xóa tài khoản", "Delete account")) { onDeleteAccount() }
+        }
     }
 }
 
 @Composable
-internal fun NotificationSettingsScreen(onBack: () -> Unit, uid: String?) {
+internal fun NotificationSettingsScreen(onBack: () -> Unit, uid: String?, inbox: @Composable () -> Unit) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    ProfilePage(profileText("Thông báo", "Notifications"), onBack) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ProfileChoice(profileText("Đã nhận", "Inbox"), tab == 0, { tab = 0 }, Modifier.weight(1f).testTag("notification_tab_inbox"))
+            ProfileChoice(profileText("Tùy chỉnh", "Preferences"), tab == 1, { tab = 1 }, Modifier.weight(1f).testTag("notification_tab_settings"))
+        }
+        if (tab == 0) inbox() else NotificationSwitches(uid)
+    }
+}
+
+@Composable
+private fun NotificationSwitches(uid: String?) {
     val context = LocalContext.current
     val storage = remember(context, uid) {
         uid?.let { ProfileDevicePreferences(context.getSharedPreferences(LanguageRepository.PREFS_NAME, 0), it) }
     }
     val permission = rememberNotificationPermissionState()
-    ProfilePage(profileText("Thông báo", "Notification Settings"), onBack) {
-        ProfileHeading(profileText("Thông báo ngoài điện thoại", "Phone notifications"), profileText(
-            "KgyMs gửi thông báo lên thanh trạng thái, kể cả khi bạn đã đóng ứng dụng. Các tùy chọn dưới đây được lưu trên thiết bị này.",
-            "KgyMs shows notifications in your status bar, even when the app is closed. These options are saved on this device."))
-        if (!permission.enabled) {
-            ProfileCard {
-                Text(profileText("Thông báo đang bị tắt trên điện thoại", "Notifications are turned off on your phone"),
-                    color = LocalProfilePalette.current.danger)
-                Text(profileText(
-                    "Bật để nhận thông báo thanh toán thành công, nhắc hết hạn gói và tin từ phòng tập.",
-                    "Turn on to get payment confirmations, plan expiry reminders and gym news."),
-                    color = LocalProfilePalette.current.muted)
-                ProfilePrimaryButton(profileText("Bật thông báo", "Turn on notifications"), tag = "notification_permission", onClick = permission::request)
-            }
+    if (!permission.enabled) {
+        ProfileCard {
+            Text(profileText("Thông báo đang bị tắt trên điện thoại", "Notifications are turned off on your phone"),
+                color = LocalProfilePalette.current.danger)
+            ProfilePrimaryButton(profileText("Bật thông báo", "Turn on notifications"), tag = "notification_permission", onClick = permission::request)
         }
-        Text(profileText("Loại thông báo", "What to notify"), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-        NotificationToggle(profileText("Thanh toán & giao dịch", "Payments & transactions"), "transactions", storage,
-            profileText("Gói đã được thanh toán thành công, hoá đơn, tài khoản.", "Payment confirmed, invoices, account notices."))
-        NotificationToggle(profileText("Tin phòng tập và ưu đãi", "Gym notices and offers"), "general", storage,
-            profileText("Thông báo chung và khuyến mãi từ phòng tập. Cũng lọc trong hộp thư Trang chủ.", "Announcements and promotions from the gym. Also filters your Home inbox."))
+    }
+    ProfileSectionTitle(profileText("Nhận thông báo về", "Notify me about"))
+    ProfileGroup {
+        NotificationToggle(profileText("Thanh toán", "Payments"), "transactions", storage,
+            profileText("Thanh toán thành công, hóa đơn", "Payment confirmations and invoices"))
+        ProfileDivider()
+        NotificationToggle(profileText("Tin phòng tập", "Gym news"), "general", storage,
+            profileText("Thông báo chung và ưu đãi", "Announcements and offers"))
+        ProfileDivider()
         NotificationToggle(profileText("Nhắc nhở", "Reminders"), "reminders", storage,
-            profileText("Nhắc gói tập sắp hết hạn. Cũng lọc trong hộp thư Trang chủ.", "Plan expiry reminders. Also filters your Home inbox."))
-        Text(profileText("Cách hiển thị", "How it appears"), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-        NotificationToggle(profileText("Âm thanh", "Sound"), "sound", storage,
-            profileText("Phát âm báo khi có thông báo.", "Play a sound for new notifications."))
-        NotificationToggle(profileText("Rung", "Vibration"), "vibration", storage,
-            profileText("Rung khi có thông báo.", "Vibrate for new notifications."))
-        NotificationToggle(profileText("Không làm phiền", "Do Not Disturb"), "dnd", storage,
-            profileText("Từ 22:00 đến 07:00 thông báo vẫn hiện nhưng không kêu, không rung.", "From 22:00 to 07:00 notifications still appear but stay silent."))
-        NotificationToggle(profileText("Màn hình khóa", "Lock Screen Notifications"), "lock", storage,
-            profileText("Hiện thông báo trên màn hình khóa (chỉ tiêu đề, nội dung hiện sau khi mở khóa).", "Show notifications on the lock screen (title only until unlocked)."))
-        TextButton(onClick = { NotificationPermissionState.openSystemSettings(context) }, modifier = Modifier.testTag("notification_system_settings")) {
-            Text(profileText("Mở cài đặt thông báo của hệ thống", "Open system notification settings"))
-        }
+            profileText("Gói sắp hết hạn", "Plan about to expire"))
+    }
+    ProfileSectionTitle(profileText("Cách báo", "How to notify"))
+    ProfileGroup {
+        NotificationToggle(profileText("Âm thanh", "Sound"), "sound", storage)
+        ProfileDivider()
+        NotificationToggle(profileText("Rung", "Vibration"), "vibration", storage)
+        ProfileDivider()
+        NotificationToggle(profileText("Im lặng ban đêm", "Quiet at night"), "dnd", storage, "22:00 – 07:00")
+        ProfileDivider()
+        NotificationToggle(profileText("Hiện trên màn hình khóa", "Show on lock screen"), "lock", storage)
+    }
+    TextButton(onClick = { NotificationPermissionState.openSystemSettings(context) }, modifier = Modifier.testTag("notification_system_settings")) {
+        Text(profileText("Mở cài đặt thông báo của điện thoại", "Open phone notification settings"))
     }
 }
 
 @Composable
-private fun NotificationToggle(title: String, key: String, storage: ProfileDevicePreferences?, description: String) {
+private fun NotificationToggle(title: String, key: String, storage: ProfileDevicePreferences?, description: String? = null) {
     val default = PushPreferences.DEFAULTS.getValue(key)
     var selected by rememberSaveable(storage) { mutableStateOf(storage?.notification(key, default) ?: default) }
     var saving by remember(storage) { mutableStateOf(false) }
     var failed by remember(storage) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    ProfileCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title)
-                Text(
-                    when {
-                        saving -> profileText("Đang lưu…", "Saving…")
-                        failed -> profileText("Chưa lưu được. Hãy thử lại.", "Could not save. Please retry.")
-                        else -> description
-                    },
-                    color = if (failed) LocalProfilePalette.current.danger else LocalProfilePalette.current.muted,
-                )
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+            val status = when {
+                saving -> profileText("Đang lưu…", "Saving…")
+                failed -> profileText("Chưa lưu được. Hãy thử lại.", "Could not save. Please retry.")
+                else -> description
             }
-            Switch(checked = selected, enabled = !saving, onCheckedChange = { next ->
-                if (storage == null) selected = next else {
-                    saving = true
-                    scope.launch {
-                        try {
-                            failed = !storage.saveNotification(key, next)
-                            if (!failed) selected = next
-                        } finally { saving = false }
-                    }
-                }
-            }, modifier = Modifier.testTag("notification_$key").semantics { contentDescription = title })
+            if (status != null) Text(status, style = MaterialTheme.typography.bodySmall,
+                color = if (failed) LocalProfilePalette.current.danger else LocalProfilePalette.current.muted)
         }
+        Switch(checked = selected, enabled = !saving, onCheckedChange = { next ->
+            if (storage == null) selected = next else {
+                saving = true
+                scope.launch {
+                    try {
+                        failed = !storage.saveNotification(key, next)
+                        if (!failed) selected = next
+                    } finally { saving = false }
+                }
+            }
+        }, modifier = Modifier.testTag("notification_$key").semantics { contentDescription = title })
     }
 }
 
@@ -140,28 +162,5 @@ internal fun ThemeLanguageScreen(dark: Boolean, language: String, onBack: () -> 
             }
         }
         ProfilePrimaryButton(profileText("Lưu thay đổi", "Save Changes")) { onSave(draftDark, draftLanguage) }
-    }
-}
-
-@Composable
-internal fun PrivacyScreen(onBack: () -> Unit) {
-    var expanded by rememberSaveable { mutableStateOf("") }
-    val sections = listOf(
-        "policy" to profileText("Chính sách quyền riêng tư", "Privacy Policy"),
-        "data" to profileText("Dữ liệu & quyền truy cập", "Data & Permissions"),
-        "account" to profileText("Quyền riêng tư tài khoản", "Account Privacy"),
-    )
-    val details = mapOf(
-        "policy" to profileText("Chưa có liên kết đến chính sách chính thức trong ứng dụng.", "An official privacy policy link is unavailable in the app."),
-        "data" to profileText("Thông tin cá nhân lưu trong hồ sơ Firebase của tài khoản. Ảnh đại diện, mục tiêu và tùy chọn thông báo lưu trên thiết bị.",
-            "Personal details are stored in your Firebase account profile. Your photo, goals and notification preferences are stored on this device."),
-        "account" to profileText("Firebase Auth quản lý email đăng nhập và mật khẩu. Email mới chỉ có hiệu lực sau khi xác nhận.",
-            "Firebase Auth manages sign-in email and password. Changes to your email take effect after verification."),
-    )
-    ProfilePage(profileText("Quyền riêng tư", "Privacy"), onBack) {
-        sections.forEach { (key, title) ->
-            ProfileSettingRow(title) { expanded = if (expanded == key) "" else key }
-            if (expanded == key) ProfileCard { Text(details.getValue(key)) }
-        }
     }
 }
