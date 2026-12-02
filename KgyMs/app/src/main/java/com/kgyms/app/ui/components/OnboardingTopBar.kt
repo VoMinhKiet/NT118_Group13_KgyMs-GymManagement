@@ -57,7 +57,7 @@ fun OnboardingTopBar(
                 .weight(1f)
                 .height(6.dp)
                 .clip(RoundedCornerShape(3.dp)),
-            color = Color(0xFF8B5CF6), // Purple color
+            color = MaterialTheme.colorScheme.primary,
             trackColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f),
         )
     }

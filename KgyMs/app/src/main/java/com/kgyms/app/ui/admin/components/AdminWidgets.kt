@@ -1,5 +1,8 @@
 package com.kgyms.app.ui.admin.components
 
+import com.kgyms.app.ui.member.MemberPinkGradient
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -418,7 +421,13 @@ fun AdminPrimaryButton(
             .fillMaxWidth()
             .height(50.dp)
             .clip(AdminRowShape)
-            .background(if (active) AdminColors.Primary else AdminColors.SurfaceLight)
+            .background(
+                when {
+                    !active -> SolidColor(AdminColors.SurfaceLight)
+                    AdminColors.isDarkTheme -> SolidColor(AdminColors.Primary)
+                    else -> Brush.horizontalGradient(MemberPinkGradient)
+                }
+            )
             .clickable(enabled = active, onClick = onClick)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier),
         contentAlignment = Alignment.Center

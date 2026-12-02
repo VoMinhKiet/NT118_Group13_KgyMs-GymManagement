@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.member.qr
 
+import com.kgyms.app.ui.member.MemberButton as Button
 import android.Manifest
 import android.content.ClipData
 import android.content.Intent

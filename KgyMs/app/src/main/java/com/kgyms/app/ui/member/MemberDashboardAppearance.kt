@@ -22,10 +22,10 @@ internal val DashboardDarkPalette = ProfilePalette(
     avatarStart = Color(0xFF353047), avatarEnd = Color(0xFF24383F),
 )
 internal val DashboardLightPalette = ProfilePalette(
-    background = Color(0xFFF3F5F8), card = Color.White, border = Color(0xFFDEE3EB),
-    accent = Color(0xFF6345A6), text = Color(0xFF1B2535), muted = Color(0xFF5D697B),
-    tint = Color(0xFFEFE9F9), danger = Color(0xFFB3261E), dangerBackground = Color(0xFFFFEDEA),
-    avatarStart = Color(0xFFE8E0F5), avatarEnd = Color(0xFFDCEDEF),
+    background = Color(0xFFFFF9FC), card = Color.White, border = Color(0xFFF0DCE6),
+    accent = Color(0xFFC72D72), text = Color(0xFF271E25), muted = Color(0xFF786571),
+    tint = Color(0xFFFCE2EE), danger = Color(0xFFB32645), dangerBackground = Color(0xFFFFE4EA),
+    avatarStart = Color(0xFFFFDCEB), avatarEnd = Color(0xFFFFF0F6),
 )
 
 @Composable
@@ -46,8 +46,8 @@ internal fun MemberDashboardAppearance(
             error = p.danger, errorContainer = p.dangerBackground,
         ) else lightColorScheme(
             primary = p.accent, onPrimary = Color.White, primaryContainer = p.tint, onPrimaryContainer = p.accent,
-            secondary = Color(0xFF286B73), onSecondary = Color.White,
-            secondaryContainer = Color(0xFFDDEFF0), onSecondaryContainer = Color(0xFF285D64),
+            secondary = Color(0xFF9C3D68), onSecondary = Color.White,
+            secondaryContainer = Color(0xFFFFE8F2), onSecondaryContainer = Color(0xFF7A2A4F),
             tertiary = Color(0xFF486A37), onTertiary = Color.White,
             tertiaryContainer = Color(0xFFE8F0E0), onTertiaryContainer = Color(0xFF3C5E2C),
             background = p.background, onBackground = p.text, surface = p.card, onSurface = p.text,

@@ -1,5 +1,9 @@
 package com.kgyms.app.ui.components
 
+import com.kgyms.app.ui.member.MemberPinkGradient
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,14 +50,20 @@ fun KgyMsButton(
             )
         }
     } else {
+        val gradient = enabled && backgroundColor == MaterialTheme.colorScheme.primary &&
+            MaterialTheme.colorScheme.background.luminance() > 0.5f
         Button(
             onClick = onClick,
             enabled = enabled,
             modifier = modifier
                 .fillMaxWidth()
-                .height(56.dp),
+                .height(56.dp)
+                .then(
+                    if (gradient) Modifier.background(Brush.horizontalGradient(MemberPinkGradient), RoundedCornerShape(28.dp))
+                    else Modifier
+                ),
             colors = ButtonDefaults.buttonColors(
-                containerColor = backgroundColor,
+                containerColor = if (gradient) Color.Transparent else backgroundColor,
                 contentColor = textColor
             ),
             shape = RoundedCornerShape(28.dp)

@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.member.workout
 
+import com.kgyms.app.ui.member.MemberButton as Button
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background

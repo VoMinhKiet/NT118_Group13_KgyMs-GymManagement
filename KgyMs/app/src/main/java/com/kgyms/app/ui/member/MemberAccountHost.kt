@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.member
 
+import com.kgyms.app.ui.member.MemberButton as Button
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
