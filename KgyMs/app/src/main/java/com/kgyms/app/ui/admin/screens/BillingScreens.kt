@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminInsight
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -73,6 +74,14 @@ fun InvoiceScreen(
         AdminStatRow { cell ->
             AdminStatCard("Chờ xác nhận", state.pendingCount, modifier = cell, caption = state.pendingTotal, tone = AdminTone.Warning)
             AdminStatCard("Đã thu tháng này", state.paidThisMonth, modifier = cell, caption = state.paidToday, tone = AdminTone.Positive)
+        }
+        if (!state.isLoading && state.errorMessage == null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            if (state.pendingRows.isEmpty()) AdminInsight("Không có hóa đơn nào chờ bạn xác nhận.", tone = AdminTone.Positive)
+            else AdminInsight(
+                "Còn ${state.pendingRows.size} hóa đơn chờ. Kiểm tra đã nhận tiền rồi bấm \"Đã nhận tiền\".",
+                tone = AdminTone.Warning
+            )
         }
         Spacer(modifier = Modifier.height(12.dp))
         AdminPrimaryButton("Tạo hóa đơn tại quầy", onClick = { viewModel.openDeskForm() }, tag = "invoice_desk_button")

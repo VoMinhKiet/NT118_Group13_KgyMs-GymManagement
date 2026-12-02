@@ -5,7 +5,7 @@ import java.text.DecimalFormatSymbols
 import java.util.Locale
 
 /** Một cột biểu đồ đã chuẩn hóa (0..1) để UI chỉ việc vẽ. */
-data class BarUi(val label: String, val ratio: Float, val highlighted: Boolean = true)
+data class BarUi(val label: String, val ratio: Float, val highlighted: Boolean = true, val valueLabel: String = "")
 
 /** Một lựa chọn chip: key gửi lại ViewModel, label để hiển thị. */
 data class OptionUi(val key: String, val label: String)
@@ -27,13 +27,14 @@ object AdminFormat {
     }
 
     /** Chuẩn hóa dãy số thành cột biểu đồ; ô 0 vẫn hiện vạch mờ. */
-    fun bars(labels: List<String>, values: List<Long>): List<BarUi> {
+    fun bars(labels: List<String>, values: List<Long>, format: (Long) -> String = { it.toString() }): List<BarUi> {
         val max = values.maxOrNull() ?: 0L
         return labels.zip(values).map { (label, value) ->
             BarUi(
                 label = label,
                 ratio = if (max <= 0L) 0f else value.toFloat() / max,
-                highlighted = value > 0
+                highlighted = value > 0,
+                valueLabel = format(value)
             )
         }
     }

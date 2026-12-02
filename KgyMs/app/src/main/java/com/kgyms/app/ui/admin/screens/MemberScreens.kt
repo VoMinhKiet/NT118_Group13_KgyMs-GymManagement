@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.viewmodel.admin.AdminInsights
+import com.kgyms.app.ui.admin.components.AdminInsight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -57,6 +59,12 @@ fun MemberScreen(
             AdminStatCard("Đang ở gym", state.inGymCount, modifier = Modifier.weight(1f), tone = AdminTone.Brand)
         }
         Spacer(modifier = Modifier.height(12.dp))
+        val total = state.totalCount.toIntOrNull()
+        val active = state.activeCount.toIntOrNull()
+        if (total != null && active != null) {
+            AdminInsight(AdminInsights.members(active, total))
+            Spacer(modifier = Modifier.height(10.dp))
+        }
         AdminSearchBox(state.query, viewModel::onQueryChange, "Tên, email, SĐT, mã hội viên", "admin_member_search")
         Spacer(modifier = Modifier.height(10.dp))
         AdminChipGroup(state.filters, { it == state.filter }, viewModel::onFilterSelected, tagPrefix = "admin_member_filter")
@@ -69,6 +77,7 @@ fun MemberScreen(
             else -> state.rows.forEach { row ->
                 AdminListRow(
                     title = row.name,
+                    avatarName = row.name,
                     subtitle = row.subtitle,
                     tone = row.tone,
                     trailingText = row.statusLabel,

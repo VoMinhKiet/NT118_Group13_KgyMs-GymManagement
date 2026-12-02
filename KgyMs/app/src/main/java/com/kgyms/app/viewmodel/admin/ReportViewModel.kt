@@ -36,13 +36,14 @@ data class RevenueUiState(
     val monthTotal: String = "–",
     val growth: String = "",
     val growthTone: AdminTone = AdminTone.Neutral,
+    val sourceSlices: List<ChartSliceUi> = emptyList(),
+    val methodSlices: List<ChartSliceUi> = emptyList(),
+    val packageSlices: List<ChartSliceUi> = emptyList(),
+    val weekInsight: String = "",
     val today: String = "–",
     val paidCount: String = "–",
     val weekTotal: String = "",
     val dailyBars: List<BarUi> = emptyList(),
-    val bySource: List<ShareRowUi> = emptyList(),
-    val byMethod: List<ShareRowUi> = emptyList(),
-    val topPackages: List<ShareRowUi> = emptyList(),
     val recent: List<RecentPaymentUi> = emptyList()
 )
 
@@ -57,7 +58,9 @@ data class TrafficUiState(
     val avgDuration: String = "–",
     val weeklyBars: List<BarUi> = emptyList(),
     /** Khung giờ trong 30 ngày gần nhất, khung đông nhất được nhấn màu. */
-    val slots: List<ShareRowUi> = emptyList(),
+    val slots: List<ChartSliceUi> = emptyList(),
+    val todayInsight: String = "",
+    val busiestInsight: String = "",
     val inGym: List<InGymUi> = emptyList(),
     val todayVisits: List<ShareRowUi> = emptyList()
 )
@@ -93,60 +96,59 @@ class ReportViewModel(
     private fun RevenueData.toRevenueUi(): RevenueUiState {
         val today = AppDates.startOfDay()
         val monthStart = monthStart(0)
-        val lastMonthStart = monthStart(-1)
 
         val paid = payments
             .filter { it.status == PaymentStatus.PAID }
             .mapNotNull { p -> AppDates.parseTimestamp(p.paidAt)?.let { p to it } }
         val thisMonth = paid.filter { it.second >= monthStart }
-        val lastMonth = paid.filter { it.second in lastMonthStart until monthStart }
+        val samePeriod = AdminInsights.lastMonthSamePeriod(System.currentTimeMillis())
+        val lastMonth = paid.filter { it.second in samePeriod }
         val monthTotal = thisMonth.sumOf { it.first.amount }
         val lastTotal = lastMonth.sumOf { it.first.amount }
 
         val dayStarts = (6 downTo 0).map { AppDates.addDays(today, -it) }
         val daily = dayStarts.map { start -> paid.filter { it.second >= start && it.second < AppDates.addDays(start, 1) }.sumOf { it.first.amount } }
 
-        fun share(amount: Long) = if (monthTotal == 0L) "0%" else "${amount * 100 / monthTotal}%"
+        fun slice(label: String, amount: Long, detail: String = "") = AdminInsights.fraction(amount, monthTotal).let { part ->
+            ChartSliceUi(label, "$detail${AdminFormat.vnd(amount)} • ${Math.round(part * 100)}%", part)
+        }
 
         val bySource = thisMonth.groupBy { source(it.first) }
             .map { (label, list) -> label to list.sumOf { it.first.amount } }
             .sortedByDescending { it.second }
-            .map { (label, amount) -> ShareRowUi(label, "${AdminFormat.vnd(amount)} • ${share(amount)}") }
+            .map { (label, amount) -> slice(label, amount) }
 
         val byMethod = listOf(PaymentMethod.CASH to "Tiền mặt", PaymentMethod.TRANSFER to "Chuyển khoản").map { (method, label) ->
             val list = thisMonth.filter { it.first.method == method }
-            val amount = list.sumOf { it.first.amount }
-            ShareRowUi(label, "${list.size} HĐ • ${AdminFormat.vnd(amount)}")
+            slice(label, list.sumOf { it.first.amount }, "${list.size} HĐ • ")
         }
 
         val topPackages = thisMonth.groupBy { packageName(it.first) }
             .map { (name, list) -> Triple(name, list.size, list.sumOf { it.first.amount }) }
             .sortedByDescending { it.third }
             .take(5)
-            .map { (name, count, amount) -> ShareRowUi(name, "$count lượt • ${AdminFormat.vnd(amount)}") }
+            .map { (name, count, amount) ->
+                ChartSliceUi(name, "$count lượt • ${AdminFormat.vnd(amount)}", AdminInsights.fraction(amount, monthTotal))
+            }
+
+        val bestDay = daily.indices.maxByOrNull { daily[it] }?.takeIf { daily[it] > 0 }
 
         return RevenueUiState(
             isLoading = false,
             monthLabel = "Doanh thu tháng " + SimpleDateFormat("MM/yyyy", Locale.ROOT).format(Date(monthStart)),
             monthTotal = AdminFormat.vnd(monthTotal),
-            growth = when {
-                lastTotal == 0L && monthTotal == 0L -> "Chưa có doanh thu"
-                lastTotal == 0L -> "Tháng trước chưa có doanh thu"
-                else -> String.format(Locale.ROOT, "%+.1f%% so với tháng trước (%s)",
-                    (monthTotal - lastTotal) * 100.0 / lastTotal, AdminFormat.compact(lastTotal))
-            },
-            growthTone = when {
-                lastTotal == 0L -> AdminTone.Neutral
-                monthTotal >= lastTotal -> AdminTone.Positive
-                else -> AdminTone.Critical
-            },
+            growth = AdminInsights.revenue(monthTotal, lastTotal),
+            growthTone = AdminInsights.revenueTone(monthTotal, lastTotal),
+            weekInsight = bestDay?.let {
+                "Thu nhiều nhất vào ${weekday(dayStarts[it])}: ${AdminFormat.vnd(daily[it])}."
+            } ?: "7 ngày qua chưa thu được khoản nào.",
             today = AdminFormat.vnd(daily.last()),
             paidCount = thisMonth.size.toString(),
             weekTotal = AdminFormat.compact(daily.sum()),
-            dailyBars = AdminFormat.bars(dayStarts.map(::weekday), daily),
-            bySource = bySource.ifEmpty { listOf(ShareRowUi("Chưa có hoá đơn nào trong tháng", "—")) },
-            byMethod = byMethod,
-            topPackages = topPackages,
+            dailyBars = AdminFormat.bars(dayStarts.map(::weekday), daily, AdminFormat::compact),
+            sourceSlices = bySource,
+            methodSlices = byMethod,
+            packageSlices = topPackages,
             recent = paid.sortedByDescending { it.second }.take(5).map { (p, _) ->
                 RecentPaymentUi(
                     invoice = p.id,
@@ -202,12 +204,16 @@ class ReportViewModel(
             avgDuration = avgMinutes?.let { formatDuration(it) } ?: "—",
             weeklyBars = AdminFormat.bars(dayStarts.map(::weekday), daily),
             slots = slotCounts.map { (from, to, count) ->
-                ShareRowUi(
+                ChartSliceUi(
                     label = "%02d:00–%02d:00".format(from, to),
                     value = "$count lượt",
-                    tone = if (busiest > 0 && count == busiest) AdminTone.Brand else null
+                    fraction = AdminInsights.fraction(count.toLong(), last30.size.toLong())
                 )
             },
+            todayInsight = AdminInsights.checkIns(todayVisits.size, daily.getOrElse(daily.size - 2) { 0L }.toInt()),
+            busiestInsight = slotCounts.firstOrNull { busiest > 0 && it.third == busiest }?.let { (from, to, _) ->
+                "Phòng tập đông nhất từ %d giờ đến %d giờ (tính 30 ngày qua).".format(from, to)
+            } ?: "Chưa đủ dữ liệu để biết giờ nào đông nhất.",
             inGym = inGym.map { InGymUi(nameOf(it.uid), "Vào lúc ${time.format(Date(it.checkInAt))}") },
             todayVisits = todayVisits.map {
                 ShareRowUi(

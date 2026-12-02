@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.admin.components
 
+import androidx.compose.foundation.shape.CircleShape
 import com.kgyms.app.ui.member.MemberPinkGradient
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Brush
@@ -98,8 +99,8 @@ fun AdminSection(title: String, modifier: Modifier = Modifier) {
     Text(
         text = title,
         color = AdminColors.TextPrimary,
-        fontSize = 15.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontSize = 17.sp,
+        fontWeight = FontWeight.Bold,
         modifier = modifier
     )
     Spacer(modifier = Modifier.height(8.dp))
@@ -133,7 +134,10 @@ fun AdminMessage(text: String, tone: AdminTone = AdminTone.Neutral) {
         textAlign = TextAlign.Center,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 20.dp, horizontal = 8.dp)
+            .clip(AdminCardShape)
+            .background(AdminColors.Surface)
+            .border(1.dp, AdminColors.Border, AdminCardShape)
+            .padding(vertical = 22.dp, horizontal = 14.dp)
     )
 }
 
@@ -171,6 +175,8 @@ fun AdminListRow(
     titleColor: Color = AdminColors.TextPrimary,
     trailingText: String? = null,
     showChevron: Boolean = true,
+    /** Tên người: hiện vòng tròn chữ cái đầu thay cho vạch màu. */
+    avatarName: String? = null,
     onLongClick: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
@@ -191,12 +197,28 @@ fun AdminListRow(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (tone != null) {
+        if (avatarName != null) {
+            val color = tone?.color ?: AdminColors.Primary
             Box(
                 modifier = Modifier
-                    .width(3.dp)
-                    .height(32.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(color.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = avatarName.trim().split(" ").last().take(1).uppercase(),
+                    color = color,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+        } else if (tone != null) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
                     .background(tone.color)
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -229,12 +251,7 @@ fun AdminListRow(
 
         if (trailingText != null) {
             Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = trailingText,
-                color = tone?.color ?: AdminColors.TextSecondary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
-            )
+            AdminBadge(trailingText, tone ?: AdminTone.Neutral)
         }
 
         if (clickable && showChevron) {
@@ -300,21 +317,23 @@ fun AdminStatCard(
     tone: AdminTone = AdminTone.Brand,
     onClick: (() -> Unit)? = null
 ) {
+    val color = if (tone == AdminTone.Neutral) AdminColors.TextSecondary else tone.color
     Column(
         modifier = modifier
-            .heightIn(min = 84.dp)
-            .clip(AdminRowShape)
+            .heightIn(min = 92.dp)
+            .clip(AdminCardShape)
             .background(AdminColors.Surface)
-            .border(1.dp, AdminColors.Border, AdminRowShape)
+            .background(color.copy(alpha = 0.08f))
+            .border(1.dp, color.copy(alpha = 0.28f), AdminCardShape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
-        Text(text = title, color = AdminColors.TextSecondary, fontSize = 12.sp, maxLines = 1)
-        Spacer(modifier = Modifier.height(2.dp))
+        Text(text = title, color = AdminColors.TextSecondary, fontSize = 12.sp, maxLines = 2)
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = value,
-            color = AdminColors.TextPrimary,
-            fontSize = 19.sp,
+            color = color,
+            fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -324,18 +343,10 @@ fun AdminStatCard(
                 text = caption,
                 color = AdminColors.TextSecondary,
                 fontSize = 11.sp,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        Box(
-            modifier = Modifier
-                .width(32.dp)
-                .height(3.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(tone.color)
-        )
     }
 }
 
@@ -356,6 +367,7 @@ fun AdminBarChartCard(
     bars: List<BarUi>,
     modifier: Modifier = Modifier,
     trailing: String? = null,
+    explanation: String? = null,
     onClick: (() -> Unit)? = null
 ) {
     AdminCard(modifier = modifier, onClick = onClick) {
@@ -371,35 +383,43 @@ fun AdminBarChartCard(
                 Text(text = trailing, color = AdminColors.TextSecondary, fontSize = 12.sp)
             }
         }
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(90.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.Bottom
+                .height(132.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             bars.forEach { bar ->
-                Box(
-                    modifier = Modifier
-                        .width(18.dp)
-                        .fillMaxHeight(bar.ratio.coerceIn(0.04f, 1f))
-                        .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                        .background(if (bar.highlighted) AdminColors.Primary else AdminColors.SurfaceLight)
-                )
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom
+                    ) {
+                        if (bar.highlighted) {
+                            Text(bar.valueLabel, color = AdminColors.TextSecondary, fontSize = 10.sp, maxLines = 1)
+                            Spacer(modifier = Modifier.height(2.dp))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .width(22.dp)
+                                .height((92 * bar.ratio.coerceIn(0.04f, 1f)).dp)
+                                .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                                .background(if (bar.highlighted) AdminColors.Primary else AdminColors.SurfaceLight)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(text = bar.label, color = AdminColors.TextDark, fontSize = 11.sp, textAlign = TextAlign.Center)
+                }
             }
         }
-        Spacer(modifier = Modifier.height(4.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            bars.forEach { bar ->
-                Text(
-                    text = bar.label,
-                    color = AdminColors.TextDark,
-                    fontSize = 10.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.width(24.dp)
-                )
-            }
+        if (explanation != null) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(explanation, color = AdminColors.TextSecondary, fontSize = 12.sp, lineHeight = 17.sp)
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminInsight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,11 +60,8 @@ fun PackageScreen(
 
     AdminPage {
         Text(state.headline, color = AdminColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        Text(
-            "Bấm để xem chi tiết, nhấn giữ để sửa, ngừng bán hoặc xóa.",
-            color = AdminColors.TextSecondary,
-            fontSize = 12.sp
-        )
+        Spacer(modifier = Modifier.height(8.dp))
+        AdminInsight("Bấm để xem chi tiết, nhấn giữ để sửa, ngừng bán hoặc xóa.", tone = AdminTone.Info)
         Spacer(modifier = Modifier.height(12.dp))
 
         when {

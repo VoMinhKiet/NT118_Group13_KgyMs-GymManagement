@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminRatioCard
+import com.kgyms.app.ui.admin.components.AdminInsight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,17 +58,12 @@ fun DashboardScreen(
     val state by viewModel.state.collectAsState()
 
     AdminPage {
-        Text(
-            text = "Tổng quan hệ thống",
-            color = AdminColors.TextPrimary,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(text = state.monthLabel, color = AdminColors.TextSecondary, fontSize = 12.sp)
+        Text(text = "Chào Admin", color = AdminColors.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(text = "Tình hình phòng tập • " + state.monthLabel, color = AdminColors.TextSecondary, fontSize = 13.sp)
 
         state.warning?.let {
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(text = it, color = AdminTone.Critical.color, fontSize = 11.sp)
+            Spacer(modifier = Modifier.height(8.dp))
+            AdminInsight(it, tone = AdminTone.Critical)
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -76,44 +73,61 @@ fun DashboardScreen(
             return@AdminPage
         }
 
-        // KPI: 2 hàng x 2 thẻ.
-        state.kpis.chunked(2).forEach { row ->
-            AdminStatRow { cell ->
-                row.forEach { kpi ->
-                    AdminStatCard(
-                        title = kpi.title,
-                        value = kpi.value,
-                        caption = kpi.caption,
-                        tone = kpi.tone,
-                        modifier = cell,
-                        onClick = { onNavigate(kpi.target.toRoute()) }
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
+        AdminSection("Phòng tập hôm nay")
+        AdminStatRow { cell ->
+            AdminStatCard("Đang tập", state.inGymNow, modifier = cell, caption = "người trong phòng", tone = AdminTone.Positive,
+                onClick = { onNavigate(AdminRoute.Traffic) })
+            AdminStatCard("Check-in", state.checkInsToday, modifier = cell, caption = "lượt hôm nay", tone = AdminTone.Info,
+                onClick = { onNavigate(AdminRoute.Traffic) })
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        AdminBarChartCard(
+            title = "Lượt vào 7 ngày",
+            bars = state.checkInBars,
+            explanation = state.checkInInsight,
+            onClick = { onNavigate(AdminRoute.Traffic) }
+        )
+
+        AdminSection("Cần bạn xử lý (${state.alerts.size})")
+        if (state.alerts.isEmpty()) {
+            AdminInsight("Không còn việc tồn đọng. Mọi thứ đang ổn.", tone = AdminTone.Positive)
+        }
+        state.alerts.forEach { alert ->
+            AdminListRow(
+                title = alert.text,
+                tone = alert.tone,
+                trailingText = alert.action,
+                onClick = { onNavigate(alert.target.toRoute()) }
+            )
+            Spacer(modifier = Modifier.height(6.dp))
         }
 
+        AdminSection("Hội viên")
+        AdminRatioCard(
+            title = "Đang có gói tập",
+            value = state.memberRatio,
+            fraction = state.memberFraction,
+            explanation = state.memberInsight,
+            onClick = { onNavigate(AdminRoute.Members) }
+        )
+
+        AdminSection("Tiền thu")
+        AdminCard(onClick = { onNavigate(AdminRoute.Revenue) }) {
+            Text("Doanh thu", color = AdminColors.TextSecondary, fontSize = 13.sp)
+            Text(state.revenueMonth, color = AdminColors.TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+            AdminInsight(state.revenueInsight, tone = state.revenueTone)
+        }
+        Spacer(modifier = Modifier.height(8.dp))
         AdminBarChartCard(
-            title = "Doanh thu 7 ngày",
+            title = "Tiền thu theo ngày",
             bars = state.revenueBars,
             trailing = state.revenueTotal,
             onClick = { onNavigate(AdminRoute.Revenue) },
             modifier = Modifier.testTag("dashboard_revenue_chart")
         )
 
-        if (state.alerts.isNotEmpty()) {
-            AdminSection("Cần xử lý")
-            state.alerts.forEach { alert ->
-                AdminListRow(
-                    title = alert.text,
-                    tone = alert.tone,
-                    onClick = { onNavigate(alert.target.toRoute()) }
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-            }
-        }
-
-        AdminSection("Chức năng quản lý")
+        AdminSection("Quản lý")
         state.modules.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEach { module ->

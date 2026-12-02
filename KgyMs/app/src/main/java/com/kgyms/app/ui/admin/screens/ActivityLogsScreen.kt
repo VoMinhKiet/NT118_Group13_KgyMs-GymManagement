@@ -9,7 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kgyms.app.ui.admin.components.AdminChipGroup
-import com.kgyms.app.ui.admin.components.AdminLabel
+import com.kgyms.app.ui.admin.components.AdminInsight
 import com.kgyms.app.ui.admin.components.AdminListRow
 import com.kgyms.app.ui.admin.components.AdminLoading
 import com.kgyms.app.ui.admin.components.AdminMessage
@@ -25,8 +25,8 @@ fun ActivityLogsScreen(
     val state by viewModel.state.collectAsState()
 
     AdminPage {
-        AdminLabel("Tìm kiếm")
-        Spacer(modifier = Modifier.height(6.dp))
+        AdminInsight("Ghi lại ai đã làm gì và lúc nào, để tra cứu khi cần.", tone = AdminTone.Info)
+        Spacer(modifier = Modifier.height(10.dp))
         AdminSearchBox(state.query, viewModel::onQueryChange, "Người dùng, hành động, ngày", "admin_log_search")
 
         Spacer(modifier = Modifier.height(10.dp))
