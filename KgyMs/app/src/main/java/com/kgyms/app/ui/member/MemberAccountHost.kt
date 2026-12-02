@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.firebase.auth.FirebaseAuth
 import com.kgyms.app.data.model.MemberProfileEdit
 import com.kgyms.app.data.model.User
@@ -14,6 +15,7 @@ import com.kgyms.app.data.model.memberProfile
 import com.kgyms.app.data.repository.MemberAccountSession
 import com.kgyms.app.data.repository.MemberProfileRepository
 import com.kgyms.app.push.RequestNotificationPermissionOnce
+import com.kgyms.app.viewmodel.profile.AvatarViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -132,7 +134,8 @@ internal fun MemberAccountHost(
                 }
             }
         } else {
-            CompositionLocalProvider(LocalMemberAccount provides account) {
+            val avatarModel = viewModel(key = "member-avatar-$owner") { AvatarViewModel(owner) }
+            CompositionLocalProvider(LocalMemberAccount provides account, LocalAvatarModel provides avatarModel) {
                 Column(Modifier.fillMaxSize()) {
                     if (account.offline) {
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
