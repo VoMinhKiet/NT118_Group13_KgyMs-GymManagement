@@ -192,13 +192,14 @@ internal fun ProfileField(
     error: String? = null, password: Boolean = false, visible: Boolean = false,
     onVisibility: (() -> Unit)? = null,
     readOnly: Boolean = false,
+    minLines: Int = 1,
 ) {
     val p = LocalProfilePalette.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, color = p.muted, fontSize = 13.sp)
         OutlinedTextField(
             value = value, onValueChange = onChange, readOnly = readOnly,
-            modifier = Modifier.fillMaxWidth().testTag(tag), singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag(tag), singleLine = minLines == 1, minLines = minLines,
             shape = RoundedCornerShape(16.dp), isError = error != null,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             visualTransformation = if (password && !visible) PasswordVisualTransformation() else VisualTransformation.None,

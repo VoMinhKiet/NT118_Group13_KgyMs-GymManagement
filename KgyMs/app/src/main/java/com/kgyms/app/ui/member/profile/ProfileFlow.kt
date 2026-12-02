@@ -12,7 +12,7 @@ import androidx.compose.ui.platform.testTag
 import com.kgyms.app.ui.member.LocalMemberPreferences
 import com.kgyms.app.ui.member.LocalMemberAvatar
 import com.kgyms.app.ui.member.rememberMemberAvatarState
-import com.kgyms.app.data.mock.MockMemberProfile
+import com.kgyms.app.data.model.EmptyProfile
 import com.kgyms.app.data.model.ProfileUiData
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kgyms.app.viewmodel.profile.ProfileSaveEvent
@@ -32,7 +32,7 @@ import com.kgyms.app.viewmodel.membership.MembershipValidity
 import com.kgyms.app.viewmodel.profile.EmailChangeError
 
 internal enum class ProfileDestination {
-    Profile, Membership, MembershipCards, Edit, Goals, Notifications, Settings, Password, Appearance, Privacy, Help, Contact,
+    Profile, Membership, MembershipCards, Edit, Goals, Notifications, Settings, Password, Appearance, Privacy, Help, Contact, Complaint,
 }
 
 /**
@@ -46,7 +46,7 @@ fun ProfileFlow(
     modifier: Modifier = Modifier,
     bottomBar: @Composable () -> Unit = {},
     onLogout: (() -> Unit)? = null,
-    initialProfile: ProfileUiData = MockMemberProfile,
+    initialProfile: ProfileUiData = EmptyProfile,
     membershipScreen: (@Composable (ProfileUiData, () -> Unit) -> Unit)? = null,
     membershipViewModel: MembershipViewModel? = null,
     onPackageCheckout: ((String, GymPackage) -> Unit)? = null,
@@ -82,8 +82,8 @@ private fun ProfileFlowContent(
     var stack by rememberSaveable { mutableStateOf(ProfileDestination.Profile.name) }
     // Tên hiển thị dùng chung qua LocalMemberAvatar (khởi tạo từ initialProfile.name).
     var email by rememberSaveable { mutableStateOf(initialProfile.email) }
-    var phone by rememberSaveable { mutableStateOf(account?.user?.phone ?: "0901 234 567") }
-    var birthday by rememberSaveable { mutableStateOf(account?.user?.birthday ?: "01/04/1998") }
+    var phone by rememberSaveable { mutableStateOf(account?.user?.phone ?: "") }
+    var birthday by rememberSaveable { mutableStateOf(account?.user?.birthday ?: "") }
     LaunchedEffect(profileState.user) {
         if (account == null) profileState.user?.let { user ->
             if (user.fullName.isNotBlank()) avatar.name = user.fullName
@@ -120,12 +120,20 @@ private fun ProfileFlowContent(
         if (target != destination) stack += "|${target.name}"
     }
     val back: () -> Unit = { if ('|' in stack) stack = stack.substringBeforeLast('|') }
+    // Chuyển giữa các tab trợ giúp: quay lại nếu vừa từ đó sang, còn không thì thay tab, không chồng thêm.
+    val openSupportTab: (ProfileDestination) -> Unit = { target ->
+        when {
+            stack.substringBeforeLast('|').substringAfterLast('|') == target.name -> back()
+            destination == ProfileDestination.Help -> navigate(target)
+            else -> stack = stack.substringBeforeLast('|') + "|${target.name}"
+        }
+    }
     BackHandler(enabled = '|' in stack) { if (!savingEmail && !savingGoals && account?.saving != true) back() }
 
     ProfileAppearance(dark, language) {
         val signedOut = profileText("Bạn chưa đăng nhập.", "You are signed out.")
-        val savedProfile = profileText("Đã cập nhật hồ sơ mẫu trong phiên này. Chưa lưu vào cơ sở dữ liệu.", "Sample profile updated for this session. Nothing was saved to a database.")
-        val savedGoals = profileText("Đã lưu mục tiêu mẫu trong phiên này.", "Sample goals saved for this session.")
+        val savedProfile = profileText("Đã cập nhật hồ sơ trong phiên này. Chưa lưu vào cơ sở dữ liệu.", "Profile updated for this session. Nothing was saved to a database.")
+        val savedGoals = profileText("Đã lưu mục tiêu trong phiên này.", "Goals saved for this session.")
         val savedRemote = profileText("Đã lưu thông tin cá nhân.", "Personal information saved.")
         LaunchedEffect(profileState.saveEvent) {
             when (val event = profileState.saveEvent) {
@@ -262,14 +270,22 @@ private fun ProfileFlowContent(
                         message = if (nextLanguage == "vi") "Đã áp dụng giao diện và ngôn ngữ." else "Appearance and language applied."
                     }
                     ProfileDestination.Privacy -> PrivacyScreen(back)
-                    ProfileDestination.Help -> HelpFaqScreen(back) {
-                        if (stack.substringBeforeLast('|').substringAfterLast('|') == ProfileDestination.Contact.name) back()
-                        else navigate(ProfileDestination.Contact)
-                    }
-                    ProfileDestination.Contact -> ContactSupportScreen(back, {
-                        if (stack.substringBeforeLast('|').substringAfterLast('|') == ProfileDestination.Help.name) back()
-                        else navigate(ProfileDestination.Help)
-                    }, onMessage = { message = it })
+                    ProfileDestination.Help -> HelpFaqScreen(
+                        back,
+                        onContact = { openSupportTab(ProfileDestination.Contact) },
+                        onComplaint = { openSupportTab(ProfileDestination.Complaint) },
+                    )
+                    ProfileDestination.Contact -> ContactSupportScreen(
+                        back,
+                        onFaq = { openSupportTab(ProfileDestination.Help) },
+                        onMessage = { message = it },
+                        onComplaint = { openSupportTab(ProfileDestination.Complaint) },
+                    )
+                    ProfileDestination.Complaint -> MemberComplaintScreen(
+                        back,
+                        onFaq = { openSupportTab(ProfileDestination.Help) },
+                        onContact = { openSupportTab(ProfileDestination.Contact) },
+                    )
                 }
             }
         }

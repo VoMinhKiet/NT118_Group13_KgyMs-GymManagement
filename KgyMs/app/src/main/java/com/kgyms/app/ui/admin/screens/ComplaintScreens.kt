@@ -1,5 +1,9 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.data.model.ComplaintStatus
+import com.kgyms.app.ui.admin.components.AdminChipGroup
+import com.kgyms.app.ui.admin.components.AdminLoading
+import com.kgyms.app.ui.admin.components.AdminInsight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -42,14 +46,22 @@ fun ComplaintScreen(
             AdminStatCard("Mới", state.newCount, modifier = cell, tone = AdminTone.Critical)
             AdminStatCard("Đang xử lý", state.inProgressCount, modifier = cell, tone = AdminTone.Warning)
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        AdminInsight("Bấm vào một khiếu nại để đọc nội dung và ghi cách xử lý.", tone = AdminTone.Info)
         Spacer(modifier = Modifier.height(12.dp))
+
+        when {
+            state.isLoading -> AdminLoading()
+            state.errorMessage != null -> AdminMessage(state.errorMessage.orEmpty(), AdminTone.Critical)
+            state.rows.isEmpty() -> AdminMessage("Chưa có hội viên nào gửi khiếu nại.")
+        }
 
         state.rows.forEach { row ->
             AdminListRow(
                 title = row.title,
                 subtitle = row.subtitle,
                 tone = row.tone,
-                trailingText = row.priorityLabel,
+                trailingText = row.statusLabel,
                 onClick = { onComplaintClick(row.id) }
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -64,10 +76,14 @@ fun ComplaintDetailScreen(
     viewModel: ComplaintViewModel = viewModel()
 ) {
     val state by viewModel.state.collectAsState()
-    val detail = viewModel.detail(complaintId)
+    val detail = state.details[complaintId]
     AdminMessageEffect(state.message, viewModel::onMessageShown)
 
     AdminPage {
+        if (detail == null && state.isLoading) {
+            AdminLoading()
+            return@AdminPage
+        }
         if (detail == null) {
             AdminMessage("Không có khiếu nại được chọn.")
             AdminOutlinedButton("Quay lại danh sách", onClick = onMissing)
@@ -77,33 +93,39 @@ fun ComplaintDetailScreen(
         AdminCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    detail.id,
+                    detail.code,
                     color = AdminColors.TextSecondary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f)
                 )
-                AdminBadge(detail.priorityLabel, detail.tone)
+                AdminBadge(detail.statusLabel, detail.tone)
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(detail.title, color = AdminColors.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(2.dp))
             Text(detail.reporter, color = AdminColors.TextSecondary, fontSize = 12.sp)
             Spacer(modifier = Modifier.height(10.dp))
-            AdminLabel("Trạng thái: ${detail.statusLabel}")
+            AdminLabel("Loại: ${detail.categoryLabel}")
             Spacer(modifier = Modifier.height(6.dp))
             Text(detail.description, color = AdminColors.TextPrimary, fontSize = 14.sp)
         }
 
         AdminSection("Phản hồi")
         AdminTextField(
-            value = state.drafts[complaintId].orEmpty(),
+            value = state.drafts[complaintId] ?: detail.response,
             onValueChange = { viewModel.onDraftChange(complaintId, it) },
             label = "Nhập nội dung xử lý",
             singleLine = false,
             tag = "admin_complaint_response"
         )
         Spacer(modifier = Modifier.height(12.dp))
-        AdminPrimaryButton("Cập nhật trạng thái", onClick = { viewModel.submitResponse(complaintId) })
+        AdminLabel("Đánh dấu là")
+        Spacer(modifier = Modifier.height(6.dp))
+        val selected = state.chosenStatus[complaintId]
+            ?: if (detail.status == ComplaintStatus.RESOLVED) ComplaintStatus.RESOLVED else ComplaintStatus.IN_PROGRESS
+        AdminChipGroup(state.statusOptions, { it == selected }, { viewModel.onStatusSelected(complaintId, it) }, tagPrefix = "complaint_status")
+        Spacer(modifier = Modifier.height(12.dp))
+        AdminPrimaryButton("Gửi phản hồi", onClick = { viewModel.submitResponse(complaintId) }, loading = state.isSaving)
     }
 }
