@@ -1,5 +1,6 @@
 package com.kgyms.app.data.repository
 
+import com.kgyms.app.data.model.AssetUnit
 import com.kgyms.app.data.firebase.AssetService
 import com.kgyms.app.data.model.ActivityLogAction
 import com.kgyms.app.data.model.Asset
@@ -30,31 +31,22 @@ class AssetRepository(
         activityLogRepository.log(ActivityLogAction.ASSET, "xóa tài sản \"$name\"")
     }
 
-    /** Phiếu bảo trì: chuyển máy sang bảo trì/hỏng và ghi lý do vào mô tả. */
-    suspend fun reportIssue(id: String, name: String, status: String, reason: String) {
-        assetService.updateAssetFields(
-            id,
-            mapOf(
-                "status" to status,
-                "description" to reason
-            )
-        )
+    /** Đổi trạng thái một máy. Máy hoạt động lại thì xoá ghi chú lỗi và ghi ngày bảo trì. */
+    suspend fun setUnit(asset: Asset, number: Int, status: String, note: String, today: String) {
+        val fixed = status == AssetStatus.WORKING
+        val before = asset.machines.firstOrNull { it.number == number } ?: return
+        val units = asset.machines.map {
+            if (it.number == number) AssetUnit(number, status, if (fixed) "" else note) else it
+        }
+        val extra: Map<String, Any> =
+            if (fixed && before.status != AssetStatus.WORKING) mapOf("lastMaintenanceDate" to today) else emptyMap()
+        assetService.saveUnits(asset.id, units, extra)
 
-        val kind = if (status == AssetStatus.BROKEN) "báo hỏng" else "tạo phiếu bảo trì"
-        activityLogRepository.log(ActivityLogAction.ASSET, "$kind \"$name\": $reason")
-    }
-
-    /** Đã sửa / đã bảo trì xong: máy hoạt động lại, ghi ngày bảo trì gần nhất. */
-    suspend fun markResolved(id: String, name: String, previousStatus: String, maintenanceDate: String) {
-        assetService.updateAssetFields(
-            id,
-            mapOf(
-                "status" to AssetStatus.WORKING,
-                "lastMaintenanceDate" to maintenanceDate
-            )
-        )
-
-        val done = if (previousStatus == AssetStatus.BROKEN) "đã sửa xong" else "đã bảo trì xong"
-        activityLogRepository.log(ActivityLogAction.ASSET, "xác nhận \"$name\" $done")
+        val what = when (status) {
+            AssetStatus.BROKEN -> "báo hỏng \"${asset.name}\" máy #$number: $note"
+            AssetStatus.MAINTENANCE -> "đưa \"${asset.name}\" máy #$number đi bảo trì: $note"
+            else -> "xác nhận \"${asset.name}\" máy #$number hoạt động lại"
+        }
+        activityLogRepository.log(ActivityLogAction.ASSET, what)
     }
 }

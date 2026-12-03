@@ -1,5 +1,7 @@
 package com.kgyms.app.data.repository
 
+import com.kgyms.app.data.model.AssetUnits
+import com.kgyms.app.data.model.AssetUnit
 import com.google.firebase.database.DataSnapshot
 import com.kgyms.app.data.firebase.DashboardService
 import com.kgyms.app.data.model.ActivityLog
@@ -27,14 +29,20 @@ data class DashboardSummary(
     val revenueThisMonth: Long = 0,
     val revenueLast7Days: List<RevenueDay> = emptyList(),
     val paidThisMonthCount: Int = 0,
+    /** Mỗi khoản đã thu: (thời điểm, số tiền) để so sánh cùng kỳ. */
+    val paidHistory: List<Pair<Long, Long>> = emptyList(),
     val pendingPayments: Int = 0,
     // Hội viên
     val totalUsers: Int = 0,
     val activeMemberUsers: Int = 0,
     val expiringSoon: Int = 0,
     // Check-in
+    /** Gói PT đã kích hoạt, còn hạn nhưng chưa phân công PT. */
+    val ptUnassigned: Int = 0,
     val checkInsToday: Int = 0,
     val inGymNow: Int = 0,
+    /** Số lượt vào 7 ngày gần nhất, phần tử cuối là hôm nay. */
+    val checkInsLast7Days: List<RevenueDay> = emptyList(),
     // Vận hành
     val openComplaints: Int = 0,
     val inProgressComplaints: Int = 0,
@@ -60,7 +68,7 @@ data class DashboardSummary(
 
     /** Việc cần admin xử lý: khiếu nại chưa xong + hóa đơn chờ + loại máy hỏng/bảo trì + gói sắp hết hạn. */
     val needsAttention: Int
-        get() = openComplaints + inProgressComplaints + pendingPayments + assetNeedFixTypes + expiringSoon
+        get() = openComplaints + inProgressComplaints + pendingPayments + assetNeedFixTypes + expiringSoon + ptUnassigned
 }
 
 /**
@@ -123,6 +131,12 @@ class DashboardRepository(
             days in 0..7
         }
 
+        val ptPackages = children("packages").filter { it.text("type") == "pt" }.mapNotNull { it.key }.toSet()
+        val ptUnassigned = activeMemberships.count { m ->
+            m.text("packageId") in ptPackages && m.text("trainerUid").isBlank() &&
+                m.text("uid") in memberUids && (parseDay(m.text("endDate")) ?: 0L) >= todayStart
+        }
+
         /* ---------- Doanh thu ---------- */
         val payments = children("payments")
         val paid = payments.filter { it.text("status") == "paid" }
@@ -143,6 +157,12 @@ class DashboardRepository(
         val checkIns = children("checkIns")
         val todayCheckIns = checkIns.filter { c -> toMillis(c.long("checkInAt")) >= todayStart }
         val inGymNow = todayCheckIns.count { it.long("checkOutAt") == 0L }
+
+        val checkInDays = (6 downTo 0).map { back ->
+            val dayStart = todayStart - back * DAY_MS
+            val count = checkIns.count { toMillis(it.long("checkInAt")).let { at -> at >= dayStart && at < dayStart + DAY_MS } }
+            RevenueDay(weekdayLabel(dayStart), count.toLong())
+        }
 
         /* ---------- Khiếu nại ---------- */
         val complaints = children("complaints")
@@ -174,16 +194,26 @@ class DashboardRepository(
             revenueThisMonth = paidThisMonth.sumOf { it.second },
             revenueLast7Days = last7,
             paidThisMonthCount = paidThisMonth.size,
+            paidHistory = paid,
             pendingPayments = payments.count { it.text("status") == "pending" },
             totalUsers = memberUids.size,
             activeMemberUsers = activeMemberUsers,
             expiringSoon = expiringSoon,
+            ptUnassigned = ptUnassigned,
             checkInsToday = todayCheckIns.size,
             inGymNow = inGymNow,
+            checkInsLast7Days = checkInDays,
             openComplaints = complaints.count { it.text("status") == "open" },
             inProgressComplaints = complaints.count { it.text("status") == "in_progress" },
             assetQuantity = assets.sumOf { it.long("quantity").toInt() },
-            assetNeedFixQuantity = needFix.sumOf { it.long("quantity").toInt() },
+            assetNeedFixQuantity = needFix.sumOf { asset ->
+                val stored = asset.child("units").children.map { unit ->
+                    AssetUnit(unit.key?.removePrefix("u")?.toIntOrNull() ?: 0,
+                        unit.child("status").value?.toString() ?: AssetStatus.WORKING)
+                }
+                AssetUnits.resolve(asset.long("quantity").toInt(), asset.child("status").value?.toString().orEmpty(), stored)
+                    .count { it.status != AssetStatus.WORKING }
+            },
             assetNeedFixTypes = needFix.size,
             packagesActive = packages.count { it.child("isActive").value == true },
             packagesTotal = packages.size,

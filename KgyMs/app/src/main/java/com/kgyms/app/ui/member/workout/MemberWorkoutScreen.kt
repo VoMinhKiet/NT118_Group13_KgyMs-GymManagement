@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.member.workout
 
+import com.kgyms.app.ui.member.MemberButton as Button
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -17,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -27,6 +29,7 @@ import com.kgyms.app.R
 import com.kgyms.app.utils.calculateWeeklyGoal
 import com.kgyms.app.ui.member.LocalMemberPreferences
 import com.kgyms.app.ui.member.MemberDashboardAppearance
+import com.kgyms.app.ui.member.progress.WorkoutHistoryLoadError
 import com.kgyms.app.ui.member.profile.LocalProfileLanguage
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.ProfileAppearance
@@ -37,8 +40,10 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.kgyms.app.ui.components.InlineExerciseVideo
+import com.kgyms.app.ui.components.VideoLabels
 import com.kgyms.app.data.model.MemberWorkoutDataSource
-import com.kgyms.app.data.mock.MockMemberWorkoutDataSource
+import com.kgyms.app.data.model.VideoProvider
 import com.kgyms.app.data.model.VideoSourceUiModel
 import com.kgyms.app.data.model.WorkoutCatalog
 import com.kgyms.app.data.model.WorkoutCategory
@@ -58,8 +63,7 @@ internal fun MemberWorkoutScreen(entry: String, request: Int, onOverview: () -> 
         MemberDashboardAppearance {
             CompositionLocalProvider(LocalContentColor provides LocalProfilePalette.current.text) {
                 MemberWorkoutContent(entry, request, onOverview, onHome, onNutrition,
-                    dataSource ?: if (com.kgyms.app.ui.member.LocalMemberAccount.current == null) MockMemberWorkoutDataSource
-                        else com.kgyms.app.data.mock.ReferenceMemberWorkoutDataSource,
+                    dataSource ?: com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource,
                     catalog, onPlayVideo, owner, onCreatePersonalPlan)
             }
         }
@@ -92,6 +96,7 @@ private fun MemberWorkoutContent(entry: String, request: Int, onOverview: () -> 
     var category by rememberSaveable { mutableStateOf("") }
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
+    val videos = LocalExerciseVideos.current?.videos?.collectAsState()?.value.orEmpty()
     val scrollHolder = rememberSaveableStateHolder()
     LaunchedEffect(request) { if (handled != request) { stack = listOf(entry); handled = request; dialog = null } }
     val clock by produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); delay(60_000) } }
@@ -180,12 +185,16 @@ private fun MemberWorkoutContent(entry: String, request: Int, onOverview: () -> 
                         item { WorkoutHero(workout, workout.category.label.localized()) { dialog = "intro" } }
                         item {
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                WorkoutBadge("≈ ${workout.calories} kcal")
+                                if (workout.calories > 0) WorkoutBadge("≈ ${workout.calories} kcal")
                                 WorkoutBadge(workout.level.label.localized())
                             }
                             session?.let { Text("${date(it.scheduledAt)} · ${statusLabel(it.status)}", Modifier.padding(top = 12.dp), color = p.muted, style = MaterialTheme.typography.bodySmall) }
                         }
                         item {
+                            when {
+                                history?.loading == true -> LinearProgressIndicator(Modifier.fillMaxWidth().testTag("workout_history_loading"))
+                                history?.failed == true -> WorkoutHistoryLoadError(history)
+                            }
                             Button(onClick = {
                                 if(history!=null)historyScope.launch {
                                     if(active) { if(history.finish(run.key,System.currentTimeMillis())) { rehearsal=rehearsal.finish(trackingId);dialog="finish" } }
@@ -225,8 +234,22 @@ private fun MemberWorkoutContent(entry: String, request: Int, onOverview: () -> 
                     }
                     exercise != null -> {
                         item {
-                            Surface(onClick = {
-                                if (!exercise.video.sourceUrl.isNullOrBlank() && onPlayVideo != null) {
+                            val uploaded = videos[exercise.id]
+                            var playing by rememberSaveable(exercise.id) { mutableStateOf(false) }
+                            if (uploaded != null && playing) {
+                                InlineExerciseVideo(uploaded, VideoLabels(
+                                    fullscreen = tr("Toàn màn hình", "Fullscreen"),
+                                    exitFullscreen = tr("Thu nhỏ", "Exit fullscreen"),
+                                    paused = tr("Chạm để phát", "Tap to play"),
+                                    error = tr("Không phát được video. Kiểm tra mạng rồi thử lại.", "Could not play the video. Check your connection and retry."),
+                                ), Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(24.dp)))
+                            } else if (exercise.video.provider == VideoProvider.Unavailable && uploaded == null) {
+                                Image(painterResource(exercise.thumbnailRes), null, Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                                    .clip(RoundedCornerShape(24.dp)), contentScale = ContentScale.Crop)
+                                Text(tr("Chưa có video. Xem hướng dẫn bên dưới.", "Video unavailable. See the written instructions below."), color = p.muted)
+                            } else Surface(onClick = {
+                                if (uploaded != null) playing = true
+                                else if (!exercise.video.sourceUrl.isNullOrBlank() && onPlayVideo != null) {
                                     runCatching { onPlayVideo(exercise.video) }.onFailure { dialog = "video:${exercise.id}" }
                                 } else dialog = "video:${exercise.id}"
                             }, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().testTag("exercise_play")) {
@@ -364,7 +387,7 @@ private fun MemberWorkoutContent(entry: String, request: Int, onOverview: () -> 
     }
 }
 
-@Composable private fun FilterStrip(title: String, selected: String, values: List<Pair<String,String>>, onSelect: (String) -> Unit) {
+@Composable internal fun FilterStrip(title: String, selected: String, values: List<Pair<String,String>>, onSelect: (String) -> Unit) {
     Text(title, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge)
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected.isEmpty(), { onSelect("") }, label = { Text(tr("Tất cả", "All")) }, modifier = Modifier.heightIn(min = 48.dp))
@@ -381,7 +404,7 @@ private fun MemberWorkoutContent(entry: String, request: Int, onOverview: () -> 
 @Composable private fun TrainerEmptyPreview() {
     ProfileAppearance(false, "vi") {
         MemberWorkoutScreen("assigned", 0, {}, {},
-            catalog = MockMemberWorkoutDataSource.snapshot(System.currentTimeMillis()).copy(trainer = null, trainerPlan = null))
+            catalog = com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource.snapshot(System.currentTimeMillis()))
     }
 }
 

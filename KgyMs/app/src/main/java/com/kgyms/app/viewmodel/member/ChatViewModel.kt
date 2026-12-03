@@ -10,7 +10,7 @@ import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.content
 import com.google.firebase.database.ValueEventListener
 import com.kgyms.app.data.repository.ChatMessageDto
-import com.kgyms.app.data.repository.ChatRepository
+import com.kgyms.app.data.repository.BobChatRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -26,7 +26,7 @@ import java.util.Locale
 import java.util.UUID
 
 class ChatViewModel(
-    private val repository: ChatRepository = ChatRepository()
+    private val repository: BobChatRepository = BobChatRepository()
 ) : ViewModel() {
 
     private val _messages = MutableStateFlow<List<ChatMessageDto>>(emptyList())

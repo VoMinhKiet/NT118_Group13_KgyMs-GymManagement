@@ -1,5 +1,7 @@
 package com.kgyms.app.data.firebase
 
+import com.kgyms.app.data.model.AssetUnits
+import com.kgyms.app.data.model.AssetUnit
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
@@ -77,6 +79,18 @@ class AssetService(
         assetsReference.child(id).updateChildren(updates).await()
     }
 
+    /** Ghi lại toàn bộ từng máy và trạng thái chung của loại. Key "u1" để Firebase không ép thành mảng. */
+    suspend fun saveUnits(id: String, units: List<AssetUnit>, extra: Map<String, Any> = emptyMap()) {
+        updateAssetFields(
+            id,
+            extra + mapOf(
+                "units" to units.associate { "u${it.number}" to mapOf("status" to it.status, "note" to it.note) },
+                "quantity" to units.size,
+                "status" to AssetUnits.overall(units)
+            )
+        )
+    }
+
     private fun Asset.toMap(): Map<String, Any> = mapOf(
         "name" to name,
         "category" to category,
@@ -106,7 +120,12 @@ class AssetService(
             nextMaintenanceDate = child("nextMaintenanceDate").stringValue(),
             warrantyMonths = child("warrantyMonths").intValue(),
             imageUrl = child("imageUrl").stringValue(),
-            description = child("description").stringValue()
+            description = child("description").stringValue(),
+            units = child("units").children.mapNotNull { unit ->
+                val number = unit.key?.removePrefix("u")?.toIntOrNull() ?: return@mapNotNull null
+                AssetUnit(number, unit.child("status").stringValue().ifBlank { AssetStatus.WORKING },
+                    unit.child("note").stringValue())
+            }.sortedBy { it.number }
         )
     }
 

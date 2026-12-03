@@ -1,5 +1,10 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminIcons
+import com.kgyms.app.ui.admin.components.AdminHorizontalBarsCard
+import com.kgyms.app.ui.admin.components.AdminDonutCard
+import com.kgyms.app.ui.admin.components.AdminInsight
+import com.kgyms.app.ui.admin.components.AdminSegmented
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
@@ -33,11 +38,14 @@ import com.kgyms.app.viewmodel.admin.ShareRowUi
 @Composable
 fun RevenueScreen(
     onReceiptClick: (String) -> Unit,
+    onOpenTraffic: () -> Unit = {},
     viewModel: ReportViewModel = viewModel()
 ) {
     val state by viewModel.revenue.collectAsState()
 
     AdminPage {
+        AdminSegmented(REPORT_TABS, "revenue") { if (it == "traffic") onOpenTraffic() }
+        Spacer(modifier = Modifier.height(12.dp))
         when {
             state.isLoading -> AdminLoading()
             state.errorMessage != null -> AdminMessage(state.errorMessage.orEmpty(), AdminTone.Critical)
@@ -45,27 +53,26 @@ fun RevenueScreen(
                 AdminCard {
                     AdminLabel(state.monthLabel)
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(state.monthTotal, color = AdminColors.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(state.growth, color = state.growthTone.color, fontSize = 12.sp)
+                    Text(state.monthTotal, color = AdminColors.TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    AdminInsight(state.growth, tone = state.growthTone)
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 AdminStatRow { cell ->
-                    AdminStatCard("Hôm nay", state.today, modifier = cell, tone = AdminTone.Positive)
+                    AdminStatCard("Thu hôm nay", state.today, modifier = cell, tone = AdminTone.Positive)
                     AdminStatCard("Hoá đơn đã thu", state.paidCount, modifier = cell, caption = "trong tháng", tone = AdminTone.Info)
                 }
                 Spacer(modifier = Modifier.height(10.dp))
-                AdminBarChartCard(title = "Doanh thu 7 ngày", bars = state.dailyBars, trailing = state.weekTotal)
+                AdminBarChartCard(title = "Doanh thu 7 ngày", bars = state.dailyBars, trailing = state.weekTotal, explanation = state.weekInsight)
 
-                AdminSection("Theo nguồn (tháng này)")
-                ShareRows(state.bySource)
+                AdminSection("Tiền đến từ đâu")
+                AdminDonutCard("Theo nguồn (tháng này)", state.sourceSlices, "Nguồn", "Chưa có hoá đơn nào trong tháng.")
+                Spacer(modifier = Modifier.height(8.dp))
+                AdminDonutCard("Theo cách trả tiền", state.methodSlices, "Cách trả", "Chưa có hoá đơn nào trong tháng.")
 
-                AdminSection("Theo phương thức")
-                ShareRows(state.byMethod)
-
-                if (state.topPackages.isNotEmpty()) {
-                    AdminSection("Gói bán chạy")
-                    ShareRows(state.topPackages)
+                if (state.packageSlices.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    AdminHorizontalBarsCard("Gói bán chạy", state.packageSlices)
                 }
 
                 AdminSection("Thanh toán gần đây")
@@ -75,6 +82,7 @@ fun RevenueScreen(
                         title = payment.title,
                         subtitle = payment.subtitle,
                         tone = AdminTone.Positive,
+                        icon = AdminIcons.Receipt,
                         onClick = { onReceiptClick(payment.invoice) }
                     )
                     Spacer(modifier = Modifier.height(6.dp))
@@ -88,15 +96,20 @@ fun RevenueScreen(
 
 @Composable
 fun TrafficScreen(
+    onOpenRevenue: () -> Unit = {},
     viewModel: ReportViewModel = viewModel()
 ) {
     val state by viewModel.traffic.collectAsState()
 
     AdminPage {
+        AdminSegmented(REPORT_TABS, "traffic") { if (it == "revenue") onOpenRevenue() }
+        Spacer(modifier = Modifier.height(12.dp))
         when {
             state.isLoading -> AdminLoading()
             state.errorMessage != null -> AdminMessage(state.errorMessage.orEmpty(), AdminTone.Critical)
             else -> {
+                AdminInsight(state.todayInsight, tone = AdminTone.Positive)
+                Spacer(modifier = Modifier.height(8.dp))
                 AdminStatRow { cell ->
                     AdminStatCard("Hôm nay", state.today, modifier = cell, caption = "lượt check-in", tone = AdminTone.Positive)
                     AdminStatCard("Đang ở gym", state.inGymNow, modifier = cell, tone = AdminTone.Info)
@@ -109,15 +122,17 @@ fun TrafficScreen(
                 Spacer(modifier = Modifier.height(10.dp))
                 AdminBarChartCard(title = "Check-in 7 ngày", bars = state.weeklyBars, trailing = "${state.weekTotal} lượt")
 
+                Spacer(modifier = Modifier.height(8.dp))
+                AdminHorizontalBarsCard("Khung giờ (30 ngày qua)", state.slots)
+                Spacer(modifier = Modifier.height(8.dp))
+                AdminInsight(state.busiestInsight)
+
                 AdminSection("Đang ở gym (${state.inGym.size})")
                 if (state.inGym.isEmpty()) AdminMessage("Hiện không có ai trong phòng tập.")
                 state.inGym.forEach { person ->
-                    AdminListRow(title = person.name, subtitle = person.since, tone = AdminTone.Positive)
+                    AdminListRow(title = person.name, subtitle = person.since, tone = AdminTone.Positive, avatarName = person.name)
                     Spacer(modifier = Modifier.height(6.dp))
                 }
-
-                AdminSection("Khung giờ (30 ngày qua)")
-                ShareRows(state.slots)
 
                 AdminSection("Lượt vào hôm nay (${state.todayVisits.size})")
                 if (state.todayVisits.isEmpty()) AdminMessage("Hôm nay chưa có lượt check-in nào.")
@@ -126,6 +141,8 @@ fun TrafficScreen(
         }
     }
 }
+
+private val REPORT_TABS = listOf("revenue" to "Tiền thu", "traffic" to "Ra vào")
 
 @Composable
 private fun ShareRows(rows: List<ShareRowUi>) {

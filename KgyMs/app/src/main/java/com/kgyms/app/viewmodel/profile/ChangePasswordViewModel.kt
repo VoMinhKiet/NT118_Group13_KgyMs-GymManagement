@@ -7,9 +7,11 @@ import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
+import com.kgyms.app.data.firebase.isPasswordPolicyViolation
 import com.kgyms.app.data.repository.AccountType
 import com.kgyms.app.data.repository.AuthRepository
 import com.kgyms.app.utils.Constants
+import com.kgyms.app.utils.PasswordPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,11 +26,9 @@ enum class PasswordError {
 }
 
 sealed interface ChangePasswordEvent {
-    /** Đổi mật khẩu thành công (demo = true khi chưa đăng nhập, chỉ mô phỏng). */
-    data class PasswordChanged(val demo: Boolean) : ChangePasswordEvent
+    data object PasswordChanged : ChangePasswordEvent
 
-    /** Đã gửi email đặt lại mật khẩu (demo = true khi chưa đăng nhập, chỉ mô phỏng). */
-    data class ResetEmailSent(val email: String, val demo: Boolean) : ChangePasswordEvent
+    data class ResetEmailSent(val email: String) : ChangePasswordEvent
 
     /** View mở trang của Google (khôi phục hoặc đổi mật khẩu Google). */
     data class OpenUrl(val url: String) : ChangePasswordEvent
@@ -50,6 +50,8 @@ class ChangePasswordViewModel(
 ) : ViewModel() {
 
     private val authRepository: AuthRepository by lazy(authRepositoryProvider)
+    private val owner = authRepository.getCurrentUid()
+    private fun ownsSession() = owner != null && authRepository.getCurrentUid() == owner
 
     private val _uiState = MutableStateFlow(ChangePasswordUiState())
     val uiState: StateFlow<ChangePasswordUiState> = _uiState.asStateFlow()
@@ -65,13 +67,12 @@ class ChangePasswordViewModel(
 
     fun changePassword(currentPassword: String, newPassword: String) {
         if (_uiState.value.isLoading) return
+        if (!ownsSession()) {
+            emit(ChangePasswordEvent.Error(PasswordError.SessionExpired))
+            return
+        }
 
         when (_uiState.value.accountType) {
-            AccountType.NotSignedIn -> {
-                // Bản thử nghiệm / UI test: không gọi Firebase.
-                emit(ChangePasswordEvent.PasswordChanged(demo = true))
-                return
-            }
             AccountType.EmailPassword -> Unit
             else -> {
                 emit(ChangePasswordEvent.Error(PasswordError.NotPasswordAccount))
@@ -79,11 +80,17 @@ class ChangePasswordViewModel(
             }
         }
 
+        // Chặn mật khẩu yếu trước khi gọi Firebase (cùng quy tắc với màn Đăng ký).
+        if (!PasswordPolicy.isStrong(newPassword)) {
+            emit(ChangePasswordEvent.Error(PasswordError.WeakPassword))
+            return
+        }
+
         _uiState.update { it.copy(isLoading = true) }
         viewModelScope.launch {
             try {
                 authRepository.changePassword(currentPassword, newPassword)
-                _uiState.update { it.copy(isLoading = false, event = ChangePasswordEvent.PasswordChanged(demo = false)) }
+                _uiState.update { it.copy(isLoading = false, event = ChangePasswordEvent.PasswordChanged) }
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
@@ -94,6 +101,10 @@ class ChangePasswordViewModel(
 
     /** Người dùng bấm "Quên mật khẩu?". */
     fun onForgotPasswordClick() {
+        if (!ownsSession()) {
+            emit(ChangePasswordEvent.Error(PasswordError.SessionExpired))
+            return
+        }
         when (_uiState.value.accountType) {
             AccountType.Google -> emit(ChangePasswordEvent.OpenUrl(Constants.GOOGLE_PASSWORD_RECOVERY_URL))
             else -> _uiState.update { it.copy(showResetConfirm = true) }
@@ -114,8 +125,8 @@ class ChangePasswordViewModel(
         if (state.isLoading) return
         _uiState.update { it.copy(showResetConfirm = false) }
 
-        if (state.accountType == AccountType.NotSignedIn) {
-            emit(ChangePasswordEvent.ResetEmailSent(state.email, demo = true))
+        if (!ownsSession()) {
+            emit(ChangePasswordEvent.Error(PasswordError.SessionExpired))
             return
         }
         if (state.email.isBlank()) {
@@ -127,7 +138,7 @@ class ChangePasswordViewModel(
         viewModelScope.launch {
             try {
                 authRepository.sendPasswordResetEmail(state.email)
-                _uiState.update { it.copy(isLoading = false, event = ChangePasswordEvent.ResetEmailSent(state.email, demo = false)) }
+                _uiState.update { it.copy(isLoading = false, event = ChangePasswordEvent.ResetEmailSent(state.email)) }
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
@@ -150,7 +161,12 @@ class ChangePasswordViewModel(
         _uiState.update { it.copy(event = event) }
     }
 
-    private fun changeError(exception: Exception): PasswordError = when (exception) {
+    private fun changeError(exception: Exception): PasswordError = when {
+        exception.isPasswordPolicyViolation() -> PasswordError.WeakPassword
+        else -> changeErrorByType(exception)
+    }
+
+    private fun changeErrorByType(exception: Exception): PasswordError = when (exception) {
         // WeakPassword là lớp con của InvalidCredentials nên phải kiểm tra trước.
         is FirebaseAuthWeakPasswordException -> PasswordError.WeakPassword
         is FirebaseAuthInvalidCredentialsException -> PasswordError.WrongCurrentPassword

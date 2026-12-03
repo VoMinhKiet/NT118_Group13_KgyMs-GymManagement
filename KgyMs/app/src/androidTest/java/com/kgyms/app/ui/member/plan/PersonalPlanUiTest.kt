@@ -155,15 +155,20 @@ class PersonalPlanUiTest {
             LaunchedEffect(state) { state.load() }
             CompositionLocalProvider(LocalPersonalPlans provides state) { ProfileAppearance(false, "en") { PersonalPlanToday(now, {}, { opened = it }) } }
         }
-        compose.onNodeWithTag("personal_today_start").performClick()
-        compose.onNodeWithText("Session only • Not synced to Firebase").assertExists()
-        compose.runOnIdle { assertEquals(plan.sessions.first().id, opened); now = PlanDates.millis("2027-01-05", zone) }
+        compose.onNodeWithTag("personal_today_start").assertIsEnabled().performClick()
+        compose.runOnIdle {
+            assertEquals(plan.runtimeSessionId(plan.sessions.first()), opened)
+            now = PlanDates.millis("2027-01-05", zone)
+        }
         compose.onNodeWithTag("personal_rest").assertExists()
+        compose.onNodeWithTag("personal_today_start").assertDoesNotExist()
         compose.onNodeWithText("Next session: 07/01/2027").assertExists()
         compose.runOnIdle { now = PlanDates.millis("2027-01-03", zone) }
         compose.onNodeWithTag("personal_not_started").assertExists()
+        compose.onNodeWithTag("personal_today_start").assertDoesNotExist()
         compose.runOnIdle { now = PlanDates.millis("2027-02-01", zone) }
         compose.onNodeWithTag("personal_expired").assertExists()
+        compose.onNodeWithTag("personal_today_start").assertDoesNotExist()
     }
 
     @Test fun failedLoadIsNeverShownAsNoPlan() {
@@ -246,6 +251,23 @@ class PersonalPlanUiTest {
         compose.onNodeWithTag("personal_save").assertIsEnabled().performClick()
         compose.onNodeWithTag("personal_save").assertIsNotEnabled()
         compose.runOnIdle { assertEquals(1, saves); assertEquals(28, state.active!!.sessions.size); assertEquals(1, state.archive.plans.size) }
+    }
+
+    @Test fun suggestionChangesDaysOnlyAfterSelection() {
+        val state = PersonalPlanState(MemoryPersonalPlanRepository("ui-suggestions"))
+        compose.setContent {
+            LaunchedEffect(state) { state.load() }
+            CompositionLocalProvider(LocalPersonalPlans provides state) {
+                ProfileAppearance(false, "en") { PersonalPlanSetupScreen({}, {}) }
+            }
+        }
+        setupItem("personal_suggest")
+        compose.onNodeWithTag("personal_suggest").performClick()
+        compose.onNodeWithTag("personal_selected_days").assertTextEquals("Mon · Wed · Fri")
+        setupItem("personal_suggestion_1")
+        compose.onNodeWithTag("personal_suggestion_1").performClick()
+        compose.onNodeWithTag("personal_days_count").assertTextEquals("3 sessions/week")
+        compose.onNodeWithTag("personal_selected_days").assertTextEquals("Tue · Thu · Sat")
     }
 
     @Test fun oneDayPlanNavigatesWeeksAndRestDaysWithoutShowingAllSessions() {

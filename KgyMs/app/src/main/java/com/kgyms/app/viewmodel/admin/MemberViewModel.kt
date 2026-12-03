@@ -1,5 +1,6 @@
 package com.kgyms.app.viewmodel.admin
 
+import com.kgyms.app.data.model.TrainerOption
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kgyms.app.data.model.MemberDirectory
@@ -44,6 +45,28 @@ data class MemberHistoryRowUi(
     val tone: AdminTone
 )
 
+/** Một gói PT còn hiệu lực của hội viên, để gán hoặc đổi huấn luyện viên. */
+data class PtPlanUi(
+    val membershipId: String,
+    val packageName: String,
+    val trainerLabel: String,
+    val needsTrainer: Boolean
+)
+
+/** Gói có quyền lợi bảo lưu của hội viên. */
+data class FreezePlanUi(val membershipId: String, val packageName: String, val note: String, val frozen: Boolean)
+
+data class TrainerPickerUi(
+    val membershipId: String,
+    val packageName: String,
+    val memberName: String,
+    val trainers: List<OptionUi> = emptyList(),
+    val selected: String = "",
+    val isLoading: Boolean = true,
+    val isSaving: Boolean = false,
+    val error: String? = null
+)
+
 data class MemberDetailUi(
     val uid: String,
     val name: String,
@@ -58,7 +81,9 @@ data class MemberDetailUi(
     val currentPlan: List<DetailFieldUi>?,
     val checkIn: List<DetailFieldUi>,
     val plans: List<MemberHistoryRowUi>,
-    val payments: List<MemberHistoryRowUi>
+    val payments: List<MemberHistoryRowUi>,
+    val ptPlans: List<PtPlanUi> = emptyList(),
+    val freezePlans: List<FreezePlanUi> = emptyList()
 )
 
 data class MemberLockConfirmUi(val uid: String, val name: String, val lock: Boolean)
@@ -76,7 +101,8 @@ data class MemberUiState(
     val details: Map<String, MemberDetailUi> = emptyMap(),
     val assigningCodeFor: String? = null,
     val confirmLock: MemberLockConfirmUi? = null,
-    val message: String? = null
+    val message: String? = null,
+    val trainerPicker: TrainerPickerUi? = null
 ) {
     val emptyMessage: String?
         get() = if (!isLoading && errorMessage == null && rows.isEmpty()) "Không tìm thấy hội viên" else null
@@ -140,6 +166,66 @@ class MemberViewModel(
         }
     }
 
+    /* ---------- Gán PT ---------- */
+
+    private var trainers: List<TrainerOption> = emptyList()
+
+    fun openTrainerPicker(uid: String, membershipId: String) {
+        val membership = directory.memberships.firstOrNull { it.id == membershipId } ?: return
+        val name = directory.members.firstOrNull { it.uid == uid }?.displayName.orEmpty()
+        _state.update {
+            it.copy(trainerPicker = TrainerPickerUi(membershipId, packageName(membership), name, selected = membership.trainerUid))
+        }
+        viewModelScope.launch {
+            val result = runSafely { repository.trainers() }
+            trainers = result.getOrDefault(emptyList())
+            _state.update { current ->
+                current.copy(trainerPicker = current.trainerPicker?.copy(
+                    trainers = trainers.map { t -> OptionUi(t.uid, t.name) },
+                    isLoading = false,
+                    error = result.exceptionOrNull()?.toUserMessage()
+                ))
+            }
+        }
+    }
+
+    fun onTrainerPicked(uid: String) = _state.update { it.copy(trainerPicker = it.trainerPicker?.copy(selected = uid, error = null)) }
+
+    fun closeTrainerPicker() = _state.update { if (it.trainerPicker?.isSaving == true) it else it.copy(trainerPicker = null) }
+
+    fun confirmTrainer() {
+        val picker = _state.value.trainerPicker ?: return
+        if (picker.isSaving) return
+        val trainer = trainers.firstOrNull { it.uid == picker.selected }
+        if (trainer == null) {
+            _state.update { it.copy(trainerPicker = picker.copy(error = "Vui lòng chọn huấn luyện viên.")) }
+            return
+        }
+        _state.update { it.copy(trainerPicker = picker.copy(isSaving = true)) }
+        viewModelScope.launch {
+            val result = runSafely {
+                repository.assignTrainer(picker.membershipId, trainer, picker.memberName, picker.packageName)
+            }
+            _state.update {
+                result.fold(
+                    onSuccess = { _ -> it.copy(trainerPicker = null, message = "Đã gán ${trainer.name} cho ${picker.memberName}") },
+                    onFailure = { e -> it.copy(trainerPicker = picker.copy(isSaving = false, error = e.toUserMessage())) }
+                )
+            }
+        }
+    }
+
+    /** Gói PT đang chờ thanh toán hoặc còn hạn. */
+    private fun ptPlansOf(uid: String): List<Membership> = directory.memberships.filter { ms ->
+        ms.uid == uid && directory.packages[ms.packageId]?.includesPt == true &&
+            (ms.status == MembershipStatus.PENDING || ms.status == MembershipStatus.ACTIVE &&
+                (AppDates.parseDay(ms.endDate) ?: 0L) >= AppDates.startOfDay())
+    }
+
+    /** Đã trả tiền nhưng chưa có huấn luyện viên. */
+    private fun awaitsTrainer(uid: String) =
+        ptPlansOf(uid).any { it.status == MembershipStatus.ACTIVE && it.trainerUid.isBlank() }
+
     /* ---------- Khoá / mở khoá ---------- */
 
     fun requestLockToggle(uid: String) {
@@ -175,6 +261,7 @@ class MemberViewModel(
                     FILTER_PENDING -> s.state == MemberState.Pending
                     FILTER_NONE -> s.state == MemberState.NoPlan
                     FILTER_LOCKED -> s.state == MemberState.Locked
+                    FILTER_NO_TRAINER -> awaitsTrainer(s.profile.uid)
                     else -> true
                 }
             }
@@ -187,6 +274,8 @@ class MemberViewModel(
             inGymCount = directory.members.count { isInGym(it.uid) }.toString(),
             filters = buildList {
                 add(OptionUi(FILTER_ALL, "Tất cả (${summaries.size})"))
+                val waiting = summaries.count { awaitsTrainer(it.profile.uid) }
+                if (waiting > 0 || filter == FILTER_NO_TRAINER) add(OptionUi(FILTER_NO_TRAINER, "Chờ gán PT ($waiting)"))
                 add(OptionUi(FILTER_ACTIVE, "Có gói ($active)"))
                 add(OptionUi(FILTER_EXPIRING, "Sắp hết hạn (${counts[MemberState.Expiring] ?: 0})"))
                 add(OptionUi(FILTER_PENDING, "Chờ thanh toán (${counts[MemberState.Pending] ?: 0})"))
@@ -213,7 +302,8 @@ class MemberViewModel(
         val subtitle = listOf(
             m.memberCode.ifBlank { "Chưa cấp mã" },
             planText,
-            if (isInGym(m.uid)) "đang ở gym" else ""
+            if (isInGym(m.uid)) "đang ở gym" else "",
+            if (awaitsTrainer(m.uid)) "chờ gán PT" else ""
         ).filter { it.isNotBlank() }.joinToString(" • ")
 
         return Summary(
@@ -241,6 +331,27 @@ class MemberViewModel(
         }.timeInMillis
 
         return MemberDetailUi(
+            freezePlans = memberships.mapNotNull { ms ->
+                val allowance = directory.packages[ms.packageId]?.freezeDays ?: 0
+                val frozen = ms.status == MembershipStatus.FROZEN
+                val running = ms.status == MembershipStatus.ACTIVE &&
+                    (AppDates.parseDay(ms.endDate) ?: 0L) >= AppDates.startOfDay()
+                if (allowance <= 0 || !(frozen || running)) null
+                else FreezePlanUi(ms.id, packageName(ms),
+                    if (frozen) "Đang bảo lưu • hạn hiện tại ${ms.endDate}" else "Được bảo lưu tối đa $allowance ngày • hạn ${ms.endDate}",
+                    frozen)
+            },
+            ptPlans = ptPlansOf(m.uid).map { ms ->
+                PtPlanUi(
+                    membershipId = ms.id,
+                    packageName = packageName(ms),
+                    trainerLabel = when {
+                        ms.trainerUid.isBlank() -> "Chưa phân công PT"
+                        else -> "PT: " + (directory.staffNames[ms.trainerUid] ?: "không còn trong danh sách")
+                    },
+                    needsTrainer = ms.trainerUid.isBlank()
+                )
+            },
             uid = m.uid,
             name = m.displayName,
             codeLine = m.memberCode.ifBlank { "Chưa cấp mã hội viên" },
@@ -272,7 +383,7 @@ class MemberViewModel(
                     add(DetailFieldUi("Thời hạn", "${ms.startDate} – ${ms.endDate}"))
                     val left = daysLeft(ms)
                     add(DetailFieldUi("Còn lại", "$left ngày", if (left <= EXPIRING_DAYS) AdminTone.Warning else AdminTone.Positive))
-                    if (pkg?.type == PackageType.PT) {
+                    if (pkg?.includesPt == true) {
                         add(DetailFieldUi("Buổi đã tập", "${ms.sessionsUsed}/${pkg.sessions}"))
                         add(DetailFieldUi("PT phụ trách", directory.staffNames[ms.trainerUid] ?: "Chưa phân công"))
                     }
@@ -409,6 +520,7 @@ class MemberViewModel(
         const val FILTER_PENDING = "pending"
         const val FILTER_NONE = "none"
         const val FILTER_LOCKED = "locked"
+        const val FILTER_NO_TRAINER = "no_trainer"
 
         /** Còn ≤ 7 ngày thì tính là sắp hết hạn. */
         private const val EXPIRING_DAYS = 7

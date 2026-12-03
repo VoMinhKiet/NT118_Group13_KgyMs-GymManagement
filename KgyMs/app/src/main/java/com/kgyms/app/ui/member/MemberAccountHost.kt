@@ -1,19 +1,26 @@
 package com.kgyms.app.ui.member
 
+import com.kgyms.app.ui.member.MemberButton as Button
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.firebase.auth.FirebaseAuth
 import com.kgyms.app.data.model.MemberProfileEdit
 import com.kgyms.app.data.model.User
 import com.kgyms.app.data.model.memberProfile
 import com.kgyms.app.data.repository.MemberAccountSession
 import com.kgyms.app.data.repository.MemberProfileRepository
+import com.kgyms.app.push.RequestNotificationPermissionOnce
+import com.kgyms.app.ui.member.workout.LocalExerciseVideos
+import com.kgyms.app.viewmodel.profile.AvatarViewModel
+import com.kgyms.app.viewmodel.workout.ExerciseVideoViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal val LocalMemberAccount = staticCompositionLocalOf<MemberAccountState?> { null }
 
@@ -37,8 +44,8 @@ internal class MemberAccountState(
 
     fun acceptVerified(next: User) {
         check(next.uid == uid && next.isActive && !next.isAdmin)
+        if (user == null) failed = false
         user = next
-        failed = false
         loading = false
         offline = false
     }
@@ -54,9 +61,18 @@ internal class MemberAccountState(
         finally { loading = false }
     }
     suspend fun save(edit: MemberProfileEdit): Boolean {
-        if (saving) return false
+        if (saving || offline) return false
         saving = true; failed = false
-        return try { user = session.save(edit); true }
+        return try {
+            val updated = withTimeoutOrNull(10_000) { session.save(edit) }
+            if (updated == null) {
+                failed = true
+                false
+            } else {
+                user = updated
+                true
+            }
+        }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { failed = true; false }
         finally { saving = false }
@@ -96,6 +112,8 @@ internal fun MemberAccountHost(
         val seed = initialUser
         val account = remember { MemberAccountState(session, scope, seed) }
         DisposableEffect(session) { onDispose { session.close() } }
+        // Android 13+: xin quyền hiện thông báo một lần để push thanh toán/nhắc hết hạn hiển thị được.
+        RequestNotificationPermissionOnce()
         LaunchedEffect(account, initialOffline) {
             account.updateOffline(initialOffline)
             if (account.user == null) account.load()
@@ -118,7 +136,10 @@ internal fun MemberAccountHost(
                 }
             }
         } else {
-            CompositionLocalProvider(LocalMemberAccount provides account) {
+            val avatarModel = viewModel(key = "member-avatar-$owner") { AvatarViewModel(owner) }
+            val videoModel = viewModel(key = "member-videos-$owner") { ExerciseVideoViewModel() }
+            CompositionLocalProvider(LocalMemberAccount provides account, LocalAvatarModel provides avatarModel,
+                LocalExerciseVideos provides videoModel) {
                 Column(Modifier.fillMaxSize()) {
                     if (account.offline) {
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant) {

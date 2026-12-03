@@ -1,5 +1,12 @@
 package com.kgyms.app.ui.admin.screens
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
+import com.kgyms.app.ui.admin.components.AdminSection
+import com.kgyms.app.ui.admin.components.AdminIcons
+import com.kgyms.app.viewmodel.admin.AdminInsights
+import com.kgyms.app.ui.admin.components.AdminRatioCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,8 +21,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
@@ -31,8 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -72,31 +75,46 @@ fun AssetScreen(
     val state by viewModel.state.collectAsState()
     AdminMessageEffect(state.message, viewModel::onMessageShown)
 
-    AdminPage {
+    AdminPage(fabText = "Thêm tài sản", onFab = viewModel::openAddForm, fabTag = "asset_add_button") {
         AdminStatRow { cell ->
             AdminStatCard("Thiết bị", state.totalQuantity, modifier = cell, tone = AdminTone.Info)
             AdminStatCard("Cần sửa/bảo trì", state.needFixQuantity, modifier = cell, tone = AdminTone.Critical)
         }
 
+        val total = state.totalQuantity.toIntOrNull()
+        val broken = state.needFixQuantity.toIntOrNull()
+        if (total != null && broken != null && total > 0) {
+            Spacer(modifier = Modifier.height(8.dp))
+            val working = (total - broken).coerceAtLeast(0)
+            AdminRatioCard(
+                title = "Thiết bị dùng được",
+                value = "$working/$total",
+                fraction = AdminInsights.fraction(working.toLong(), total.toLong()),
+                explanation = if (broken == 0) "Tất cả thiết bị đang hoạt động bình thường."
+                else "$broken thiết bị đang chờ sửa hoặc bảo trì.",
+                tone = if (broken == 0) AdminTone.Positive else AdminTone.Warning
+            )
+        }
         Spacer(modifier = Modifier.height(12.dp))
 
         when {
             state.isLoading -> AdminLoading()
             state.errorMessage != null -> AdminMessage(state.errorMessage.orEmpty(), AdminTone.Critical)
-            state.rows.isEmpty() -> AdminMessage("Chưa có tài sản nào. Bấm \"Thêm tài sản\" để tạo mới.")
-            else -> state.rows.forEach { row ->
-                AssetRow(row, onClick = { onAssetClick(row.id) }, onResolve = { viewModel.markResolved(row.id) })
-                Spacer(modifier = Modifier.height(8.dp))
+            state.groups.isEmpty() -> AdminMessage("Chưa có tài sản nào. Bấm \"Thêm tài sản\" để tạo mới.")
+            else -> state.groups.forEach { group ->
+                AdminSection(group.title)
+                group.rows.forEach { row ->
+                    AssetRow(row, onClick = { onAssetClick(row.id) })
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
             }
         }
 
         Spacer(modifier = Modifier.height(4.dp))
-        AdminPrimaryButton("Thêm tài sản", onClick = viewModel::openAddForm, tag = "asset_add_button")
-        Spacer(modifier = Modifier.height(8.dp))
         AdminOutlinedButton("Tạo phiếu bảo trì", onClick = viewModel::openTicketForm, tag = "asset_ticket_button")
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Nhấn giữ máy đang bảo trì hoặc hỏng để xác nhận đã xử lý xong.",
+            text = "Bấm vào một loại để xem từng máy và cập nhật máy hỏng hoặc đã sửa.",
             color = AdminColors.TextSecondary,
             fontSize = 11.sp,
             modifier = Modifier.fillMaxWidth()
@@ -111,41 +129,23 @@ fun AssetScreen(
     }
 }
 
-/** Bấm: mở chi tiết. Nhấn giữ máy cần xử lý: menu xác nhận đã sửa/đã bảo trì. */
+/** Thẻ một loại máy: tóm tắt và dãy chấm màu, mỗi chấm là một máy. */
 @Composable
-private fun AssetRow(row: AssetRowUi, onClick: () -> Unit, onResolve: () -> Unit) {
-    var menuOpen by remember { mutableStateOf(false) }
-    val haptic = LocalHapticFeedback.current
-
-    Box {
-        AdminListRow(
-            title = row.title,
-            subtitle = row.subtitle,
-            tone = row.tone,
-            modifier = Modifier.testTag("asset_card_${row.id}"),
-            onClick = onClick,
-            onLongClick = row.resolveLabel?.let {
-                {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    menuOpen = true
-                }
+private fun AssetRow(row: AssetRowUi, onClick: () -> Unit) {
+    AdminListRow(
+        title = row.name,
+        subtitle = row.summary,
+        meta = row.location,
+        tone = row.tone,
+        icon = AdminIcons.Dumbbell,
+        modifier = Modifier.testTag("asset_card_${row.id}"),
+        onClick = onClick,
+        actions = {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                row.unitTones.forEach { Box(Modifier.size(10.dp).clip(CircleShape).background(it.color)) }
             }
-        )
-        DropdownMenu(
-            expanded = menuOpen,
-            onDismissRequest = { menuOpen = false },
-            containerColor = AdminColors.Surface
-        ) {
-            DropdownMenuItem(
-                text = { Text(row.resolveLabel.orEmpty(), color = AdminTone.Positive.color, fontWeight = FontWeight.SemiBold) },
-                onClick = {
-                    menuOpen = false
-                    onResolve()
-                },
-                modifier = Modifier.testTag("asset_resolve_${row.id}")
-            )
         }
-    }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -180,9 +180,6 @@ private fun AddAssetSheet(
                     modifier = Modifier.weight(1f), keyboardType = KeyboardType.Number
                 )
             }
-
-            AdminLabel("Trạng thái")
-            AdminChipGroup(state.statusOptions, { it == form.status }, { onChange(form.copy(status = it)) })
 
             AdminTextField(form.location, { onChange(form.copy(location = it)) }, "Vị trí (vd: Khu Strength • Tầng 1)")
             AdminDateField(form.purchaseDigits, { onChange(form.copy(purchaseDigits = it)) }, "Ngày mua (dd/MM/yyyy)")
@@ -238,6 +235,12 @@ private fun TicketSheet(
                         Text(choice.statusLabel, color = choice.tone.color, fontSize = 11.sp)
                     }
                 }
+            }
+
+            if (form.selectedId != null) {
+                AdminLabel("Chọn số máy")
+                AdminChipGroup(state.ticketUnits, { it == form.unit?.toString() },
+                    { onChange(form.copy(unit = it.toInt())) }, tagPrefix = "ticket_unit")
             }
 
             AdminLabel("Chuyển máy sang trạng thái")

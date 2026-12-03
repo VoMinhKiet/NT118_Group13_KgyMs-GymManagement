@@ -5,8 +5,8 @@
     <style name="Theme.KgyMs.Starting"
         parent="Theme.SplashScreen">
 
-        <!-- Nền tối đồng bộ với logo KgyMs -->
-        <item name="windowSplashScreenBackground">#0A090D</item>
+        <!-- Sáng/tối theo thiết bị (values và values-night) -->
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
 
         <!-- Logo hiển thị ở giữa Splash Screen -->
         <item name="windowSplashScreenAnimatedIcon">

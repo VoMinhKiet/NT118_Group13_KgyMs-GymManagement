@@ -1,5 +1,8 @@
 package com.kgyms.app.ui.member
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import com.kgyms.app.viewmodel.push.PaymentDeepLink
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -26,11 +29,21 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.foundation.background
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kgyms.app.ui.member.profile.MemberShellAppearance
 import com.kgyms.app.ui.member.profile.ProfileAppearance
 import com.kgyms.app.ui.member.profile.profileText as tr
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kgyms.app.viewmodel.membership.MembershipViewModel
+import com.kgyms.app.ui.member.profile.LocalMembershipModel
+import com.kgyms.app.ui.member.profile.MemberMembershipRoute
+import com.kgyms.app.ui.member.profile.membershipState
 import com.kgyms.app.ui.member.profile.ProfileFlow
-import com.kgyms.app.data.mock.MockMemberProfile
+import com.kgyms.app.ui.member.profile.LocalPackageCheckout
+import com.kgyms.app.ui.member.profile.NotificationSettingsScreen
+import com.kgyms.app.ui.member.booking.PtBookingScreen
+import com.kgyms.app.ui.member.profile.ProfileNotificationInbox
+import com.kgyms.app.data.model.EmptyProfile
 import com.kgyms.app.data.model.ProfileUiData
 import com.kgyms.app.ui.member.workout.MemberWorkoutScreen
 import com.kgyms.app.ui.member.bot.BobChatScreen
@@ -38,6 +51,8 @@ import com.kgyms.app.ui.member.home.MemberHomeAction
 import com.kgyms.app.ui.member.home.MemberHomeScreen
 import com.kgyms.app.ui.member.qr.MemberQrScreen
 import com.kgyms.app.ui.member.nutrition.NutritionScreen
+import com.kgyms.app.ui.member.nutrition.LocalNutritionRepository
+import com.kgyms.app.ui.member.nutrition.rememberNutritionRepository
 import com.kgyms.app.ui.member.progress.MemberProgressScreen
 import com.kgyms.app.ui.member.plan.LocalPersonalPlans
 import com.kgyms.app.ui.member.plan.rememberPersonalPlanState
@@ -45,14 +60,15 @@ import com.kgyms.app.ui.member.plan.PersonalPlanSetupScreen
 import com.kgyms.app.ui.member.progress.LocalWorkoutHistory
 import com.kgyms.app.ui.member.progress.rememberWorkoutHistoryState
 
-private enum class MemberTab { Home, Plan, QR, Bob, Profile }
+private enum class MemberTab { Home, Plan, QR, Bob, Progress, Profile }
 
 @Composable
 private fun MemberTab.title(): String = when (this) {
     MemberTab.Home -> tr("Trang chủ", "Home")
     MemberTab.Plan -> tr("Kế hoạch", "Plan")
-    MemberTab.QR -> "QR"
+    MemberTab.QR -> tr("Quét mã", "Scan")
     MemberTab.Bob -> "Bob AI"
+    MemberTab.Progress -> tr("Tiến độ", "Progress")
     MemberTab.Profile -> tr("Hồ sơ", "Profile")
 }
 
@@ -61,9 +77,11 @@ private fun MemberTab.title(): String = when (this) {
 fun MemberApp(
     modifier: Modifier = Modifier,
     onLogout: (() -> Unit)? = null,
-    initialProfile: ProfileUiData = MockMemberProfile,
+    initialProfile: ProfileUiData = EmptyProfile,
+    onPackageCheckout: ((String, com.kgyms.app.data.model.GymPackage) -> Unit)? = null,
+    membershipViewModel: MembershipViewModel? = null,
     profileContent: @Composable (@Composable () -> Unit) -> Unit = { bar ->
-        ProfileFlow(bottomBar = bar, onLogout = onLogout, initialProfile = initialProfile)
+        ProfileFlow(bottomBar = bar, onLogout = onLogout, initialProfile = initialProfile, onPackageCheckout = onPackageCheckout)
     },
 ) {
     val avatar = LocalMemberAvatar.current ?: rememberMemberAvatarState(LocalMemberAccount.current?.user?.fullName ?: initialProfile.name)
@@ -71,10 +89,13 @@ fun MemberApp(
         val uid=LocalMemberAccount.current?.uid
         val plans=LocalPersonalPlans.current ?: rememberPersonalPlanState(uid)
         val history=LocalWorkoutHistory.current ?: rememberWorkoutHistoryState(uid)
+        val nutrition = LocalNutritionRepository.current ?: rememberNutritionRepository(uid)
+        val memberships = membershipViewModel ?: uid?.let { viewModel<MembershipViewModel>(key = "member-memberships") }
         val preferences=rememberMemberPreferences(uid,plans.active?.config?.sessionsPerWeek)
         CompositionLocalProvider(LocalMemberPreferences provides preferences,LocalMemberAvatar provides avatar,
-            LocalPersonalPlans provides plans,LocalWorkoutHistory provides history) {
-            ProfileAppearance(preferences.dark,preferences.language){MemberShell(modifier,profileContent)}
+            LocalPersonalPlans provides plans, LocalWorkoutHistory provides history, LocalMembershipModel provides memberships,
+            LocalNutritionRepository provides nutrition) {
+            MemberShellAppearance(preferences.dark,preferences.language){MemberShell(modifier, profileContent, onPackageCheckout)}
         }
     }
 }
@@ -83,6 +104,7 @@ fun MemberApp(
 private fun MemberShell(
     modifier: Modifier,
     profileContent: @Composable (@Composable () -> Unit) -> Unit,
+    onCheckout: ((String, com.kgyms.app.data.model.GymPackage) -> Unit)?,
 ) {
     var workoutEntry by rememberSaveable { mutableStateOf("plan") }
     var workoutRequest by rememberSaveable { mutableIntStateOf(0) }
@@ -92,9 +114,39 @@ private fun MemberShell(
     var selectedName by rememberSaveable { mutableStateOf(MemberTab.Home.name) }
     val selected = MemberTab.valueOf(selectedName)
     val stateHolder = rememberSaveableStateHolder()
+    val homeState = rememberSaveableStateHolder()
+    var homePackages by rememberSaveable { mutableStateOf<String?>(null) }
+    /** Màn Thông báo (cùng màn với Hồ sơ → Thông báo) mở từ chuông ở Trang chủ; quay lại về Trang chủ. */
+    var homeInbox by rememberSaveable { mutableStateOf(false) }
+    var homeBooking by rememberSaveable { mutableStateOf(false) }
+    val model = LocalMembershipModel.current
     val select: (MemberTab) -> Unit = { selectedName = it.name }
+    /** Gói cần mở sẵn ở màn thanh toán QR sau khi bấm "Đăng ký". */
+    var qrPackage by rememberSaveable { mutableStateOf<String?>(null) }
+    val checkout: (String, com.kgyms.app.data.model.GymPackage) -> Unit = onCheckout ?: { _, pkg ->
+        qrPackage = pkg.id
+        homePackages = null
+        homeBooking = false
+        select(MemberTab.QR)
+    }
+    val paidFromPush by PaymentDeepLink.paymentId.collectAsState()
+    LaunchedEffect(paidFromPush) {
+        if (paidFromPush != null) {
+            homePackages = null
+            homeInbox = false
+            homeBooking = false
+            select(MemberTab.QR)
+        }
+    }
     // ProfileFlow registers its deeper BackHandler after this parent handler.
-    BackHandler(enabled = selected != MemberTab.Home) {
+    BackHandler(enabled = selected != MemberTab.Home || homePackages != null || homeInbox || homeBooking) {
+        if (selected == MemberTab.Home) {
+            // Đang xem gói mở từ màn đặt lịch thì quay lại màn đặt lịch.
+            if (homePackages == null) homeBooking = false
+            homePackages = null
+            homeInbox = false
+            return@BackHandler
+        }
         if (selected == MemberTab.Plan && planSection != MemberPlanSection.Overview.name) {
             workoutEntry = "plan"; workoutRequest++
             planSection = MemberPlanSection.Overview.name
@@ -102,6 +154,7 @@ private fun MemberShell(
     }
     val bar: @Composable () -> Unit = { MemberBottomBar(selected, select) }
 
+    CompositionLocalProvider(LocalPackageCheckout provides checkout) {
     Scaffold(
         modifier = modifier.fillMaxSize().testTag("member_app"),
         containerColor = LocalProfilePalette.current.background,
@@ -109,43 +162,72 @@ private fun MemberShell(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             // Profile's existing Scaffold owns this slot on its root screen.
-            if (selected != MemberTab.Profile) bar()
+            if (selected != MemberTab.Profile && homePackages == null && !((homeInbox || homeBooking) && selected == MemberTab.Home)) bar()
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             stateHolder.SaveableStateProvider(selected.name) {
                 if (selected == MemberTab.Home) {
-                    MemberHomeScreen(onAction = { action ->
-                        select(when (action) {
-                            MemberHomeAction.Profile -> MemberTab.Profile
-                            MemberHomeAction.CreatePersonalPlan -> {
-                                planSetup = true; planSection = MemberPlanSection.Workout.name; MemberTab.Plan
-                            }
-                            MemberHomeAction.PersonalSchedule -> {
-                                planSetup = false; workoutEntry = "plan"; workoutRequest++
-                                planSection = MemberPlanSection.Workout.name; MemberTab.Plan
-                            }
-                            is MemberHomeAction.PersonalSession -> {
-                                planSetup = false; workoutEntry = "session:${action.sessionId}"; workoutRequest++
-                                planSection = MemberPlanSection.Workout.name; MemberTab.Plan
-                            }
-                            MemberHomeAction.Workouts, MemberHomeAction.WorkoutLibrary,
-                            is MemberHomeAction.RecommendedWorkout, MemberHomeAction.AssignedWorkout -> {
-                                workoutEntry = when (action) {
-                                    MemberHomeAction.WorkoutLibrary -> "library"
-                                    is MemberHomeAction.RecommendedWorkout -> "workout:${action.workoutId}"
-                                    MemberHomeAction.AssignedWorkout -> "assigned"
-                                    else -> "hub"
+                    if (homeInbox) {
+                        val preferences = checkNotNull(LocalMemberPreferences.current)
+                        val uid = LocalMemberAccount.current?.uid
+                        ProfileAppearance(preferences.dark, preferences.language) {
+                            NotificationSettingsScreen({ homeInbox = false }, uid) { ProfileNotificationInbox(uid) }
+                        }
+                    } else if (homeBooking && homePackages == null) {
+                        val preferences = checkNotNull(LocalMemberPreferences.current)
+                        ProfileAppearance(preferences.dark, preferences.language) {
+                            PtBookingScreen(onBack = { homeBooking = false }, onViewPackages = { homePackages = "trainer" })
+                        }
+                    } else if (homePackages != null) {
+                        MemberDashboardAppearance {
+                            MemberMembershipRoute(model, membershipState(model), { homePackages = null },
+                                onCheckout, openCatalog = homePackages != "owned",
+                                openTrainerOnly = homePackages == "trainer")
+                        }
+                    } else homeState.SaveableStateProvider("dashboard") {
+                        MemberHomeScreen(onAction = { action ->
+                            select(when (action) {
+                                MemberHomeAction.Profile -> MemberTab.Profile
+                                MemberHomeAction.Booking -> {
+                                    homeBooking = true; MemberTab.Home
                                 }
-                                workoutRequest++
-                                planSection = MemberPlanSection.Workout.name; MemberTab.Plan
-                            }
-                            MemberHomeAction.Nutrition -> {
-                                planSection = MemberPlanSection.Nutrition.name; MemberTab.Plan
-                            }
-                            MemberHomeAction.Progress -> MemberTab.Bob
+                                MemberHomeAction.Notifications -> {
+                                    homeInbox = true; MemberTab.Home
+                                }
+                                is MemberHomeAction.Membership -> {
+                                    homePackages = if (action.openCatalog) "catalog" else "owned"
+                                    MemberTab.Home
+                                }
+                                MemberHomeAction.CreatePersonalPlan -> {
+                                    planSetup = true; planSection = MemberPlanSection.Workout.name; MemberTab.Plan
+                                }
+                                MemberHomeAction.PersonalSchedule -> {
+                                    planSetup = false; workoutEntry = "plan"; workoutRequest++
+                                    planSection = MemberPlanSection.Workout.name; MemberTab.Plan
+                                }
+                                is MemberHomeAction.PersonalSession -> {
+                                    planSetup = false; workoutEntry = "session:${action.sessionId}"; workoutRequest++
+                                    planSection = MemberPlanSection.Workout.name; MemberTab.Plan
+                                }
+                                MemberHomeAction.Workouts, MemberHomeAction.WorkoutLibrary,
+                                is MemberHomeAction.RecommendedWorkout, MemberHomeAction.AssignedWorkout -> {
+                                    workoutEntry = when (action) {
+                                        MemberHomeAction.WorkoutLibrary -> "library"
+                                        is MemberHomeAction.RecommendedWorkout -> "workout:${action.workoutId}"
+                                        MemberHomeAction.AssignedWorkout -> "assigned"
+                                        else -> "hub"
+                                    }
+                                    workoutRequest++
+                                    planSection = MemberPlanSection.Workout.name; MemberTab.Plan
+                                }
+                                MemberHomeAction.Nutrition -> {
+                                    planSection = MemberPlanSection.Nutrition.name; MemberTab.Plan
+                                }
+                                MemberHomeAction.Progress -> MemberTab.Progress
+                            })
                         })
-                    })
+                    }
                 } else if (selected == MemberTab.Profile) {
                     profileContent(bar)
                 } else if (selected == MemberTab.Plan) {
@@ -160,21 +242,22 @@ private fun MemberShell(
                                 onHome = { select(MemberTab.Home) },
                                 onNutrition = { planSection = MemberPlanSection.Nutrition.name },
                                 onCreatePersonalPlan = { planSetup = true },
-                                dataSource = if (LocalMemberAccount.current != null)
-                                    com.kgyms.app.data.mock.ReferenceMemberWorkoutDataSource
-                                else com.kgyms.app.data.mock.MockMemberWorkoutDataSource)
+                                dataSource = com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource)
                         }
-                    } else NutritionScreen(
-                        uid = LocalMemberAccount.current?.uid,
-                        onBack = {
-                            workoutEntry = "plan"
-                            workoutRequest++
-                            planSection = MemberPlanSection.Overview.name
-                        },
-                        onHome = { select(MemberTab.Home) },
-                    )
+                    } else workoutState.SaveableStateProvider("nutrition") {
+                        NutritionScreen(
+                            uid = LocalMemberAccount.current?.uid,
+                            onBack = {
+                                workoutEntry = "plan"
+                                workoutRequest++
+                                planSection = MemberPlanSection.Overview.name
+                            },
+                            onHome = { select(MemberTab.Home) },
+                        )
+                    }
                 } else if (selected == MemberTab.QR) {
-                    MemberQrScreen(onHome = { select(MemberTab.Home) })
+                    MemberQrScreen(onHome = { select(MemberTab.Home) }, openPackageId = qrPackage, onPackageOpened = { qrPackage = null },
+                        openTicketId = paidFromPush, onTicketOpened = PaymentDeepLink::consume)
                 } else if (selected == MemberTab.Bob) {
                     BobChatScreen(onHome = { select(MemberTab.Home) })
                 } else {
@@ -182,11 +265,24 @@ private fun MemberShell(
                         uid = LocalMemberAccount.current?.uid,
                         weeklyTarget = checkNotNull(LocalMemberPreferences.current).weeklyTarget,
                         onHome = { select(MemberTab.Home) },
-                        onPlan = { select(MemberTab.Plan) },
+                        onPlan = {
+                            planSetup = false
+                            planSection = MemberPlanSection.Workout.name
+                            workoutEntry = "plan"
+                            workoutRequest++
+                            select(MemberTab.Plan)
+                        },
+                        onCreatePlan = {
+                            planSection = MemberPlanSection.Workout.name
+                            workoutEntry = "plan"
+                            planSetup = true
+                            select(MemberTab.Plan)
+                        },
                     )
                 }
             }
         }
+    }
     }
 }
 
@@ -220,7 +316,7 @@ private fun MemberBottomBar(selected: MemberTab, onSelect: (MemberTab) -> Unit) 
                             ) {
                                 Box(Modifier.size(width = if (isQr) 48.dp else 42.dp, height = if (isQr) 44.dp else 28.dp),
                                     contentAlignment = Alignment.Center) {
-                                    Icon(icon, null, Modifier.size(if (isQr) 25.dp else 22.dp),
+                                    Icon(icon, null, Modifier.size(if (isQr) 30.dp else 22.dp),
                                         tint = if (isQr) colors.onPrimary else tint)
                                 }
                             }
@@ -267,16 +363,24 @@ private fun MemberTab.icon(): ImageVector =
                     moveTo(8f, 12f); lineTo(16f, 12f)
                     moveTo(8f, 16f); lineTo(14f, 16f)
                 }
+                // Khung quét ôm quả tạ: một nút cho cả điểm danh và thanh toán.
                 MemberTab.QR -> {
-                    moveTo(3f, 3f); lineTo(10f, 3f); lineTo(10f, 10f); lineTo(3f, 10f); close()
-                    moveTo(14f, 3f); lineTo(21f, 3f); lineTo(21f, 10f); lineTo(14f, 10f); close()
-                    moveTo(3f, 14f); lineTo(10f, 14f); lineTo(10f, 21f); lineTo(3f, 21f); close()
-                    moveTo(14f, 14f); lineTo(18f, 14f); lineTo(18f, 18f); lineTo(21f, 18f)
-                    moveTo(14f, 18f); lineTo(14f, 21f); lineTo(18f, 21f)
-                    moveTo(21f, 13f); lineTo(21f, 15f)
+                    moveTo(2f, 7f); lineTo(2f, 2f); lineTo(7f, 2f)
+                    moveTo(17f, 2f); lineTo(22f, 2f); lineTo(22f, 7f)
+                    moveTo(22f, 17f); lineTo(22f, 22f); lineTo(17f, 22f)
+                    moveTo(7f, 22f); lineTo(2f, 22f); lineTo(2f, 17f)
+                    moveTo(5.5f, 10f); lineTo(5.5f, 14f)
+                    moveTo(8f, 8f); lineTo(8f, 16f)
+                    moveTo(8f, 12f); lineTo(16f, 12f)
+                    moveTo(16f, 8f); lineTo(16f, 16f)
+                    moveTo(18.5f, 10f); lineTo(18.5f, 14f)
                 }
                 MemberTab.Bob -> {
                     moveTo(3f, 5f); lineTo(21f, 5f); lineTo(21f, 17f); lineTo(15f, 17f); lineTo(11f, 21f); lineTo(11f, 17f); lineTo(3f, 17f); close()
+                }
+                MemberTab.Progress -> {
+                    moveTo(3f, 3f); lineTo(3f, 21f); lineTo(22f, 21f)
+                    moveTo(6f, 17f); lineTo(11f, 11f); lineTo(15f, 14f); lineTo(21f, 5f)
                 }
                 MemberTab.Profile -> {
                     moveTo(8f, 7f); curveTo(8f, 1f, 16f, 1f, 16f, 7f)

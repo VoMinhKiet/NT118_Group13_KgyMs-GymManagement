@@ -88,7 +88,7 @@ fun WelcomeScreen(
             KgyMsButton(
                 text = appText("Đăng nhập", "Sign In"),
                 onClick = onNavigateToLogin,
-                backgroundColor = Color(0xFF8B5CF6), // Purple color from the design
+                backgroundColor = MaterialTheme.colorScheme.primary,
                 textColor = Color.White
             )
             Spacer(modifier = Modifier.height(16.dp))
