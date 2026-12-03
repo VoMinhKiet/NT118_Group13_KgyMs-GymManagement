@@ -22,17 +22,17 @@ Không ai phải bấm "Xác nhận" nữa (admin vẫn bấm tay được khi c
 
 > ⚠️ **App bản cũ không còn tạo hoá đơn / check-in được** (Firebase đã chặn hội viên tự ghi, mọi thứ phải đi qua server). Thấy lỗi "Không có quyền…" thì build lại từ `main`.
 
-## Test 1: Thanh toán thành công (chuyển 5.000đ thật)
+## Test 1: Thanh toán thành công (chuyển 1.000đ thật)
 
-1. Tab **QR** → **QR thanh toán** → chọn **Vé ngày (5.000đ)** → xác nhận.
-2. App hiện mã VietQR. Kiểm tra: **ACB • 28899471**, **5.000đ**, nội dung **`KGYMS KG…`**, dòng *"Vui lòng chuyển khoản trước HH:mm"*.
+1. Tab **QR** → **QR thanh toán** → chọn **Vé ngày (1.000đ)** → xác nhận.
+2. App hiện mã VietQR. Kiểm tra: **ACB • 28899471**, **1.000đ**, nội dung **`KGYMS KG…`**, dòng *"Vui lòng chuyển khoản trước HH:mm"*.
 3. Mở app ngân hàng **bất kỳ** → quét mã → chuyển. **Không sửa số tiền và nội dung.**
 4. Quay lại KgyMs, đợi khoảng 5–30 giây (chưa cần bấm gì):
    - Vẫn ở màn mã QR, hiện **"Đã thanh toán thành công"** (mã mờ đi). Bấm **Xác nhận thanh toán** → sang **Vé đã thanh toán** kèm thời hạn gói.
-   - Chuông thông báo ở Home có *"KgyMs đã nhận 5.000đ cho hoá đơn KG… (Vé ngày). Thời hạn: …"*.
+   - Chuông thông báo ở Home có *"KgyMs đã nhận 1.000đ cho hoá đơn KG… (Vé ngày). Thời hạn: …"*.
    - Nếu đang có vé ngày còn hạn, vé mới **nối tiếp** sang ngày hôm sau (đúng thiết kế).
 
-Tiền 5.000đ vào tài khoản của nhóm (ACB 28899471), không mất đi đâu.
+Tiền 1.000đ vào tài khoản của nhóm (ACB 28899471), không mất đi đâu.
 
 ## Test 2: Hoá đơn hết hạn
 
@@ -63,7 +63,7 @@ Tạo hoá đơn → bấm **Huỷ hoá đơn** → xác nhận. Hoá đơn chuy
 ## Test 5: Đối soát (cần tài khoản admin)
 
 Tạo một giao dịch "lệch" bằng 1 trong các cách (đều là tiền thật, nên chuyển ít):
-- Chuyển **6.000đ** cho hoá đơn 5.000đ (dư tiền), hoặc **4.000đ** (thiếu tiền).
+- Chuyển **2.000đ** cho hoá đơn 1.000đ (dư tiền), hoặc chuyển **1.000đ** cho hoá đơn Basic 1.500đ (thiếu tiền).
 - Chuyển vào ACB 28899471 với nội dung **không có mã**, vd `KGYMS TEST`.
 
 Rồi đăng nhập **admin** → **Quản lý hoá đơn** → **Đối soát ngân hàng**:

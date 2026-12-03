@@ -362,8 +362,8 @@ private fun CheckInResultCard(result: QrCheckInResultUi, onScanAgain: () -> Unit
         CheckInOutcome.StaffNotRequired -> tr("Không cần điểm danh", "No check-in needed") to
             tr("Tài khoản admin và PT không cần điểm danh.", "Admin and trainer accounts don't need to check in.")
         CheckInOutcome.NoActiveMembership -> tr("Bạn chưa đăng ký gói tập", "You don't have a package yet") to
-            tr("Bạn cần gói tập còn hạn hôm nay để vào phòng gym. Có thể mua vé ngày 5.000đ.",
-                "You need a membership valid today. You can buy a 5,000đ day pass.")
+            tr("Bạn cần gói tập còn hạn hôm nay để vào phòng gym. Có thể mua vé ngày.",
+                "You need a membership valid today. You can buy a day pass.")
     }
     QrCard(border = if (result.isSuccess) p.accent else p.border) {
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
