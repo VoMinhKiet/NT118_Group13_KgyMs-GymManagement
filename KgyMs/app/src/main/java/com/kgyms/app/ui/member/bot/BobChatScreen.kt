@@ -7,9 +7,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,26 +21,32 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kgyms.app.ui.member.LocalMemberAccount
 import com.kgyms.app.viewmodel.member.ChatViewModel
 
 @Composable
 fun BobChatScreen(
     onHome: () -> Unit = {},
-    viewModel: ChatViewModel = viewModel()
+    viewModel: ChatViewModel = viewModel(
+        key = LocalMemberAccount.current?.uid?.let { "bob-$it" } ?: "bob-guest"
+    )
 ) {
     var userInput by remember { mutableStateOf("") }
     val messages by viewModel.messages.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val statusMessage by viewModel.statusMessage.collectAsState()
     val listState = rememberLazyListState()
     var showClearDialog by remember { mutableStateOf(false) }
 
     // Tự động cuộn xuống tin nhắn mới nhất
     LaunchedEffect(messages.size, isLoading) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.size - 1)
+        if (messages.isNotEmpty() || isLoading) {
+            val lastIndex = if (isLoading) messages.size else messages.lastIndex
+            listState.animateScrollToItem(lastIndex)
         }
     }
 
@@ -55,7 +64,17 @@ fun BobChatScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onHome) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Về trang chủ",
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Box(
                     modifier = Modifier
                         .size(40.dp)
@@ -74,7 +93,7 @@ fun BobChatScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Trợ lý chăm sóc khách hàng 24/7",
+                        text = "Trợ lý AI đa dụng · KgyMs",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
                     )
@@ -104,19 +123,20 @@ fun BobChatScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(messages, key = { it.id }) { message ->
+                val isUser = message.isMessageFromUser
                 Box(
                     modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = if (message.isUser) Alignment.CenterEnd else Alignment.CenterStart
+                    contentAlignment = if (isUser) Alignment.CenterEnd else Alignment.CenterStart
                 ) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = if (message.isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                        color = if (isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.widthIn(max = 280.dp)
                     ) {
                         Text(
                             text = parseMarkdown(message.text),
                             modifier = Modifier.padding(12.dp),
-                            color = if (message.isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            color = if (isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                             fontSize = 14.sp
                         )
                     }
@@ -136,6 +156,15 @@ fun BobChatScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        statusMessage?.let { message ->
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.error,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
+
         // Input row
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -148,7 +177,19 @@ fun BobChatScreen(
                 modifier = Modifier
                     .weight(1f)
                     .height(56.dp),
-                shape = RoundedCornerShape(28.dp)
+                shape = RoundedCornerShape(28.dp),
+                singleLine = true,
+                enabled = !isLoading,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(
+                    onSend = {
+                        val message = userInput.trim()
+                        if (message.isNotEmpty() && !isLoading) {
+                            viewModel.sendMessage(message)
+                            userInput = ""
+                        }
+                    }
+                )
             )
             Spacer(modifier = Modifier.width(8.dp))
             IconButton(
@@ -158,15 +199,20 @@ fun BobChatScreen(
                         userInput = ""
                     }
                 },
+                enabled = userInput.isNotBlank() && !isLoading,
                 modifier = Modifier
                     .size(56.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
+                    .background(
+                        if (userInput.isNotBlank() && !isLoading) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surfaceVariant
+                    )
             ) {
                 Icon(
-                    imageVector = Icons.Default.Send,
+                    imageVector = Icons.AutoMirrored.Filled.Send,
                     contentDescription = "Send",
-                    tint = MaterialTheme.colorScheme.onPrimary
+                    tint = if (userInput.isNotBlank() && !isLoading) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

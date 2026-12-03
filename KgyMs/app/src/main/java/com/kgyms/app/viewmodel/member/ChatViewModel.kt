@@ -1,6 +1,7 @@
 package com.kgyms.app.viewmodel.member
 
 import android.util.Log
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.Firebase
@@ -10,10 +11,19 @@ import com.google.firebase.ai.type.content
 import com.google.firebase.database.ValueEventListener
 import com.kgyms.app.data.repository.ChatMessageDto
 import com.kgyms.app.data.repository.ChatRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.math.BigDecimal
+import java.math.MathContext
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
 
 class ChatViewModel(
     private val repository: ChatRepository = ChatRepository()
@@ -24,129 +34,244 @@ class ChatViewModel(
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+    private val _statusMessage = MutableStateFlow<String?>(null)
+    val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
-    private val uid: String = repository.currentUid ?: "demo_user"
+    // Never write an unauthenticated session into a shared Firebase demo account.
+    private val uid: String = repository.currentUid ?: "guest-${UUID.randomUUID()}"
     private var listener: ValueEventListener? = null
+    private var activeRequest: Job? = null
+    private var receivedInitialSnapshot = false
+    private var welcomeStarted = false
 
     init {
-        loadHistory()
-        setupRealtimeObserver()
-    }
-
-    private fun loadHistory() {
-        viewModelScope.launch {
-            val history = repository.getHistory(uid)
-            if (history.isEmpty()) {
-                val welcomeText = "Xin chào! Tôi là **Bob** - Trợ lý AI thể hình của bạn tại KgyMs. Bạn cần tôi hỗ trợ gì về lịch tập, bài tập, mã QR hay gói thẻ hội viên hôm nay?"
-                val saved = repository.saveMessage(uid, welcomeText, isUser = false)
-                if (saved != null) {
-                    _messages.value = listOf(saved)
-                } else {
-                    // Fallback local nếu DB chưa bật rules
-                    _messages.value = listOf(ChatMessageDto(id = "1", text = welcomeText, isUser = false, timestamp = System.currentTimeMillis()))
-                }
-            } else {
-                _messages.value = history
-            }
+        listener = repository.observeHistory(uid, ::onHistoryUpdated)
+        if (listener == null) {
+            showWelcome(INITIAL_WELCOME)
+            _statusMessage.value = "Không tải được lịch sử chat. Tin nhắn mới có thể chưa được lưu."
         }
     }
 
-    private fun setupRealtimeObserver() {
-        listener = repository.observeHistory(uid) { list ->
-            if (list.isNotEmpty()) {
-                _messages.value = list
+    private fun onHistoryUpdated(remoteMessages: List<ChatMessageDto>) {
+        if (!receivedInitialSnapshot) {
+            receivedInitialSnapshot = true
+            if (remoteMessages.isEmpty()) {
+                showWelcome(INITIAL_WELCOME)
+                return
+            }
+        }
+
+        // Giữ tin nhắn lạc quan trên giao diện cho tới khi Firebase xác nhận đã lưu.
+        val pending = _messages.value.filter { it.id.startsWith(LOCAL_ID_PREFIX) }
+            .filterNot { local ->
+                remoteMessages.any { remote ->
+                    remote.text == local.text &&
+                        remote.isMessageFromUser == local.isMessageFromUser &&
+                        kotlin.math.abs(remote.timestamp - local.timestamp) < PENDING_MATCH_WINDOW_MS
+                }
+            }
+        _messages.value = (remoteMessages + pending).distinctBy { it.id }.sortedBy { it.timestamp }
+    }
+
+    private fun showWelcome(text: String) {
+        if (welcomeStarted) return
+        welcomeStarted = true
+        val localWelcome = ChatMessageDto(
+            id = "$LOCAL_ID_PREFIX${UUID.randomUUID()}",
+            text = text,
+            sender = "bot",
+            isUser = false,
+            timestamp = System.currentTimeMillis()
+        )
+        _messages.value = listOf(localWelcome)
+        viewModelScope.launch {
+            repository.saveMessage(uid, text, isUser = false)?.let { saved ->
+                _messages.value = _messages.value.map { if (it.id == localWelcome.id) saved else it }
             }
         }
     }
 
     fun sendMessage(userText: String) {
-        if (userText.isBlank() || _isLoading.value) return
+        val messageText = userText.trim()
+        if (messageText.isEmpty() || _isLoading.value) return
 
-        viewModelScope.launch {
+        activeRequest = viewModelScope.launch {
             _isLoading.value = true
-            
-            // 1. Lưu tin nhắn user (hoặc thêm tạm vào local nếu DB lỗi)
-            val userMsg = repository.saveMessage(uid, userText, isUser = true)
-            if (userMsg == null && _messages.value.none { it.text == userText && it.isUser }) {
-                val current = _messages.value.toMutableList()
-                current.add(ChatMessageDto(id = System.currentTimeMillis().toString(), text = userText, isUser = true, timestamp = System.currentTimeMillis()))
-                _messages.value = current
+            _statusMessage.value = null
+            val conversationBeforeMessage = _messages.value
+                .filterNot { it.id.startsWith(LOCAL_ID_PREFIX) }
+                .takeLast(MAX_HISTORY_MESSAGES)
+            val localUserMessage = ChatMessageDto(
+                id = "$LOCAL_ID_PREFIX${UUID.randomUUID()}",
+                text = messageText,
+                sender = "user",
+                isUser = true,
+                timestamp = System.currentTimeMillis()
+            )
+            _messages.value = _messages.value + localUserMessage
+
+            try {
+                launch {
+                    repository.saveMessage(uid, messageText, isUser = true)
+                }
+                val replyText = generateGeminiResponse(messageText, conversationBeforeMessage)
+
+                val localBotMessage = ChatMessageDto(
+                    id = "$LOCAL_ID_PREFIX${UUID.randomUUID()}",
+                    text = replyText,
+                    sender = "bot",
+                    isUser = false,
+                    timestamp = System.currentTimeMillis()
+                )
+                _messages.value = _messages.value + localBotMessage
+                launch {
+                    repository.saveMessage(uid, replyText, isUser = false)?.let { saved ->
+                        replaceMessage(localBotMessage.id, saved)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.e(TAG, "Failed to send chat message", error)
+                _messages.value = _messages.value.filterNot { it.id == localUserMessage.id }
+                _messages.value = _messages.value + ChatMessageDto(
+                    id = "$LOCAL_ID_PREFIX${UUID.randomUUID()}",
+                    text = "Bob gặp sự cố khi gửi tin nhắn. Bạn thử lại nhé.",
+                    sender = "bot",
+                    isUser = false,
+                    timestamp = System.currentTimeMillis()
+                )
+            } finally {
+                _isLoading.value = false
             }
-
-            // 2. Gọi Gemini với ngữ cảnh lịch sử
-            val replyText = generateGeminiResponse(userText)
-
-            // 3. Lưu câu trả lời của Bob
-            val botMsg = repository.saveMessage(uid, replyText, isUser = false)
-            if (botMsg == null) {
-                val current = _messages.value.toMutableList()
-                current.add(ChatMessageDto(id = (System.currentTimeMillis() + 1).toString(), text = replyText, isUser = false, timestamp = System.currentTimeMillis()))
-                _messages.value = current
-            }
-
-            _isLoading.value = false
         }
     }
 
-    private suspend fun generateGeminiResponse(currentQuestion: String): String {
+    private fun replaceMessage(localId: String, savedMessage: ChatMessageDto) {
+        _messages.value = _messages.value.map { if (it.id == localId) savedMessage else it }
+    }
+
+    private suspend fun generateGeminiResponse(
+        currentQuestion: String,
+        conversationHistory: List<ChatMessageDto>
+    ): String {
+        calculateQuickMath(currentQuestion)?.let { answer ->
+            Log.d(TAG, "Answered a basic arithmetic question locally")
+            return answer
+        }
+
+        val normalizedQuestion = currentQuestion
+            .lowercase(Locale.ROOT)
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (normalizedQuestion in GREETINGS) {
+            return "Chào bạn! Bob luôn sẵn sàng hỗ trợ tại KgyMs. Bạn muốn hỏi về lịch tập, bài tập hay gói hội viên?"
+        }
+
+        val requestStartedAt = SystemClock.elapsedRealtime()
         return try {
-            val model = Firebase.ai(
-                backend = GenerativeBackend.googleAI()
-            ).generativeModel(
-                modelName = "gemini-3.5-flash-lite"
+            val currentTime = SimpleDateFormat("HH:mm, dd/MM/yyyy", Locale.forLanguageTag("vi-VN")).format(Date())
+            val model = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+                modelName = MODEL_NAME,
+                systemInstruction = content {
+                    text(
+                        "Bạn là Bob, trợ lý AI đa dụng trong ứng dụng KgyMs. " +
+                            "Hãy cố gắng trả lời các câu hỏi phổ thông về học tập, khoa học, toán, lịch sử, công nghệ, đời sống, viết lách " +
+                            "và cả phòng gym; không giới hạn câu trả lời vào chủ đề KgyMs. " +
+                            "Trả lời bằng ngôn ngữ người dùng đang dùng, mặc định là tiếng Việt; giải thích rõ ràng, đúng trọng tâm " +
+                            "và điều chỉnh độ dài theo câu hỏi. " +
+                            "Nếu không chắc, hãy nói rõ phần chưa chắc thay vì bịa thông tin. Bạn không có quyền truy cập internet trực tiếp " +
+                            "hay dữ liệu riêng của tài khoản, lịch tập và thanh toán nếu chúng chưa được đưa vào hội thoại; hãy nói rõ giới hạn đó. " +
+                            "Với chủ đề sức khỏe và tập luyện, không chẩn đoán bệnh hoặc khuyến khích tiếp tục tập khi đang đau. " +
+                            "Thời gian hiện tại trên thiết bị: $currentTime."
+                    )
+                }
             )
 
-            val currentList = _messages.value.filter { it.text != currentQuestion }.takeLast(15)
-            val historyContent = currentList.map { msg ->
-                content(role = if (msg.isUser) "user" else "model") {
-                    text(msg.text)
+            val history = conversationHistory.map { message ->
+                content(role = if (message.isMessageFromUser) "user" else "model") {
+                    text(message.text)
                 }
             }
-
-            val chat = model.startChat(history = historyContent)
-            val response = chat.sendMessage("Bạn là Bob, trợ lý AI thông minh của ứng dụng quản lý phòng gym KgyMs. Hãy trả lời ngắn gọn, đúng trọng tâm câu hỏi và thân thiện bằng tiếng Việt: $currentQuestion")
-            response.text ?: simulateSmartGymReply(currentQuestion)
-        } catch (e: Exception) {
-            Log.e("BOB_CHAT_VM", "Gemini AI error with history", e)
-            simulateSmartGymReply(currentQuestion)
+            val response = model.startChat(history = history).sendMessage(currentQuestion)
+            Log.d(
+                TAG,
+                "Gemini response completed in ${SystemClock.elapsedRealtime() - requestStartedAt}ms " +
+                    "(history=${history.size})"
+            )
+            response.text?.takeIf { it.isNotBlank() }
+                ?: "Bob chưa tạo được câu trả lời. Bạn thử hỏi lại nhé."
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.e(TAG, "Gemini request failed after ${SystemClock.elapsedRealtime() - requestStartedAt}ms", error)
+            "Bob đang không kết nối được với dịch vụ AI. Bạn thử lại sau nhé."
         }
+    }
+
+    private fun calculateQuickMath(question: String): String? {
+        val expression = question.trim()
+            .replace(Regex("\\s+cộng\\s+", RegexOption.IGNORE_CASE), " + ")
+            .replace(Regex("\\s+trừ\\s+", RegexOption.IGNORE_CASE), " - ")
+            .replace(Regex("\\s+nhân\\s+", RegexOption.IGNORE_CASE), " * ")
+            .replace(Regex("\\s+chia\\s+", RegexOption.IGNORE_CASE), " / ")
+        val match = QUICK_MATH_REGEX.matchEntire(expression) ?: return null
+        val left = match.groupValues[1].replace(',', '.').toBigDecimalOrNull() ?: return null
+        val operator = match.groupValues[2]
+        val right = match.groupValues[3].replace(',', '.').toBigDecimalOrNull() ?: return null
+
+        if (operator in setOf("/", "÷") && right.compareTo(BigDecimal.ZERO) == 0) {
+            return "Không thể chia cho 0."
+        }
+
+        val result = try {
+            when (operator) {
+                "+" -> left.add(right)
+                "-" -> left.subtract(right)
+                "*", "×" -> left.multiply(right)
+                "/", "÷" -> left.divide(right, MathContext.DECIMAL64)
+                else -> return null
+            }
+        } catch (_: ArithmeticException) {
+            return null
+        }
+        return "Kết quả là ${result.stripTrailingZeros().toPlainString()}."
     }
 
     fun clearHistory() {
         viewModelScope.launch {
-            repository.clearHistory(uid)
-            _messages.value = emptyList()
-            val welcomeText = "Xin chào! Tôi là **Bob** - Trợ lý AI thể hình của bạn tại KgyMs. Lịch sử đã được làm mới. Bạn cần tôi hỗ trợ gì tiếp theo?"
-            val saved = repository.saveMessage(uid, welcomeText, isUser = false)
-            if (saved != null) {
-                _messages.value = listOf(saved)
-            } else {
-                _messages.value = listOf(ChatMessageDto(id = System.currentTimeMillis().toString(), text = welcomeText, isUser = false, timestamp = System.currentTimeMillis()))
+            activeRequest?.cancelAndJoin()
+            activeRequest = null
+            _isLoading.value = false
+            if (!repository.clearHistory(uid)) {
+                _statusMessage.value = "Không xóa được lịch sử. Kiểm tra kết nối rồi thử lại nhé."
+                return@launch
             }
+            _messages.value = emptyList()
+            _statusMessage.value = null
+            welcomeStarted = false
+            showWelcome("Xin chào! Lịch sử trò chuyện đã được làm mới. Bạn có thể hỏi Bob về KgyMs hoặc các kiến thức chung như học tập, toán, khoa học và công nghệ.")
         }
     }
 
     override fun onCleared() {
-        super.onCleared()
         repository.removeListener(uid, listener)
+        super.onCleared()
     }
-}
 
-fun simulateSmartGymReply(question: String): String {
-    val q = question.lowercase()
-    return when {
-        q.contains("gia hạn") || q.contains("nộp tiền") || q.contains("thanh toán") -> "Để gia hạn thẻ hội viên, bạn vui lòng vào mục **Quản lý thẻ**, chọn gói thẻ hiện tại của bạn và bấm nút **Gia hạn** để thực hiện thanh toán nhé!"
-        q.contains("tạ") || q.contains("đơn") || q.contains("máy") -> "Tập tạ đơn hoặc máy đều rất tốt để phát triển cơ bắp! Bạn nên tập 3-4 hiệp, mỗi hiệp từ 10-12 reps, chú ý giữ lưng thẳng và siết cơ bụng nhé."
-        q.contains("tư thế") || q.contains("cách tập") || q.contains("như thế nào") -> "Tư thế chuẩn là yếu tố quyết định để tránh chấn thương. Bạn cần kiểm soát nhịp thở và tập trung vào cơ đích."
-        q.contains("buổi") || q.contains("mấy") || q.contains("lịch") || q.contains("tuần") -> "Để đạt hiệu quả tốt nhất, bạn nên duy trì lịch tập 4 buổi/tuần (kết hợp thân trên và thân dưới) kèm 1-2 buổi cardio nhé!"
-        q.contains("ăn") || q.contains("dinh dưỡng") || q.contains("protein") -> "Dinh dưỡng chiếm 70% kết quả! Hãy bổ sung đủ Protein từ ức gà, trứng, thịt bò và uống đủ 2-3 lít nước mỗi ngày."
-        q.contains("giảm cân") || q.contains("mỡ") -> "Để giảm mỡ hiệu quả, bạn cần duy trì thâm hụt calo kết hợp tập luyện đều đặn."
-        q.contains("qr") || q.contains("check-in") || q.contains("vào cửa") || q.contains("ra vào") -> "Bạn có thể sử dụng tính năng mã QR trên thanh menu (tab QR) để quét mã check-in ra vào phòng tập nhanh chóng mà không cần mang thẻ cứng!"
-        q.contains("đổi tên") || q.contains("avatar") || q.contains("hồ sơ") || q.contains("thön") || q.contains("thông tin cá nhân") -> "Bạn có thể dễ dàng đổi tên, ảnh đại diện (avatar) hoặc cập nhật thông tin cá nhân bằng cách vào tab **Hồ sơ (Profile)** và chọn chỉnh sửa nhé."
-        q.contains("giao diện") || q.contains("dark mode") || q.contains("sáng") || q.contains("tối") -> "KgyMs hỗ trợ chuyển đổi giao diện linh hoạt giữa Chế độ sáng (Light Mode) và Chế độ tối (Dark Mode). Bạn có thể vào tab **Hồ sơ ➔ Cài đặt ➔ Giao diện** để thay đổi nha!"
-        q.contains("admin") || q.contains("quản lý") || q.contains("nhân viên") || q.contains("doanh thu") -> "KgyMs có phân quyền hệ thống Admin CMS dành riêng cho quản lý để theo dõi doanh thu, quản lý hội viên, thiết bị và giải quyết khiếu nại."
-        q.contains("thẻ") || q.contains("gói") || q.contains("đăng kí") || q.contains("đăng ký") || q.contains("thành viên") -> "KgyMs hiện có 3 gói hội viên siêu ưu đãi:\n1️⃣ **Thẻ Beginner (Người mới)** - 300k/tháng: Thiết bị cơ bản, tự do 6h-22h, gửi xe miễn phí.\n2️⃣ **Thẻ Intermediate (Trung cấp)** - 600k/tháng: Thêm lớp Group X (Yoga, Zumba), tặng 1 buổi PT.\n3️⃣ **Thẻ Expert (Chuyên nghiệp)** - 1.2M/tháng: Không giới hạn giờ, PT 3 buổi/tháng, khăn & nước miễn phí.\nBạn có thể vào mục Quản lý thẻ để xem chi tiết và vuốt chọn nhé!"
-        q.contains("chào") || q.contains("lô") || q.contains("hi") || q.contains("alo") -> "Chào bạn! Bob là trợ lý AI thông minh của KgyMs. Tôi có thể giúp gì cho bạn về lịch tập, dinh dưỡng, mã QR hay các gói thẻ hội viên ạ?"
-        else -> "Câu hỏi rất hay! Tại KgyMs, chúng tôi cung cấp đầy đủ hệ thống quản lý tập luyện, lịch tập cá nhân, check-in QR và tư vấn 24/7 từ Bob. Bạn cần tôi hỗ trợ chi tiết hơn về vấn đề gì không?"
-        }
+    private companion object {
+        const val TAG = "BOB_CHAT_VM"
+        const val MODEL_NAME = "gemini-4-hydrogen"
+        const val MAX_HISTORY_MESSAGES = 15
+        const val LOCAL_ID_PREFIX = "local-"
+        const val PENDING_MATCH_WINDOW_MS = 30_000L
+        val QUICK_MATH_REGEX = Regex(
+            "^\\s*([+-]?\\d+(?:[.,]\\d+)?)\\s*([+\\-*/×÷])\\s*" +
+                "([+-]?\\d+(?:[.,]\\d+)?)\\s*(?:=)?\\s*" +
+                "(?:(?:bằng\\s*(?:mấy|bao nhiêu))|(?:là\\s*(?:bao nhiêu|mấy))|bằng|là)?\\s*[?!.]*\\s*$",
+            RegexOption.IGNORE_CASE
+        )
+        const val INITIAL_WELCOME = "Xin chào! Tôi là **Bob**, trợ lý AI của KgyMs. Bạn có thể hỏi về phòng tập hoặc các kiến thức chung như học tập, toán, khoa học, công nghệ và đời sống."
+        val GREETINGS = setOf("chào", "chào bạn", "xin chào", "alo", "lô", "hi", "hello", "hey", "chao", "lo")
+    }
 }

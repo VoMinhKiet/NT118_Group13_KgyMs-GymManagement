@@ -176,7 +176,7 @@ private fun MemberShell(
                 } else if (selected == MemberTab.QR) {
                     MemberQrScreen(onHome = { select(MemberTab.Home) })
                 } else if (selected == MemberTab.Bob) {
-                    BobChatScreen()
+                    BobChatScreen(onHome = { select(MemberTab.Home) })
                 } else {
                     MemberProgressScreen(
                         uid = LocalMemberAccount.current?.uid,
