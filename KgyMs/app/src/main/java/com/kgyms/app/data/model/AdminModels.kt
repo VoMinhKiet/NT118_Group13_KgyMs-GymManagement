@@ -55,6 +55,43 @@ object AssetStatus {
     val all = listOf(WORKING, MAINTENANCE, BROKEN)
 }
 
+/** Một máy cụ thể, đánh số trong loại của nó. */
+data class AssetUnit(
+    val number: Int,
+    val status: String = AssetStatus.WORKING,
+    /** Máy đang bị gì; trống khi hoạt động bình thường. */
+    val note: String = ""
+)
+
+object AssetUnits {
+    /**
+     * Dữ liệu cũ chỉ có một trạng thái chung: "bảo trì" áp cho cả loại,
+     * "hỏng" gán cho máy #1.
+     */
+    fun resolve(quantity: Int, status: String, stored: List<AssetUnit>): List<AssetUnit> {
+        val byNumber = stored.associateBy { it.number }
+        val count = maxOf(quantity, stored.maxOfOrNull { it.number } ?: 0)
+        return (1..count).map { number ->
+            byNumber[number] ?: AssetUnit(
+                number,
+                when {
+                    stored.isNotEmpty() -> AssetStatus.WORKING
+                    status == AssetStatus.MAINTENANCE -> AssetStatus.MAINTENANCE
+                    status == AssetStatus.BROKEN && number == 1 -> AssetStatus.BROKEN
+                    else -> AssetStatus.WORKING
+                }
+            )
+        }
+    }
+
+    /** Trạng thái chung của cả loại: có máy hỏng > có máy bảo trì > bình thường. */
+    fun overall(units: List<AssetUnit>): String = when {
+        units.any { it.status == AssetStatus.BROKEN } -> AssetStatus.BROKEN
+        units.any { it.status == AssetStatus.MAINTENANCE } -> AssetStatus.MAINTENANCE
+        else -> AssetStatus.WORKING
+    }
+}
+
 /** Một loại máy/thiết bị — node assets/{assetId} trên Firebase Realtime Database. */
 data class Asset(
     val id: String = "",
@@ -69,5 +106,10 @@ data class Asset(
     val nextMaintenanceDate: String = "",
     val warrantyMonths: Int = 0,
     val imageUrl: String = "",
-    val description: String = ""
-)
+    val description: String = "",
+    /** Từng máy của loại này (assets/{id}/units). Trống = dữ liệu cũ, xem [machines]. */
+    val units: List<AssetUnit> = emptyList()
+) {
+    /** Danh sách máy đánh số 1..[quantity]. */
+    val machines: List<AssetUnit> get() = AssetUnits.resolve(quantity, status, units)
+}
