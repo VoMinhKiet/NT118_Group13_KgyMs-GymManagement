@@ -4,6 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kgyms.app.data.repository.DashboardRepository
 import com.kgyms.app.data.repository.DashboardSummary
+import com.kgyms.app.data.model.PtBookingStatus
+import com.kgyms.app.data.repository.PtBookingRepository
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -14,7 +20,7 @@ import kotlinx.coroutines.launch
 
 /** Nơi một mục trên Dashboard dẫn tới (UI tự đổi sang route điều hướng). */
 enum class AdminDestination {
-    Revenue, Members, Traffic, Staff, Assets, Packages, Invoice, Complaints, Notifications, ActivityLogs, Exercises
+    Revenue, Members, Traffic, Staff, Assets, Packages, Invoice, Complaints, Notifications, ActivityLogs, Exercises, Bookings
 }
 
 data class AlertUi(val text: String, val action: String, val tone: AdminTone, val target: AdminDestination)
@@ -56,7 +62,8 @@ data class DashboardUiState(
 
 /** Tổng quan Admin: mọi số liệu tính realtime từ Firebase. */
 class DashboardViewModel(
-    private val repository: DashboardRepository = DashboardRepository()
+    private val repository: DashboardRepository = DashboardRepository(),
+    private val bookings: PtBookingRepository = PtBookingRepository()
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -66,11 +73,27 @@ class DashboardViewModel(
 
     init {
         viewModelScope.launch {
-            repository.observeSummary().collect { summary ->
-                _state.value = summary.toUiState(_state.value.monthLabel)
-            }
+            // Lịch hẹn chờ duyệt đọc riêng; lỗi (vd chưa deploy rules) không làm hỏng Tổng quan.
+            val pendingBookings = bookings.observeAll()
+                .map { list ->
+                    val now = System.currentTimeMillis()
+                    list.count { it.status == PtBookingStatus.PENDING && it.scheduledAt > now }
+                }
+                .catch { emit(0) }
+                .onStart { emit(0) }
+            combine(repository.observeSummary(), pendingBookings) { summary, pending -> summary to pending }
+                .collect { (summary, pending) ->
+                    _state.value = summary.toUiState(_state.value.monthLabel).withBookings(pending)
+                }
         }
     }
+
+    private fun DashboardUiState.withBookings(pending: Int) = copy(
+        alerts = if (pending == 0) alerts else
+            listOf(AlertUi("$pending lịch hẹn PT chờ duyệt", "Duyệt", AdminTone.Warning, AdminDestination.Bookings)) + alerts,
+        modules = modules + ModuleUi("Lịch hẹn PT", "$pending chờ duyệt", "Xác nhận hoặc từ chối",
+            if (pending > 0) AdminTone.Warning else AdminTone.Neutral, AdminDestination.Bookings)
+    )
 
     private fun DashboardSummary.toUiState(monthLabel: String): DashboardUiState {
         val samePeriod = AdminInsights.lastMonthSamePeriod(System.currentTimeMillis())

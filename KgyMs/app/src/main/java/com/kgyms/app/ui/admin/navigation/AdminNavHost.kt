@@ -40,6 +40,7 @@ import com.kgyms.app.ui.admin.screens.NotificationScreen
 import com.kgyms.app.ui.admin.screens.PackageScreen
 import com.kgyms.app.ui.admin.screens.ReceiptScreen
 import com.kgyms.app.ui.admin.screens.ReconciliationScreen
+import com.kgyms.app.ui.admin.screens.PtBookingAdminScreen
 import com.kgyms.app.ui.admin.screens.RevenueScreen
 import com.kgyms.app.ui.admin.screens.StaffDetailScreen
 import com.kgyms.app.ui.admin.screens.StaffScreen
@@ -83,6 +84,7 @@ private fun AdminRoute.title(): String = when (this) {
     AdminRoute.Notifications -> "Quản lý thông báo"
     AdminRoute.ActivityLogs -> "Nhật ký hoạt động"
     AdminRoute.Exercises -> "Video bài tập"
+    AdminRoute.Bookings -> "Lịch hẹn PT"
 }
 
 @Composable
@@ -230,6 +232,7 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
                         AdminRoute.Notifications -> NotificationScreen(notificationViewModel)
                         AdminRoute.ActivityLogs -> ActivityLogsScreen()
                         AdminRoute.Exercises -> ExerciseVideoScreen()
+                        AdminRoute.Bookings -> PtBookingAdminScreen()
                     }
                 }
             }

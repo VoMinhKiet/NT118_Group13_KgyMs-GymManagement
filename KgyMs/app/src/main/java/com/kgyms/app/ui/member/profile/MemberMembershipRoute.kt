@@ -10,6 +10,9 @@ import com.kgyms.app.viewmodel.membership.MembershipViewModel
 
 internal val LocalMembershipModel = staticCompositionLocalOf<MembershipViewModel?> { null }
 
+/** Nơi nhận "Đăng ký" khi màn không được truyền onCheckout: app hội viên mở thanh toán QR. */
+internal val LocalPackageCheckout = staticCompositionLocalOf<((String, GymPackage) -> Unit)?> { null }
+
 @Composable
 internal fun membershipState(model: MembershipViewModel?): MembershipUiState {
     val snapshot = model?.state?.collectAsState()?.value
@@ -32,13 +35,14 @@ internal fun MemberMembershipRoute(
     onCheckout: ((String, GymPackage) -> Unit)?,
     openCatalog: Boolean = false,
     ownedOnly: Boolean = false,
+    openTrainerOnly: Boolean = false,
 ) {
-    val handoff: ((String, GymPackage) -> Unit)? = onCheckout?.let { checkout ->
+    val handoff: ((String, GymPackage) -> Unit)? = (onCheckout ?: LocalPackageCheckout.current)?.let { checkout ->
         { owner, requested ->
             val current = model?.let { it.forCurrentUser(it.state.value) }
             val available = current?.catalog?.firstOrNull { it.id == requested.id }
             if (current?.uid == owner && available != null) checkout(owner, available)
         }
     }
-    MemberPackagesMembershipScreen(state, { model?.retry() }, onBack, handoff, openCatalog, ownedOnly)
+    MemberPackagesMembershipScreen(state, { model?.retry() }, onBack, handoff, openCatalog, ownedOnly, openTrainerOnly)
 }

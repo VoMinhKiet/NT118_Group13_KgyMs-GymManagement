@@ -2,6 +2,8 @@ package com.kgyms.app.ui.member.home
 
 sealed interface MemberHomeAction {
     data object Profile : MemberHomeAction
+    data object Notifications : MemberHomeAction
+    data object Booking : MemberHomeAction
     data class Membership(val openCatalog: Boolean) : MemberHomeAction
     data object Workouts : MemberHomeAction
     data object WorkoutLibrary : MemberHomeAction

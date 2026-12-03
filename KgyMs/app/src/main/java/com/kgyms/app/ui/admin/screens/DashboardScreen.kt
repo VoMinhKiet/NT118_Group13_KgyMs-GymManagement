@@ -49,6 +49,7 @@ internal fun AdminDestination.toRoute(): AdminRoute = when (this) {
     AdminDestination.Notifications -> AdminRoute.Notifications
     AdminDestination.ActivityLogs -> AdminRoute.ActivityLogs
     AdminDestination.Exercises -> AdminRoute.Exercises
+    AdminDestination.Bookings -> AdminRoute.Bookings
 }
 
 @Composable
