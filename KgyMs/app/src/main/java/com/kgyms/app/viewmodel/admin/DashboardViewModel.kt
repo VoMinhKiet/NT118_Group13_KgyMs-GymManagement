@@ -73,11 +73,11 @@ class DashboardViewModel(
 
     init {
         viewModelScope.launch {
-            // Lịch hẹn chờ duyệt đọc riêng; lỗi (vd chưa deploy rules) không làm hỏng Tổng quan.
+            // Lịch hẹn cần admin đọc riêng; lỗi (vd chưa deploy rules) không làm hỏng Tổng quan.
             val pendingBookings = bookings.observeAll()
                 .map { list ->
                     val now = System.currentTimeMillis()
-                    list.count { it.status == PtBookingStatus.PENDING && it.scheduledAt > now }
+                    list.count { it.adminCanDecide(now) || it.awaitsRecord(now) }
                 }
                 .catch { emit(0) }
                 .onStart { emit(0) }
@@ -90,8 +90,8 @@ class DashboardViewModel(
 
     private fun DashboardUiState.withBookings(pending: Int) = copy(
         alerts = if (pending == 0) alerts else
-            listOf(AlertUi("$pending lịch hẹn PT chờ duyệt", "Duyệt", AdminTone.Warning, AdminDestination.Bookings)) + alerts,
-        modules = modules + ModuleUi("Lịch hẹn PT", "$pending chờ duyệt", "Xác nhận hoặc từ chối",
+            listOf(AlertUi("$pending lịch hẹn PT cần admin xử lý", "Xem", AdminTone.Warning, AdminDestination.Bookings)) + alerts,
+        modules = modules + ModuleUi("Lịch hẹn PT", "$pending cần xử lý", "PT duyệt, admin hỗ trợ",
             if (pending > 0) AdminTone.Warning else AdminTone.Neutral, AdminDestination.Bookings)
     )
 

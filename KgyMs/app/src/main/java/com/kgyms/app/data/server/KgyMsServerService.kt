@@ -66,9 +66,31 @@ class KgyMsServerService(
         post("/bookings/$bookingId/cancel", JSONObject())
     }
 
+    /** POST /bookings/:id/respond: đồng ý hoặc không đồng ý giờ PT đề xuất. */
+    suspend fun respondBooking(bookingId: String, accept: Boolean) {
+        post("/bookings/$bookingId/respond", JSONObject().put("accept", accept))
+    }
+
+    /* ============================ HUẤN LUYỆN VIÊN ============================ */
+
+    /** POST /trainer/overview: lịch hẹn và học viên của PT đang đăng nhập. */
+    suspend fun trainerOverview(): JSONObject = post("/trainer/overview", JSONObject())
+
+    /** POST /trainer/bookings/:uid/:id. [action]: confirm | reject | propose | complete | absent. */
+    suspend fun trainerDecide(uid: String, bookingId: String, action: String, reason: String, proposedAt: Long) {
+        val body = JSONObject().put("action", action).put("reason", reason)
+        if (proposedAt > 0) body.put("proposedAt", proposedAt)
+        post("/trainer/bookings/$uid/$bookingId", body)
+    }
+
     /* ============================ ADMIN ============================ */
 
-    /** POST /admin/bookings/:uid/:id. [action]: confirm | reject. */
+    /** POST /admin/bookings/release: huỷ lịch sắp tới của PT đã nghỉ hoặc bị đổi. */
+    suspend fun releaseBookings() {
+        post("/admin/bookings/release", JSONObject())
+    }
+
+    /** POST /admin/bookings/:uid/:id. [action]: confirm | reject | complete | absent | revert. */
     suspend fun decideBooking(uid: String, bookingId: String, action: String, reason: String) {
         post("/admin/bookings/$uid/$bookingId", JSONObject().put("action", action).put("reason", reason))
     }

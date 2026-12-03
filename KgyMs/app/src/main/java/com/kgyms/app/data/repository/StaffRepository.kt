@@ -1,5 +1,6 @@
 package com.kgyms.app.data.repository
 
+import com.kgyms.app.data.server.KgyMsServerService
 import com.kgyms.app.data.firebase.StaffService
 import com.kgyms.app.data.model.ActivityLogAction
 import com.kgyms.app.data.model.StaffCandidate
@@ -25,11 +26,13 @@ class StaffRepository(
 
     suspend fun updateStaff(staff: StaffMember) {
         service.saveStaff(staff)
+        runCatching { KgyMsServerService().releaseBookings() }
         activityLogRepository.log(ActivityLogAction.STAFF, "cập nhật hồ sơ nhân sự ${staff.fullName}")
     }
 
     suspend fun setStatus(staff: StaffMember, status: String) {
         service.setStatus(staff, status)
+        runCatching { KgyMsServerService().releaseBookings() }
         activityLogRepository.log(
             ActivityLogAction.STAFF,
             if (status == StaffStatus.ACTIVE) "cho ${staff.fullName} làm việc lại" else "cho ${staff.fullName} nghỉ việc"
