@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.member.profile
 
+import com.kgyms.app.ui.member.benefit.MyInBodyDialog
 import com.kgyms.app.ui.member.trainer.TrainerScheduleScreen
 import com.kgyms.app.viewmodel.trainer.TrainerScheduleViewModel
 import androidx.activity.compose.BackHandler
@@ -168,12 +169,15 @@ private fun ProfileFlowContent(
             androidx.lifecycle.viewmodel.compose.viewModel<TrainerScheduleViewModel>(key = "trainer:$it") { TrainerScheduleViewModel(it) }
         }
         val isTrainer = trainerModel?.state?.collectAsState()?.value?.isTrainer == true
+        var showInBody by rememberSaveable { mutableStateOf(false) }
+        if (showInBody && trainerUid != null) MyInBodyDialog(trainerUid) { showInBody = false }
         androidx.compose.foundation.layout.Box(modifier) {
             holder.SaveableStateProvider(destination.name) {
                 when (destination) {
                     ProfileDestination.Profile -> ProfileScreen(
                         profile = profile, avatarUri = avatarUri, bottomBar = bottomBar, membershipState = membershipState,
                         isTrainer = isTrainer,
+                        onInBody = trainerUid?.let { { showInBody = true } },
                         onAction = { action ->
                             when (action) {
                                 ProfileAction.Membership -> navigate(ProfileDestination.Membership)
@@ -188,7 +192,7 @@ private fun ProfileFlowContent(
                             }
                         },
                     )
-                    ProfileDestination.TrainerSchedule -> if (trainerModel != null) TrainerScheduleScreen(trainerModel, back)
+                    ProfileDestination.TrainerSchedule -> if (trainerModel != null) TrainerScheduleScreen(trainerUid, trainerModel, back)
                     ProfileDestination.Membership -> if (membershipScreen != null) membershipScreen(profile, back)
                     else MemberMembershipRoute(membershipModel, membershipState, back, onPackageCheckout)
                     ProfileDestination.MembershipCards -> MemberMembershipRoute(membershipModel, membershipState, back, null, ownedOnly = true)

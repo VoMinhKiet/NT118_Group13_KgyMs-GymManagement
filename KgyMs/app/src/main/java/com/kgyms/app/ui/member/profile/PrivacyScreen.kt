@@ -112,6 +112,9 @@ private fun privacyTopics(): List<PrivacyTopic> = listOf(
             profileText("Lưu trên điện thoại này", "Saved on this phone") to profileText(
                 "Ảnh đại diện, mục tiêu tập luyện, tùy chọn thông báo, giao diện và ngôn ngữ.",
                 "Your profile photo, fitness goals, notification options, theme and language."),
+            profileText("Tin nhắn với PT", "Chat with your trainer") to profileText(
+                "Chỉ bạn và huấn luyện viên được phân công xem được trong ứng dụng. Ảnh và video gửi kèm lưu trên dịch vụ bên ngoài, ai có đường dẫn đều mở được.",
+                "Only you and your assigned trainer can see it in the app. Shared photos and videos are stored on an outside service and anyone with the link can open them."),
             profileText("Camera", "Camera") to profileText("Dùng để quét mã QR khi điểm danh.", "Used to scan the QR code when you check in."),
             profileText("Thông báo", "Notifications") to profileText(
                 "Dùng để báo thanh toán, nhắc hạn gói và tin phòng tập. Bạn có thể tắt từng loại trong mục Thông báo.",

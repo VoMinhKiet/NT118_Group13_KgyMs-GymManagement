@@ -6,6 +6,8 @@ import { firebaseAuth, requireAdmin } from './middleware/firebaseAuth.js';
 import { accountRouter } from './routes/account.js';
 import { adminRouter } from './routes/admin.js';
 import { bookingsRouter } from './routes/bookings.js';
+import { chatRouter } from './routes/chat.js';
+import { benefitsRouter } from './routes/benefits.js';
 import { checkInRouter } from './routes/checkIn.js';
 import { healthRouter } from './routes/health.js';
 import { paymentsRouter } from './routes/payments.js';
@@ -25,6 +27,8 @@ export function createApp(ctx: Ctx, auth: AuthVerifier): Express {
   app.use(paymentsRouter(ctx, requireUser));
   app.use(checkInRouter(ctx, requireUser));
   app.use(bookingsRouter(ctx, requireUser, requireAdmin(ctx.db)));
+  app.use(chatRouter(ctx, requireUser));
+  app.use(benefitsRouter(ctx, requireUser, requireAdmin(ctx.db)));
   app.use(adminRouter(ctx, requireUser, requireAdmin(ctx.db)));
   app.use(pushRouter(ctx, requireUser, requireAdmin(ctx.db)));
 

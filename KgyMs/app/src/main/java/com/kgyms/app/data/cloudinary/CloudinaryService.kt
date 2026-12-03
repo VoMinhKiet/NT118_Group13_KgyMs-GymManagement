@@ -23,6 +23,10 @@ class CloudinaryService {
     suspend fun uploadAvatar(image: ByteArray): String =
         upload("image", AVATAR_PRESET, image.size.toLong()) { it.write(image) }
 
+    /** Ảnh gửi trong chat (đã nén JPEG ở máy), lưu ở thư mục kgyms/chat. */
+    suspend fun uploadChatImage(image: ByteArray): String =
+        upload("image", CHAT_PRESET, image.size.toLong()) { it.write(image) }
+
     private suspend fun upload(
         resource: String,
         preset: String,
@@ -102,5 +106,6 @@ class CloudinaryService {
         const val CLOUD_NAME = "lmt9bi0c"
         const val AVATAR_PRESET = "kgyms_avatar"
         const val VIDEO_PRESET = "kgyms_video"
+        const val CHAT_PRESET = "kgyms_chat"
     }
 }

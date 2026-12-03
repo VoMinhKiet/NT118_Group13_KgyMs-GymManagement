@@ -36,7 +36,7 @@ data class OwnedMembershipUi(
     val validity: MembershipValidity,
     val trainerName: String?,
 ) {
-    val totalSessions: Int? get() = pkg?.takeIf { it.type == PackageType.PT && it.sessions > 0 }?.sessions
+    val totalSessions: Int? get() = pkg?.takeIf { it.sessions > 0 }?.sessions
     val usedSessions: Int? get() = membership.sessionsUsed.takeIf { membership.sessionsUsedAvailable && it >= 0 }
     val remainingSessions: Int? get() = totalSessions?.let { total -> usedSessions?.let { (total - it).coerceAtLeast(0) } }
 }

@@ -156,6 +156,8 @@ fun MemberDetailScreen(
                     }
                 }
 
+                MemberBenefitSection(memberId, detail.freezePlans)
+
                 AdminSection("Thông tin")
                 DetailFields(detail.profile)
 

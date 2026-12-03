@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.member.booking
 
+import com.kgyms.app.ui.member.chat.MemberChatButtons
 import com.kgyms.app.viewmodel.booking.ptAwaitingTrainer
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -122,6 +123,7 @@ private fun BookingContent(uid: String, onViewPackages: () -> Unit) {
             }
         }
         TrainerCard(option)
+        MemberChatButtons(uid, mapOf(option.trainerUid to option.trainerName))
         SlotPicker(option, model)
     }
 
