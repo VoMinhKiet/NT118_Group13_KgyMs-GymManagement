@@ -53,6 +53,7 @@ fun ProfileScreen(
     avatarUri: String? = null,
     membershipState: MembershipUiState? = null,
     bottomBar: @Composable () -> Unit = {},
+    isTrainer: Boolean = false,
 ) {
     val membershipSummary = if (membershipState != null) membershipSummaryText(membershipState)
         else if (profile.isRealAccount) profileText("Đang tải hội viên…", "Loading memberships…")
@@ -97,6 +98,12 @@ fun ProfileScreen(
                     ProfileSettingRow(profileText("Thông tin cá nhân", "Personal Information"), modifier = Modifier.testTag("action_EditProfile")) { onAction(ProfileAction.EditProfile) }
                     ProfileDivider()
                     ProfileSettingRow(profileText("Mục tiêu tập luyện", "Fitness Goals"), modifier = Modifier.testTag("action_FitnessGoals")) { onAction(ProfileAction.FitnessGoals) }
+                }
+            }
+            if (isTrainer) item {
+                ProfileSectionTitle(profileText("Huấn luyện viên", "Trainer"))
+                ProfileGroup {
+                    ProfileSettingRow(profileText("Quản lý lịch tập", "Training schedule"), modifier = Modifier.testTag("action_TrainerSchedule")) { onAction(ProfileAction.TrainerSchedule) }
                 }
             }
             item {

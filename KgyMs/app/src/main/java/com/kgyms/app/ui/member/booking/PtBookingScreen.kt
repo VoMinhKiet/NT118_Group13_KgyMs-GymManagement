@@ -37,7 +37,7 @@ import com.kgyms.app.viewmodel.booking.PtOption
 import com.kgyms.app.viewmodel.booking.ptOptions
 import kotlinx.coroutines.delay
 
-/** Đặt lịch với PT được phân công: chọn ngày, giờ, gửi yêu cầu chờ admin xác nhận. */
+/** Đặt lịch với PT được phân công: chọn ngày, giờ, gửi yêu cầu cho PT xác nhận. */
 @Composable
 internal fun PtBookingScreen(onBack: () -> Unit, onViewPackages: () -> Unit) {
     val uid = LocalMemberAccount.current?.uid
@@ -69,7 +69,8 @@ private fun BookingContent(uid: String, onViewPackages: () -> Unit) {
         }
     }
     val toast = state.error ?: when (state.message) {
-        PtBookingMessage.Sent -> tr("Đã gửi yêu cầu. Chờ phòng tập xác nhận.", "Request sent. Waiting for confirmation.")
+        PtBookingMessage.Sent -> tr("Đã gửi yêu cầu cho PT. Chờ PT xác nhận.", "Request sent to your trainer.")
+        PtBookingMessage.Accepted -> tr("Đã chốt giờ mới.", "New time confirmed.")
         PtBookingMessage.Cancelled -> tr("Đã huỷ lịch hẹn.", "Booking cancelled.")
         null -> null
     }
@@ -84,7 +85,9 @@ private fun BookingContent(uid: String, onViewPackages: () -> Unit) {
     var cancelling by remember { mutableStateOf<PtBooking?>(null) }
     if (state.upcoming.isNotEmpty()) {
         ProfileSectionTitle(tr("Lịch sắp tới", "Upcoming"))
-        state.upcoming.forEach { BookingRow(it, onCancel = { cancelling = it }) }
+        state.upcoming.forEach {
+            BookingRow(it, onCancel = { cancelling = it }, onRespond = { accept -> model.respond(it.id, accept) })
+        }
     }
 
     val waiting = memberships.ptAwaitingTrainer()
@@ -131,7 +134,15 @@ private fun BookingContent(uid: String, onViewPackages: () -> Unit) {
         AlertDialog(
             onDismissRequest = { cancelling = null },
             title = { Text(tr("Huỷ lịch hẹn?", "Cancel booking?")) },
-            text = { Text(BookingSlots.label(booking.scheduledAt)) },
+            text = {
+                Column {
+                    Text(BookingSlots.label(booking.scheduledAt))
+                    if (booking.isLateCancel(state.now)) {
+                        Text(tr("Còn dưới 3 giờ tới hẹn: huỷ lúc này vẫn bị trừ 1 buổi.",
+                            "Less than 3 hours left: cancelling now still uses one session."), color = p.danger)
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = { model.cancel(booking.id); cancelling = null }) {
                     Text(tr("Huỷ lịch", "Cancel booking"), color = p.danger)
@@ -228,13 +239,18 @@ private fun Pill(text: String, selected: Boolean, modifier: Modifier = Modifier,
 }
 
 @Composable
-private fun BookingRow(booking: PtBooking, onCancel: (() -> Unit)?) {
+private fun BookingRow(booking: PtBooking, onCancel: (() -> Unit)?, onRespond: ((Boolean) -> Unit)? = null) {
     val p = LocalProfilePalette.current
     val status = when (booking.status) {
         PtBookingStatus.CONFIRMED -> tr("Đã xác nhận", "Confirmed")
         PtBookingStatus.REJECTED -> tr("Bị từ chối", "Rejected")
         PtBookingStatus.CANCELLED -> tr("Đã huỷ", "Cancelled")
-        else -> tr("Chờ xác nhận", "Pending")
+        PtBookingStatus.PROPOSED -> tr("PT đề xuất giờ khác", "Trainer suggested a new time")
+        PtBookingStatus.COMPLETED -> tr("Đã hoàn thành", "Completed")
+        PtBookingStatus.ABSENT -> tr("Vắng mặt", "No-show")
+        PtBookingStatus.EXPIRED -> tr("Hết hạn, PT chưa trả lời", "Expired without a reply")
+        else -> if (onCancel == null) tr("Hết hạn, PT chưa trả lời", "Expired without a reply")
+        else tr("Chờ PT xác nhận", "Waiting for your trainer")
     }
     ProfileCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -243,6 +259,14 @@ private fun BookingRow(booking: PtBooking, onCancel: (() -> Unit)?) {
                 Text(status, color = if (booking.status == PtBookingStatus.REJECTED) p.danger else p.accent)
                 if (booking.reason.isNotBlank()) Text(booking.reason, color = p.muted)
                 if (booking.note.isNotBlank()) Text(booking.note, color = p.muted)
+                if (booking.charged) Text(tr("Đã trừ 1 buổi", "One session used"), color = p.muted)
+                if (booking.status == PtBookingStatus.PROPOSED && onRespond != null) {
+                    Text(tr("Giờ mới: ", "New time: ") + BookingSlots.label(booking.proposedAt), fontWeight = FontWeight.SemiBold)
+                    Row {
+                        TextButton(onClick = { onRespond(true) }) { Text(tr("Đồng ý", "Accept"), color = p.accent) }
+                        TextButton(onClick = { onRespond(false) }) { Text(tr("Không đồng ý", "Decline"), color = p.danger) }
+                    }
+                }
             }
             if (onCancel != null) TextButton(onClick = onCancel) { Text(tr("Huỷ", "Cancel"), color = p.danger) }
         }
