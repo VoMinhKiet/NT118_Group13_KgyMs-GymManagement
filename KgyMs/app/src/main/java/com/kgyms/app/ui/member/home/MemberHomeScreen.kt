@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.member.home
 
+import com.kgyms.app.viewmodel.booking.ptOptions
 import com.kgyms.app.R
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.shape.CircleShape
@@ -175,6 +176,10 @@ private fun HomeMemberServices(uid: String?, membership: MembershipUiState, onBo
         daysLeft == null -> tr("Chọn gói để bắt đầu tập", "Pick a package to start")
         daysLeft == 0 -> tr("Gói hết hạn hôm nay", "Expires today")
         else -> tr("Gói còn $daysLeft ngày", "$daysLeft days left")
+    }
+    if (uid != null) {
+        val trainers = membership.ptOptions(com.kgyms.app.data.util.AppDates::parseDay).associate { it.trainerUid to it.trainerName }
+        com.kgyms.app.ui.member.chat.MemberChatButtons(uid, trainers)
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stacked = maxWidth < 280.dp || largeText

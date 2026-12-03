@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.member.trainer
 
+import com.kgyms.app.ui.member.chat.ChatButton
+import com.kgyms.app.ui.member.chat.chatInbox
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -27,8 +29,9 @@ private enum class Ask { Reject, Propose, Complete, Absent }
 
 /** Hồ sơ → Quản lý lịch tập: chỉ hiện với tài khoản là PT. */
 @Composable
-internal fun TrainerScheduleScreen(model: TrainerScheduleViewModel, onBack: () -> Unit) {
+internal fun TrainerScheduleScreen(uid: String, model: TrainerScheduleViewModel, onBack: () -> Unit) {
     val state by model.state.collectAsState()
+    val chats = chatInbox(uid).filter { it.trainerUid == uid }
     val p = LocalProfilePalette.current
     val context = LocalContext.current
     var asking by remember { mutableStateOf<Pair<Ask, TrainerBooking>?>(null) }
@@ -93,7 +96,16 @@ internal fun TrainerScheduleScreen(model: TrainerScheduleViewModel, onBack: () -
                 Text(it.packageName, color = p.muted)
                 if (it.sessions > 0) Text(tr("Đã tập ${it.sessionsUsed}/${it.sessions} buổi", "${it.sessionsUsed}/${it.sessions} sessions done"), color = p.accent)
                 Text(tr("Hết hạn ${it.endDate}", "Ends ${it.endDate}"), color = p.muted)
+                val id = "${it.uid}_$uid"
+                ChatButton(uid, id, it.name, tr("Nhắn tin", "Message"), chats.any { c -> c.id == id && c.isUnread(uid) })
             }
+        }
+
+        // Học viên đã hết gói hoặc đổi PT: chỉ xem lại tin nhắn.
+        val former = chats.filter { c -> state.overview.students.none { it.uid == c.memberUid } }
+        if (former.isNotEmpty() && !state.isLoading) {
+            ProfileSectionTitle(tr("Tin nhắn cũ", "Past chats"))
+            former.forEach { ChatButton(uid, it.id, it.memberName, it.memberName.ifBlank { tr("Học viên", "Member") }, it.isUnread(uid)) }
         }
     }
 

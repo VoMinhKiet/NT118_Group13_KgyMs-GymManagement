@@ -71,6 +71,21 @@ class KgyMsServerService(
         post("/bookings/$bookingId/respond", JSONObject().put("accept", accept))
     }
 
+    /* ============================ CHAT ============================ */
+
+    /** POST /chat/:id/open: mở cuộc trò chuyện; trả true nếu còn gửi được. */
+    suspend fun openChat(conversationId: String): Boolean = post("/chat/$conversationId/open", JSONObject()).optBoolean("canSend")
+
+    /** POST /chat/:id/messages. [type]: text | image | video. */
+    suspend fun sendChatMessage(conversationId: String, type: String, text: String, url: String) {
+        post("/chat/$conversationId/messages", JSONObject().put("type", type).put("text", text).put("url", url))
+    }
+
+    /** POST /chat/:id/read */
+    suspend fun markChatRead(conversationId: String) {
+        post("/chat/$conversationId/read", JSONObject())
+    }
+
     /* ============================ HUẤN LUYỆN VIÊN ============================ */
 
     /** POST /trainer/overview: lịch hẹn và học viên của PT đang đăng nhập. */

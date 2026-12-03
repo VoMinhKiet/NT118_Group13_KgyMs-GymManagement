@@ -188,7 +188,7 @@ private fun ProfileFlowContent(
                             }
                         },
                     )
-                    ProfileDestination.TrainerSchedule -> if (trainerModel != null) TrainerScheduleScreen(trainerModel, back)
+                    ProfileDestination.TrainerSchedule -> if (trainerModel != null) TrainerScheduleScreen(trainerUid, trainerModel, back)
                     ProfileDestination.Membership -> if (membershipScreen != null) membershipScreen(profile, back)
                     else MemberMembershipRoute(membershipModel, membershipState, back, onPackageCheckout)
                     ProfileDestination.MembershipCards -> MemberMembershipRoute(membershipModel, membershipState, back, null, ownedOnly = true)
