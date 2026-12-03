@@ -35,7 +35,10 @@ data class ComplaintDetailUi(
     val tone: AdminTone,
     val description: String,
     val response: String
-)
+) {
+    /** Đã giải quyết thì đóng, không gửi phản hồi nữa. */
+    val canRespond: Boolean get() = status != ComplaintStatus.RESOLVED
+}
 
 data class ComplaintUiState(
     val isLoading: Boolean = true,
@@ -110,7 +113,7 @@ class ComplaintViewModel(
     fun submitResponse(id: String) {
         val current = _state.value
         val detail = current.details[id] ?: return
-        if (current.isSaving) return
+        if (current.isSaving || !detail.canRespond) return
         val response = (current.drafts[id] ?: detail.response).trim()
         if (response.isEmpty()) {
             _state.update { it.copy(message = "Vui lòng nhập nội dung phản hồi.") }

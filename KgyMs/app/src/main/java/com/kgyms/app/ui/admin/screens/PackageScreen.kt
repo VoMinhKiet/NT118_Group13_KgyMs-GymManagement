@@ -1,5 +1,19 @@
 package com.kgyms.app.ui.admin.screens
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
+import com.kgyms.app.ui.member.profile.packageTypeColor
+import com.kgyms.app.ui.member.profile.PackageBand
+import com.kgyms.app.ui.admin.components.AdminCardShape
+import com.kgyms.app.ui.admin.components.AdminBadge
+import com.kgyms.app.ui.admin.components.AdminSheetActions
+import com.kgyms.app.ui.admin.components.AdminSheet
+import com.kgyms.app.ui.admin.components.AdminConfirmSheet
 import com.kgyms.app.ui.admin.components.AdminInsight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,13 +24,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -36,7 +48,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kgyms.app.ui.admin.components.AdminChipGroup
 import com.kgyms.app.ui.admin.components.AdminColors
 import com.kgyms.app.ui.admin.components.AdminLabel
-import com.kgyms.app.ui.admin.components.AdminListRow
 import com.kgyms.app.ui.admin.components.AdminLoading
 import com.kgyms.app.ui.admin.components.AdminMessage
 import com.kgyms.app.ui.admin.components.AdminMessageEffect
@@ -58,7 +69,7 @@ fun PackageScreen(
     val state by viewModel.state.collectAsState()
     AdminMessageEffect(state.message, viewModel::onMessageShown)
 
-    AdminPage {
+    AdminPage(fabText = "Thêm gói tập", onFab = viewModel::openAdd, fabTag = "package_add_button") {
         Text(state.headline, color = AdminColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(8.dp))
         AdminInsight("Bấm để xem chi tiết, nhấn giữ để sửa, ngừng bán hoặc xóa.", tone = AdminTone.Info)
@@ -76,35 +87,28 @@ fun PackageScreen(
                     onToggleActive = { viewModel.toggleActive(row.id) },
                     onDelete = { viewModel.requestDelete(row.id) }
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
-
-        Spacer(modifier = Modifier.height(4.dp))
-        AdminPrimaryButton("Thêm gói tập", onClick = viewModel::openAdd, tag = "package_add_button")
     }
 
     state.form?.let { form -> PackageFormSheet(state, form, viewModel) }
-    state.detail?.let { detail -> PackageDetailDialog(detail, onEdit = { viewModel.openEdit(detail.id) }, onDismiss = viewModel::closeDetail) }
+    state.detail?.let { detail -> PackageDetailSheet(detail, onEdit = { viewModel.openEdit(detail.id) }, onDismiss = viewModel::closeDetail) }
     state.confirmDelete?.let { row ->
-        AlertDialog(
-            onDismissRequest = viewModel::cancelDelete,
-            containerColor = AdminColors.Surface,
-            title = { Text("Xóa gói tập?", color = AdminColors.TextPrimary) },
-            text = { Text("Gói \"${row.title}\" sẽ bị xóa vĩnh viễn.", color = AdminColors.TextSecondary) },
-            confirmButton = {
-                TextButton(onClick = viewModel::confirmDelete, modifier = Modifier.testTag("package_delete_confirm")) {
-                    Text("Xóa", color = AdminTone.Critical.color)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::cancelDelete) { Text("Hủy", color = AdminColors.TextSecondary) }
-            }
+        AdminConfirmSheet(
+            title = "Xóa gói tập?",
+            message = "Gói \"${row.name}\" sẽ bị xóa vĩnh viễn.",
+            confirmText = "Xóa",
+            onConfirm = viewModel::confirmDelete,
+            onDismiss = viewModel::cancelDelete,
+            tone = AdminTone.Critical,
+            confirmTag = "package_delete_confirm"
         )
     }
 }
 
 /** Bấm: xem chi tiết. Nhấn giữ: menu Sửa / Ngừng bán (Mở bán lại) / Xóa. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PackageRow(
     row: PackageRowUi,
@@ -117,18 +121,30 @@ private fun PackageRow(
     val haptic = LocalHapticFeedback.current
 
     Box {
-        AdminListRow(
-            title = row.title,
-            subtitle = row.subtitle,
-            tone = row.tone,
-            trailingText = row.statusLabel,
-            modifier = Modifier.testTag("package_row_${row.id}"),
-            onClick = onClick,
-            onLongClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                menuOpen = true
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(AdminCardShape)
+                .background(AdminColors.Surface)
+                .border(1.dp, AdminColors.Border, AdminCardShape)
+                .combinedClickable(onClick = onClick, onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    menuOpen = true
+                })
+                .testTag("package_row_${row.id}")
+        ) {
+            PackageBand(row.name, row.isPt)
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(row.priceLabel, color = packageTypeColor(row.isPt), fontSize = 24.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f))
+                    AdminBadge(row.statusLabel, row.tone)
+                }
+                Text(row.facts, color = AdminColors.TextSecondary, fontSize = 13.sp)
+                Text(row.usageLabel, color = AdminColors.TextSecondary, fontSize = 12.sp)
+                AdminSheetActions("Chi tiết", onClick, "Sửa", onEdit)
             }
-        )
+        }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = AdminColors.Surface) {
             DropdownMenuItem(
                 text = { Text("Sửa", color = AdminColors.TextPrimary) },
@@ -215,28 +231,28 @@ private fun PackageFormSheet(state: PackageUiState, form: PackageFormUi, viewMod
 }
 
 @Composable
-private fun PackageDetailDialog(detail: PackageDetailUi, onEdit: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = AdminColors.Surface,
-        title = { Text(detail.title, color = AdminColors.TextPrimary) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(detail.summary, color = AdminColors.TextSecondary, fontSize = 12.sp)
-                if (detail.description.isNotBlank()) Text(detail.description, color = AdminColors.TextPrimary, fontSize = 14.sp)
-                if (detail.benefits.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    AdminLabel("Quyền lợi")
-                    detail.benefits.forEach { Text("– $it", color = AdminColors.TextPrimary, fontSize = 13.sp) }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onEdit) { Text("Sửa", color = AdminColors.Primary) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Đóng", color = AdminColors.TextSecondary) } }
-    )
+private fun PackageDetailSheet(detail: PackageDetailUi, onEdit: () -> Unit, onDismiss: () -> Unit) {
+    AdminSheet(onDismiss) {
+        PackageBand(detail.name, detail.isPt, Modifier.clip(AdminCardShape))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(detail.priceLabel, color = packageTypeColor(detail.isPt), fontSize = 28.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f))
+            AdminBadge(detail.statusLabel, detail.tone)
+        }
+        Text(detail.facts, color = AdminColors.TextSecondary, fontSize = 13.sp)
+        if (detail.description.isNotBlank()) Text(detail.description, color = AdminColors.TextPrimary, fontSize = 14.sp)
+        if (detail.benefits.isNotEmpty()) {
+            AdminLabel("Quyền lợi")
+            detail.benefits.forEach { Benefit(it, detail.isPt) }
+        }
+        AdminSheetActions("Đóng", onDismiss, "Sửa", onEdit, confirmTag = "package_detail_edit")
+    }
+}
+
+@Composable
+private fun Benefit(text: String, isPt: Boolean) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("✓", color = packageTypeColor(isPt), fontWeight = FontWeight.Bold)
+        Text(text, color = AdminColors.TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+    }
 }

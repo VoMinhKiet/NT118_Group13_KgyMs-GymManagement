@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminIcons
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
@@ -43,7 +44,7 @@ fun ActivityLogsScreen(
             state.errorMessage != null -> AdminMessage(state.errorMessage.orEmpty(), AdminTone.Critical)
             state.emptyMessage != null -> AdminMessage(state.emptyMessage.orEmpty())
             else -> state.rows.forEach { row ->
-                AdminListRow(title = row.title, subtitle = row.subtitle, tone = row.tone)
+                AdminListRow(title = row.title, subtitle = row.subtitle, tone = row.tone, icon = AdminIcons.Clock)
                 Spacer(modifier = Modifier.height(6.dp))
             }
         }

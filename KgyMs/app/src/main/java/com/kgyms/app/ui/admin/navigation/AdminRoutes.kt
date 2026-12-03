@@ -40,6 +40,9 @@ sealed class AdminRoute(
     data object Reconciliation :
         AdminRoute("reconciliation")
 
+    data object Bookings :
+        AdminRoute("bookings")
+
     data object Revenue :
         AdminRoute("revenue")
 

@@ -28,13 +28,23 @@ data class PackageRowUi(
     val tone: AdminTone,
     val isActive: Boolean,
     /** Đang có memberships tham chiếu → không cho xóa. */
-    val inUse: Boolean
+    val inUse: Boolean,
+    val name: String,
+    val isPt: Boolean,
+    val priceLabel: String,
+    /** "60 ngày • 12 buổi • Trần Hoàng" */
+    val facts: String,
+    val usageLabel: String
 )
 
 data class PackageDetailUi(
     val id: String,
-    val title: String,
-    val summary: String,
+    val name: String,
+    val isPt: Boolean,
+    val priceLabel: String,
+    val facts: String,
+    val statusLabel: String,
+    val tone: AdminTone,
     val description: String,
     val benefits: List<String>
 )
@@ -117,8 +127,12 @@ class PackageViewModel(
         state.copy(detail = packages.firstOrNull { it.id == id }?.let { p ->
             PackageDetailUi(
                 id = p.id,
-                title = p.name,
-                summary = summary(p) + " • " + AdminFormat.vnd(p.price),
+                name = p.name,
+                isPt = p.type == PackageType.PT,
+                priceLabel = AdminFormat.vnd(p.price),
+                facts = facts(p),
+                statusLabel = if (p.isActive) "Đang bán" else "Ngừng bán",
+                tone = if (p.isActive) AdminTone.Positive else AdminTone.Neutral,
                 description = p.description,
                 benefits = p.benefits
             )
@@ -244,13 +258,19 @@ class PackageViewModel(
                 statusLabel = if (p.isActive) "Đang bán" else "Ngừng bán",
                 tone = if (p.isActive) AdminTone.Positive else AdminTone.Neutral,
                 isActive = p.isActive,
-                inUse = used > 0
+                inUse = used > 0,
+                name = p.name,
+                isPt = p.type == PackageType.PT,
+                priceLabel = AdminFormat.vnd(p.price),
+                facts = facts(p),
+                usageLabel = if (used > 0) "$used hội viên đang dùng" else "Chưa có hội viên dùng"
             )
         }
     )
 
-    private fun summary(p: GymPackage): String = buildList {
-        add(PackageLabels.type(p.type))
+    private fun summary(p: GymPackage): String = "${PackageLabels.type(p.type)} • ${facts(p)}"
+
+    private fun facts(p: GymPackage): String = buildList {
         if (p.durationDays > 0) add("${p.durationDays} ngày")
         if (p.type == PackageType.PT && p.sessions > 0) add("${p.sessions} buổi")
         if (p.type == PackageType.PT) add(trainers.firstOrNull { it.uid == p.trainerUid }?.name ?: "chưa phân PT")

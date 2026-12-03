@@ -66,6 +66,50 @@ object AdminIcons {
         }
     }
 
+    val Plus: ImageVector by lazy {
+        stroke("plus") { moveTo(12f, 5f); lineTo(12f, 19f); moveTo(5f, 12f); lineTo(19f, 12f) }
+    }
+
+    val Alert: ImageVector by lazy {
+        stroke("alert") { moveTo(12f, 4f); lineTo(21f, 20f); lineTo(3f, 20f); close(); moveTo(12f, 10f); lineTo(12f, 14f); moveTo(12f, 17f); lineTo(12f, 17.2f) }
+    }
+
+    val Badge: ImageVector by lazy {
+        stroke("badge") { moveTo(4f, 6f); lineTo(20f, 6f); lineTo(20f, 20f); lineTo(4f, 20f); close(); moveTo(9f, 3f); lineTo(15f, 3f); lineTo(15f, 8f); lineTo(9f, 8f); close(); moveTo(8f, 15f); lineTo(16f, 15f) }
+    }
+
+    val Dumbbell: ImageVector by lazy {
+        stroke("dumbbell") { moveTo(7f, 12f); lineTo(17f, 12f); moveTo(7f, 7f); lineTo(7f, 17f); moveTo(17f, 7f); lineTo(17f, 17f); moveTo(4f, 9f); lineTo(4f, 15f); moveTo(20f, 9f); lineTo(20f, 15f) }
+    }
+
+    val Card: ImageVector by lazy {
+        stroke("card") { moveTo(3f, 6f); lineTo(21f, 6f); lineTo(21f, 18f); lineTo(3f, 18f); close(); moveTo(3f, 10f); lineTo(21f, 10f); moveTo(7f, 14.5f); lineTo(11f, 14.5f) }
+    }
+
+    val Receipt: ImageVector by lazy {
+        stroke("receipt") { moveTo(6f, 3f); lineTo(18f, 3f); lineTo(18f, 21f); lineTo(15f, 19f); lineTo(12f, 21f); lineTo(9f, 19f); lineTo(6f, 21f); close(); moveTo(9f, 8f); lineTo(15f, 8f); moveTo(9f, 12f); lineTo(15f, 12f) }
+    }
+
+    val Chat: ImageVector by lazy {
+        stroke("chat") { moveTo(4f, 5f); lineTo(20f, 5f); lineTo(20f, 16f); lineTo(10f, 16f); lineTo(5f, 20f); lineTo(5f, 16f); lineTo(4f, 16f); close(); moveTo(8f, 10.5f); lineTo(16f, 10.5f) }
+    }
+
+    val Bell: ImageVector by lazy {
+        stroke("bell") { moveTo(6f, 17f); lineTo(6f, 10f); curveTo(6f, 2f, 18f, 2f, 18f, 10f); lineTo(18f, 17f); moveTo(4f, 17f); lineTo(20f, 17f); moveTo(10f, 20.5f); lineTo(14f, 20.5f) }
+    }
+
+    val Clock: ImageVector by lazy {
+        stroke("clock") { moveTo(3f, 12f); curveTo(3f, 0f, 21f, 0f, 21f, 12f); curveTo(21f, 24f, 3f, 24f, 3f, 12f); close(); moveTo(12f, 7f); lineTo(12f, 12f); lineTo(16f, 14f) }
+    }
+
+    val Play: ImageVector by lazy {
+        stroke("play") { moveTo(4f, 5f); lineTo(20f, 5f); lineTo(20f, 19f); lineTo(4f, 19f); close(); moveTo(10f, 9f); lineTo(15f, 12f); lineTo(10f, 15f); close() }
+    }
+
+    val Calendar: ImageVector by lazy {
+        stroke("calendar") { moveTo(4f, 6f); lineTo(20f, 6f); lineTo(20f, 20f); lineTo(4f, 20f); close(); moveTo(4f, 10f); lineTo(20f, 10f); moveTo(8f, 3f); lineTo(8f, 7f); moveTo(16f, 3f); lineTo(16f, 7f) }
+    }
+
     private fun stroke(name: String, block: PathBuilder.() -> Unit): ImageVector =
         ImageVector.Builder(
             name = "admin_$name",

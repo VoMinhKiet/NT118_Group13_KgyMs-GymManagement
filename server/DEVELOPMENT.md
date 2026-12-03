@@ -144,3 +144,11 @@ src/services/         webhook, activation, payments, checkIn, reconciliation, ac
 src/domain/           Hàm thuần: paymentCode, activation, checkInCode, checkIn, dates, log, models
 test/                 Vitest + Firebase giả trong bộ nhớ (memoryDb.ts)
 ```
+
+## Lịch hẹn PT
+
+- `POST /bookings` `{membershipId, scheduledAt, note}` (hội viên): giờ chẵn 06:00–20:00 giờ VN, trước ít nhất 1 giờ, tối đa 14 ngày.
+- `POST /bookings/:id/cancel` (hội viên).
+- `POST /admin/bookings/:uid/:id` `{action: confirm|reject, reason}` (admin).
+
+Cần rules cho `ptBookings`, `ptSlots` trên Firebase để app đọc được.

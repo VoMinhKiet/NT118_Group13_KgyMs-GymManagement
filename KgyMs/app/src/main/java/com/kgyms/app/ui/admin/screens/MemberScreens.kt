@@ -1,14 +1,19 @@
 package com.kgyms.app.ui.admin.screens
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.HorizontalDivider
+import com.kgyms.app.ui.admin.components.AdminIcons
+import com.kgyms.app.ui.admin.components.AdminProfileHeader
+import com.kgyms.app.ui.admin.components.AdminConfirmSheet
 import com.kgyms.app.viewmodel.admin.AdminInsights
 import com.kgyms.app.ui.admin.components.AdminInsight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -23,7 +28,6 @@ import com.kgyms.app.ui.admin.components.AdminBadge
 import com.kgyms.app.ui.admin.components.AdminCard
 import com.kgyms.app.ui.admin.components.AdminChipGroup
 import com.kgyms.app.ui.admin.components.AdminColors
-import com.kgyms.app.ui.admin.components.AdminKeyValueRow
 import com.kgyms.app.ui.admin.components.AdminLabel
 import com.kgyms.app.ui.admin.components.AdminListRow
 import com.kgyms.app.ui.admin.components.AdminLoading
@@ -109,25 +113,11 @@ fun MemberDetailScreen(
             state.isLoading -> AdminLoading()
             detail == null -> AdminMessage(state.errorMessage ?: "Không tìm thấy hội viên.")
             else -> {
-                AdminCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            detail.codeLine,
-                            color = if (detail.hasCode) AdminColors.TextSecondary else AdminTone.Warning.color,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        AdminBadge(detail.statusLabel, detail.statusTone)
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(detail.name, color = AdminColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                AdminProfileHeader(detail.name, detail.codeLine, detail.statusLabel, detail.statusTone) {
                     if (detail.inGym) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text("Đang ở gym", color = AdminTone.Positive.color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("● Đang ở gym", color = AdminTone.Positive.color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                     if (!detail.hasCode) {
-                        Spacer(modifier = Modifier.height(8.dp))
                         AdminOutlinedButton(
                             "Cấp mã hội viên",
                             onClick = { viewModel.assignMemberCode(memberId) },
@@ -153,7 +143,8 @@ fun MemberDetailScreen(
                 AdminSection("Lịch sử gói (${detail.plans.size})")
                 if (detail.plans.isEmpty()) AdminMessage("Chưa đăng ký gói nào.")
                 detail.plans.forEach { plan ->
-                    AdminListRow(title = plan.title, subtitle = plan.subtitle, tone = plan.tone, trailingText = plan.statusLabel)
+                    AdminListRow(title = plan.title, subtitle = plan.subtitle, tone = plan.tone, trailingText = plan.statusLabel,
+                        icon = AdminIcons.Card)
                     Spacer(modifier = Modifier.height(6.dp))
                 }
 
@@ -165,6 +156,7 @@ fun MemberDetailScreen(
                         subtitle = payment.subtitle,
                         tone = payment.tone,
                         trailingText = payment.statusLabel,
+                        icon = AdminIcons.Receipt,
                         onClick = { onReceiptClick(payment.id) }
                     )
                     Spacer(modifier = Modifier.height(6.dp))
@@ -191,30 +183,15 @@ fun MemberDetailScreen(
     }
 
     state.confirmLock?.let { confirm ->
-        AlertDialog(
-            onDismissRequest = viewModel::cancelLockToggle,
-            containerColor = AdminColors.Surface,
-            title = {
-                Text(
-                    if (confirm.lock) "Khoá tài khoản ${confirm.name}?" else "Mở khoá ${confirm.name}?",
-                    color = AdminColors.TextPrimary
-                )
-            },
-            text = {
-                Text(
-                    if (confirm.lock) "Hội viên sẽ không đăng nhập được cho tới khi được mở khoá. Gói và hoá đơn vẫn được giữ nguyên."
-                    else "Hội viên sẽ đăng nhập và sử dụng app bình thường.",
-                    color = AdminColors.TextSecondary
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = viewModel::confirmLockToggle, modifier = Modifier.testTag("member_lock_confirm")) {
-                    Text("Xác nhận", color = if (confirm.lock) AdminTone.Critical.color else AdminTone.Positive.color)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::cancelLockToggle) { Text("Hủy", color = AdminColors.TextSecondary) }
-            }
+        AdminConfirmSheet(
+            title = if (confirm.lock) "Khoá tài khoản ${confirm.name}?" else "Mở khoá ${confirm.name}?",
+            message = if (confirm.lock) "Hội viên sẽ không đăng nhập được cho tới khi được mở khoá. Gói và hoá đơn vẫn được giữ nguyên."
+            else "Hội viên sẽ đăng nhập và sử dụng app bình thường.",
+            confirmText = "Xác nhận",
+            onConfirm = viewModel::confirmLockToggle,
+            onDismiss = viewModel::cancelLockToggle,
+            tone = if (confirm.lock) AdminTone.Critical else AdminTone.Positive,
+            confirmTag = "member_lock_confirm"
         )
     }
 }
@@ -222,8 +199,16 @@ fun MemberDetailScreen(
 /** Danh sách "nhãn — giá trị" dùng chung cho các màn chi tiết. */
 @Composable
 internal fun DetailFields(fields: List<DetailFieldUi>) {
-    fields.forEach { field ->
-        AdminKeyValueRow(field.label, field.value, field.tone)
-        Spacer(modifier = Modifier.height(8.dp))
+    if (fields.isEmpty()) return
+    AdminCard {
+        fields.forEachIndexed { index, field ->
+            if (index > 0) HorizontalDivider(color = AdminColors.Border)
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(field.label, color = AdminColors.TextSecondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text(field.value, color = field.tone?.color ?: AdminColors.TextPrimary, fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium, textAlign = TextAlign.End, modifier = Modifier.weight(1.4f))
+            }
+        }
     }
+    Spacer(modifier = Modifier.height(8.dp))
 }

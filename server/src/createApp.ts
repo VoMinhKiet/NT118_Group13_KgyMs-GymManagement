@@ -5,6 +5,7 @@ import { HttpError } from './errors.js';
 import { firebaseAuth, requireAdmin } from './middleware/firebaseAuth.js';
 import { accountRouter } from './routes/account.js';
 import { adminRouter } from './routes/admin.js';
+import { bookingsRouter } from './routes/bookings.js';
 import { checkInRouter } from './routes/checkIn.js';
 import { healthRouter } from './routes/health.js';
 import { paymentsRouter } from './routes/payments.js';
@@ -23,6 +24,7 @@ export function createApp(ctx: Ctx, auth: AuthVerifier): Express {
   app.use(webhookRouter(ctx));
   app.use(paymentsRouter(ctx, requireUser));
   app.use(checkInRouter(ctx, requireUser));
+  app.use(bookingsRouter(ctx, requireUser, requireAdmin(ctx.db)));
   app.use(adminRouter(ctx, requireUser, requireAdmin(ctx.db)));
   app.use(pushRouter(ctx, requireUser, requireAdmin(ctx.db)));
 

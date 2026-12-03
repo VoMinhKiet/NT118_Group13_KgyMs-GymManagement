@@ -17,7 +17,8 @@ const OWNED_NODES = [
   'memberNutritionPlans',
   'bob_chat_history',
   'workoutSessions',
-  'fcmTokens'
+  'fcmTokens',
+  'ptBookings'
 ];
 
 const record = (value: unknown): Record<string, unknown> =>
@@ -40,6 +41,12 @@ export async function deleteAccountData(ctx: Ctx, uid: string): Promise<void> {
   for (const id of Object.keys(await ctx.db.queryByChild('conversations', 'memberUid', uid))) {
     updates[`conversations/${id}`] = null;
     updates[`messages/${id}`] = null;
+  }
+  // Giải phóng khung giờ PT đang giữ.
+  for (const [id, value] of Object.entries(record(await ctx.db.get(`ptBookings/${uid}`)))) {
+    const booking = record(value);
+    const slot = `ptSlots/${String(booking.trainerUid)}/${String(booking.scheduledAt)}`;
+    if ((await ctx.db.get(slot)) === id) updates[slot] = null;
   }
   for (const [trainerUid, byMember] of Object.entries(record(await ctx.db.get('reviews')))) {
     if (record(byMember)[uid] !== undefined) updates[`reviews/${trainerUid}/${uid}`] = null;

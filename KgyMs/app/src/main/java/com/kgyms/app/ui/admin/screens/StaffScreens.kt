@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminProfileHeader
+import com.kgyms.app.ui.admin.components.AdminConfirmSheet
 import com.kgyms.app.ui.admin.components.AdminInsight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,11 +12,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -57,7 +57,7 @@ fun StaffScreen(
     val state by viewModel.state.collectAsState()
     AdminMessageEffect(state.message, viewModel::onMessageShown)
 
-    AdminPage {
+    AdminPage(fabText = "Thêm nhân sự", onFab = viewModel::openPicker, fabTag = "staff_add_button") {
         AdminStatRow { cell ->
             AdminStatCard("Đang làm việc", state.activeCount, modifier = cell, tone = AdminTone.Info)
             AdminStatCard("PT", state.trainerCount, modifier = cell, tone = AdminTone.Brand)
@@ -84,9 +84,6 @@ fun StaffScreen(
                 Spacer(modifier = Modifier.height(8.dp))
             }
         }
-
-        Spacer(modifier = Modifier.height(4.dp))
-        AdminPrimaryButton("Thêm nhân sự", onClick = viewModel::openPicker, tag = "staff_add_button")
     }
 
     StaffSheets(state, viewModel)
@@ -108,15 +105,8 @@ fun StaffDetailScreen(
             state.isLoading -> AdminLoading()
             detail == null -> AdminMessage(state.errorMessage ?: "Không tìm thấy nhân sự.")
             else -> {
-                AdminCard {
-                    AdminLabel(detail.positionLabel)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(detail.name, color = AdminColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(detail.headline, color = AdminColors.TextSecondary, fontSize = 13.sp)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(detail.statusLabel, color = detail.statusTone.color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
+                AdminProfileHeader(detail.name, "${detail.positionLabel} • ${detail.headline}",
+                    detail.statusLabel, detail.statusTone)
                 Spacer(modifier = Modifier.height(10.dp))
                 DetailFields(detail.fields)
 
@@ -161,27 +151,14 @@ private fun StaffSheets(state: StaffUiState, viewModel: StaffViewModel) {
     }
 
     state.confirmStatus?.let { confirm ->
-        AlertDialog(
-            onDismissRequest = viewModel::cancelStatusChange,
-            containerColor = AdminColors.Surface,
-            title = {
-                Text(
-                    if (confirm.toActive) "Cho ${confirm.name} làm việc lại?" else "Cho ${confirm.name} nghỉ việc?",
-                    color = AdminColors.TextPrimary
-                )
-            },
-            text = { Text(confirm.note, color = AdminColors.TextSecondary) },
-            confirmButton = {
-                TextButton(onClick = viewModel::confirmStatusChange, modifier = Modifier.testTag("staff_status_confirm")) {
-                    Text(
-                        "Xác nhận",
-                        color = if (confirm.toActive) AdminTone.Positive.color else AdminTone.Critical.color
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::cancelStatusChange) { Text("Hủy", color = AdminColors.TextSecondary) }
-            }
+        AdminConfirmSheet(
+            title = if (confirm.toActive) "Cho ${confirm.name} làm việc lại?" else "Cho ${confirm.name} nghỉ việc?",
+            message = confirm.note,
+            confirmText = "Xác nhận",
+            onConfirm = viewModel::confirmStatusChange,
+            onDismiss = viewModel::cancelStatusChange,
+            tone = if (confirm.toActive) AdminTone.Positive else AdminTone.Critical,
+            confirmTag = "staff_status_confirm"
         )
     }
 }

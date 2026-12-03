@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.admin.components
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.foundation.shape.CircleShape
 import com.kgyms.app.ui.member.MemberPinkGradient
 import androidx.compose.ui.graphics.SolidColor
@@ -75,6 +77,10 @@ val AdminTone.color: Color
 @Composable
 fun AdminPage(
     modifier: Modifier = Modifier,
+    /** Nút nổi "+ Thêm …" ở góc dưới; null = không có. */
+    fabText: String? = null,
+    onFab: () -> Unit = {},
+    fabTag: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Box(
@@ -87,8 +93,27 @@ fun AdminPage(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            content = content
-        )
+        ) {
+            content()
+            // Chừa chỗ để nút nổi không che mục cuối.
+            if (fabText != null) Spacer(Modifier.height(80.dp))
+        }
+        if (fabText != null) {
+            ExtendedFloatingActionButton(
+                onClick = onFab,
+                containerColor = AdminColors.Primary,
+                contentColor = if (AdminColors.isDarkTheme) Color.Black else AdminColors.OnPrimary,
+                shape = AdminRowShape,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp)
+                    .then(if (fabTag != null) Modifier.testTag(fabTag) else Modifier)
+            ) {
+                Icon(AdminIcons.Plus, null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(fabText, fontWeight = FontWeight.SemiBold)
+            }
+        }
     }
 }
 
@@ -178,25 +203,29 @@ fun AdminListRow(
     /** Tên người: hiện vòng tròn chữ cái đầu thay cho vạch màu. */
     avatarName: String? = null,
     onLongClick: (() -> Unit)? = null,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    /** Biểu tượng trong vòng tròn màu (khi không phải tên người). */
+    icon: ImageVector? = null,
+    /** Nút thao tác hiện ngay trên thẻ. */
+    actions: (@Composable ColumnScope.() -> Unit)? = null
 ) {
     val clickable = onClick != null || onLongClick != null
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clip(AdminRowShape)
+            .clip(AdminCardShape)
             .background(AdminColors.Surface)
-            .border(1.dp, AdminColors.Border, AdminRowShape)
+            .border(1.dp, AdminColors.Border, AdminCardShape)
             .then(
                 if (clickable) Modifier.combinedClickable(
                     onClick = { onClick?.invoke() },
                     onLongClick = onLongClick
                 ) else Modifier
             )
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
         if (avatarName != null) {
             val color = tone?.color ?: AdminColors.Primary
             Box(
@@ -213,6 +242,9 @@ fun AdminListRow(
                     fontWeight = FontWeight.Bold
                 )
             }
+            Spacer(modifier = Modifier.width(12.dp))
+        } else if (icon != null) {
+            AdminIconCircle(icon, tone ?: AdminTone.Brand)
             Spacer(modifier = Modifier.width(12.dp))
         } else if (tone != null) {
             Box(
@@ -262,6 +294,42 @@ fun AdminListRow(
                 tint = AdminColors.TextSecondary,
                 modifier = Modifier.size(20.dp)
             )
+        }
+    }
+        actions?.invoke(this)
+    }
+}
+
+/** Biểu tượng trong vòng tròn nhuộm màu theo sắc thái. */
+@Composable
+fun AdminIconCircle(icon: ImageVector, tone: AdminTone, modifier: Modifier = Modifier) {
+    val color = if (tone == AdminTone.Neutral) AdminColors.TextSecondary else tone.color
+    Box(modifier.size(44.dp).clip(CircleShape).background(color.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+    }
+}
+
+/** Đầu trang chi tiết: chữ cái đầu, tên, dòng phụ và nhãn trạng thái. */
+@Composable
+fun AdminProfileHeader(
+    name: String,
+    subtitle: String,
+    statusLabel: String,
+    tone: AdminTone,
+    extra: @Composable ColumnScope.() -> Unit = {}
+) {
+    AdminCard {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.size(72.dp).clip(CircleShape).background(AdminColors.Primary.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center) {
+                Text(name.trim().split(" ").last().take(1).uppercase(), color = AdminColors.Primary,
+                    fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            }
+            Text(name, color = AdminColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(subtitle, color = AdminColors.TextSecondary, fontSize = 13.sp, textAlign = TextAlign.Center)
+            AdminBadge(statusLabel, tone)
+            extra()
         }
     }
 }

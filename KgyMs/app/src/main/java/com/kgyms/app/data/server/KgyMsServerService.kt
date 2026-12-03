@@ -56,7 +56,22 @@ class KgyMsServerService(
         post("/account/delete", JSONObject())
     }
 
+    /** POST /bookings: gửi yêu cầu hẹn PT. */
+    suspend fun createBooking(membershipId: String, scheduledAt: Long, note: String) {
+        post("/bookings", JSONObject().put("membershipId", membershipId).put("scheduledAt", scheduledAt).put("note", note))
+    }
+
+    /** POST /bookings/:id/cancel */
+    suspend fun cancelBooking(bookingId: String) {
+        post("/bookings/$bookingId/cancel", JSONObject())
+    }
+
     /* ============================ ADMIN ============================ */
+
+    /** POST /admin/bookings/:uid/:id. [action]: confirm | reject. */
+    suspend fun decideBooking(uid: String, bookingId: String, action: String, reason: String) {
+        post("/admin/bookings/$uid/$bookingId", JSONObject().put("action", action).put("reason", reason))
+    }
 
     /**
      * POST /admin/push: nhờ server push cho các thông báo vừa ghi vào notifications/{uid}/{id}.

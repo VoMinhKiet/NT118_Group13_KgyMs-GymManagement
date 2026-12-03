@@ -69,7 +69,8 @@ data class MembershipUiState(
     val trainersUnavailable: Boolean = false,
     val now: Long = System.currentTimeMillis(),
 ) {
-    val catalog: List<GymPackage> get() = packages.filter { it.isActive && it.type in PackageType.all }.sortedBy { it.name.lowercase() }
+    val catalog: List<GymPackage> get() = packages.filter { it.isActive && it.type in PackageType.all }
+        .sortedWith(compareBy<GymPackage>({ it.type != PackageType.MEMBERSHIP }, { it.price }, { it.name.lowercase() }))
     val owned: List<OwnedMembershipUi> get() = if (uid == null) emptyList() else memberships
         .filter { it.uid == uid }
         .map { membership ->

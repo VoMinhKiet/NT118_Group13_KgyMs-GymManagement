@@ -1,5 +1,7 @@
 package com.kgyms.app.data.repository
 
+import com.kgyms.app.data.model.AssetUnits
+import com.kgyms.app.data.model.AssetUnit
 import com.google.firebase.database.DataSnapshot
 import com.kgyms.app.data.firebase.DashboardService
 import com.kgyms.app.data.model.ActivityLog
@@ -195,7 +197,14 @@ class DashboardRepository(
             openComplaints = complaints.count { it.text("status") == "open" },
             inProgressComplaints = complaints.count { it.text("status") == "in_progress" },
             assetQuantity = assets.sumOf { it.long("quantity").toInt() },
-            assetNeedFixQuantity = needFix.sumOf { it.long("quantity").toInt() },
+            assetNeedFixQuantity = needFix.sumOf { asset ->
+                val stored = asset.child("units").children.map { unit ->
+                    AssetUnit(unit.key?.removePrefix("u")?.toIntOrNull() ?: 0,
+                        unit.child("status").value?.toString() ?: AssetStatus.WORKING)
+                }
+                AssetUnits.resolve(asset.long("quantity").toInt(), asset.child("status").value?.toString().orEmpty(), stored)
+                    .count { it.status != AssetStatus.WORKING }
+            },
             assetNeedFixTypes = needFix.size,
             packagesActive = packages.count { it.child("isActive").value == true },
             packagesTotal = packages.size,

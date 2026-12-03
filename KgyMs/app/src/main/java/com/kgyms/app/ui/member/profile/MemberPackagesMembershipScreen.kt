@@ -13,6 +13,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.draw.clip
+import com.kgyms.app.ui.member.memberAccentBrush
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -42,11 +45,16 @@ internal fun MemberPackagesMembershipScreen(
     onCheckout: ((uid: String, pkg: GymPackage) -> Unit)? = null,
     openCatalog: Boolean = false,
     ownedOnly: Boolean = false,
+    /** Mở sẵn bộ lọc "Có PT" (vd từ màn đặt lịch). */
+    openTrainerOnly: Boolean = false,
 ) {
     var tab by rememberSaveable(state.uid, openCatalog) { mutableIntStateOf(if (openCatalog) 1 else 0) }
     var packageId by rememberSaveable(state.uid) { mutableStateOf<String?>(null) }
     var membershipId by rememberSaveable(state.uid) { mutableStateOf<String?>(null) }
     val p = LocalProfilePalette.current
+    var filter by rememberSaveable(state.uid, openTrainerOnly) {
+        mutableStateOf(if (openTrainerOnly) CatalogFilter.Trainer else CatalogFilter.All)
+    }
     val owned = state.owned
     Scaffold(containerColor = p.background, contentColor = p.text) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -80,16 +88,21 @@ internal fun MemberPackagesMembershipScreen(
                         }
                     }
                 } else {
-                    item { Text(profileText("Gói đang bán từ phòng tập", "Packages offered by your gym")) }
+                    val shown = state.catalog.filter { filter.matches(it) }
+                    if (!state.packagesLoading && state.packagesError == null && state.catalog.isNotEmpty()) {
+                        item(key = "catalog_filters") { CatalogFilters(state.catalog, filter) { filter = it } }
+                    }
                     when {
                         state.packagesLoading -> item { LoadingPackages() }
                         state.packagesError != null -> item { LoadError(state.packagesError, onRetry) }
                         state.catalog.isEmpty() -> item { Text(profileText("Hiện chưa có gói đang bán.", "No packages are currently on sale."), Modifier.testTag("packages_empty")) }
-                        else -> items(state.catalog, key = { it.id }) { pkg ->
-                            PackageCard(onClick = { packageId = pkg.id }, tag = "catalog_${pkg.id}") {
-                                PackageContent(pkg, state.trainerNames[pkg.trainerUid], details = false)
-                                Text(profileText("Xem chi tiết ›", "View details ›"), color = p.accent)
-                            }
+                        shown.isEmpty() -> item {
+                            Text(if (filter == CatalogFilter.Trainer) profileText("Hiện chưa có gói nào kèm PT.", "No packages with a trainer yet.")
+                            else profileText("Không có gói trong mục này.", "No packages here."), color = p.muted)
+                        }
+                        else -> items(shown, key = { it.id }) { pkg ->
+                            CatalogCard(pkg, state.trainerNames[pkg.trainerUid], onDetails = { packageId = pkg.id },
+                                onRegister = onCheckout?.let { checkout -> { checkout(state.uid, pkg) } })
                         }
                     }
                 }
@@ -106,14 +119,16 @@ internal fun MemberPackagesMembershipScreen(
                 if (selectedMembership != null) {
                     OwnedContent(selectedMembership, state, details = true)
                 } else if (selectedPackage != null) {
-                    PackageContent(selectedPackage, state.trainerNames[selectedPackage.trainerUid], details = true)
-                    Text(profileText("Đăng ký và thanh toán sẽ được xử lý qua checkout của phòng tập.",
-                        "Registration and payment will be handled by the gym checkout."))
+                    PackageHeader(selectedPackage, Modifier.clip(RoundedCornerShape(20.dp)))
+                    PackageFacts(selectedPackage, state.trainerNames[selectedPackage.trainerUid])
+                    PackageDescription(selectedPackage)
+                    Text(profileText("Bước tiếp theo là thanh toán bằng mã VietQR.", "Next you'll pay with a VietQR code."),
+                        color = p.muted, style = MaterialTheme.typography.bodySmall)
                     Button(
                         enabled = onCheckout != null,
                         onClick = { onCheckout?.invoke(state.uid, selectedPackage) },
                         modifier = Modifier.fillMaxWidth().testTag("package_checkout"),
-                    ) { Text(if (onCheckout == null) profileText("Đăng ký — chưa tích hợp", "Register — not integrated") else profileText("Tiếp tục đăng ký", "Continue to checkout")) }
+                    ) { Text(if (onCheckout == null) profileText("Đăng ký — chưa tích hợp", "Register — not integrated") else profileText("Đăng ký và thanh toán", "Register and pay")) }
                 }
                 TextButton(onClick = { packageId = null; membershipId = null }, Modifier.fillMaxWidth().testTag("package_detail_close")) {
                     Text(profileText("Đóng", "Close"))
@@ -123,26 +138,116 @@ internal fun MemberPackagesMembershipScreen(
     }
 }
 
-@Composable
-private fun PackageCard(onClick: () -> Unit, tag: String, content: @Composable ColumnScope.() -> Unit) {
-    val p = LocalProfilePalette.current
-    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag(tag), color = p.card, contentColor = p.text,
-        shape = MaterialTheme.shapes.large, border = BorderStroke(1.dp, p.border)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+private enum class CatalogFilter {
+    All, Member, Trainer;
+
+    fun matches(pkg: GymPackage): Boolean = when (this) {
+        All -> true
+        Member -> pkg.type != PackageType.PT
+        Trainer -> pkg.type == PackageType.PT
     }
 }
 
 @Composable
-private fun PackageContent(pkg: GymPackage, trainerName: String?, details: Boolean) {
-    Text(pkg.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-    Text(packageTypeText(pkg.type), color = LocalProfilePalette.current.accent)
-    Text(NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN")).format(pkg.price) + " VNĐ", style = MaterialTheme.typography.titleMedium)
-    Text(profileText("Thời hạn: ${pkg.durationDays} ngày", "Duration: ${pkg.durationDays} days"))
-    if (pkg.type == PackageType.PT) {
-        Text(profileText("Tổng buổi PT: ${pkg.sessions}", "Total PT sessions: ${pkg.sessions}"))
-        TrainerText(pkg.trainerUid, trainerName)
+private fun CatalogFilters(catalog: List<GymPackage>, selected: CatalogFilter, onSelect: (CatalogFilter) -> Unit) {
+    val p = LocalProfilePalette.current
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        CatalogFilter.entries.forEach { filter ->
+            val label = when (filter) {
+                CatalogFilter.All -> profileText("Tất cả", "All")
+                CatalogFilter.Member -> profileText("Hội viên", "Membership")
+                CatalogFilter.Trainer -> profileText("Có PT", "With trainer")
+            }
+            val active = filter == selected
+            FilterChip(
+                selected = active, onClick = { onSelect(filter) },
+                label = { Text("$label (${catalog.count { filter.matches(it) }})") },
+                shape = RoundedCornerShape(50), modifier = Modifier.testTag("packages_filter_${filter.name.lowercase()}"),
+                colors = FilterChipDefaults.filterChipColors(labelColor = p.muted, selectedContainerColor = p.tint,
+                    selectedLabelColor = p.accent),
+            )
+        }
     }
-    if (details) PackageDescription(pkg)
+}
+
+/** Màu theo loại gói, giống màn thanh toán QR: hội viên màu chủ đạo, PT màu khác để phân biệt ngay. */
+@Composable
+internal fun packageTypeColor(isPt: Boolean): Color = when {
+    !isPt -> LocalProfilePalette.current.accent
+    isMemberLightTheme() -> Color(0xFF6A45C2)
+    else -> Color(0xFF5CC8DA)
+}
+
+@Composable
+private fun priceText(pkg: GymPackage): String =
+    NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN")).format(pkg.price) + "đ"
+
+/** Dải màu đầu thẻ: nhãn loại gói và tên gói. */
+@Composable
+private fun PackageHeader(pkg: GymPackage, modifier: Modifier = Modifier) =
+    PackageBand(pkg.name, pkg.type == PackageType.PT, modifier)
+
+/** Dải màu đầu thẻ gói, dùng chung cho Member và Admin. */
+@Composable
+internal fun PackageBand(name: String, isPt: Boolean, modifier: Modifier = Modifier) {
+    val brush = if (!isPt) memberAccentBrush() else Brush.horizontalGradient(
+        if (isMemberLightTheme()) listOf(Color(0xFF4A2E9E), Color(0xFF8464D0))
+        else listOf(Color(0xFF1C6672), Color(0xFF123F4A))
+    )
+    Column(modifier.fillMaxWidth().background(brush).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(shape = RoundedCornerShape(50), color = Color.White.copy(alpha = 0.2f), contentColor = Color.White) {
+            Text(if (isPt) profileText("CÓ PT", "WITH TRAINER") else profileText("HỘI VIÊN", "MEMBERSHIP"),
+                Modifier.padding(horizontal = 12.dp, vertical = 4.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(name, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun PackageFacts(pkg: GymPackage, trainerName: String?) {
+    val p = LocalProfilePalette.current
+    val isPt = pkg.type == PackageType.PT
+    Text(priceText(pkg), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = packageTypeColor(isPt))
+    val duration = profileText("${pkg.durationDays} ngày", "${pkg.durationDays} days")
+    val sessions = profileText("${pkg.sessions} buổi PT", "${pkg.sessions} PT sessions")
+    Text(if (isPt && pkg.sessions > 0) "$duration • $sessions" else duration, color = p.muted)
+    if (isPt) TrainerText(pkg.trainerUid, trainerName)
+}
+
+/** Thẻ gói đang bán. Chạm thẻ hoặc "Chi tiết" để xem đủ quyền lợi. */
+@Composable
+private fun CatalogCard(pkg: GymPackage, trainerName: String?, onDetails: () -> Unit, onRegister: (() -> Unit)?) {
+    val p = LocalProfilePalette.current
+    val color = packageTypeColor(pkg.type == PackageType.PT)
+    Surface(onClick = onDetails, modifier = Modifier.fillMaxWidth().testTag("catalog_${pkg.id}"), color = p.card,
+        contentColor = p.text, shape = RoundedCornerShape(22.dp), border = BorderStroke(1.dp, p.border)) {
+        Column {
+            PackageHeader(pkg)
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PackageFacts(pkg, trainerName)
+                pkg.benefits.take(3).forEach { benefit ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("✓", color = color, fontWeight = FontWeight.Bold)
+                        Text(benefit, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                if (pkg.benefits.size > 3) {
+                    Text(profileText("+${pkg.benefits.size - 3} quyền lợi khác", "+${pkg.benefits.size - 3} more"),
+                        color = p.muted, style = MaterialTheme.typography.bodySmall)
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onDetails, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        border = BorderStroke(1.dp, color), colors = ButtonDefaults.outlinedButtonColors(contentColor = color)) {
+                        Text(profileText("Chi tiết", "Details"))
+                    }
+                    if (onRegister != null) {
+                        Button(onClick = onRegister, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            .testTag("catalog_register_${pkg.id}")) { Text(profileText("Đăng ký", "Register")) }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** Thẻ hội viên: nhìn là biết gói gì, còn bao lâu, còn mấy buổi PT. */

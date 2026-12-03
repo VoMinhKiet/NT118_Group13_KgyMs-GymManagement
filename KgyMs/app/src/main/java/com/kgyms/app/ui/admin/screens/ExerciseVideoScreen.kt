@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminIcons
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -60,6 +61,7 @@ fun ExerciseVideoScreen(
                 trailingText = if (url != null) "Có video" else "Chưa có",
                 tone = if (url != null) AdminTone.Positive else AdminTone.Neutral,
                 showChevron = false,
+                icon = AdminIcons.Play,
                 onClick = { selectedId = if (selectedId == exercise.id) "" else exercise.id }
             )
             if (selectedId == exercise.id) {
