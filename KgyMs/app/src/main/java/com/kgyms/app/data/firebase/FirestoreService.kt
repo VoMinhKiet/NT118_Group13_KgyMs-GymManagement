@@ -296,6 +296,12 @@ class FirestoreService(
             .await()
     }
 
+    /** PT (users/{uid}/isStaff) không cần gói tập để điểm danh. */
+    suspend fun isStaff(uid: String): Boolean {
+        require(uid.isNotBlank())
+        return usersReference.child(uid).child("isStaff").get().await().value == true
+    }
+
     /**
      * Cập nhật ảnh đại diện Member.
      */

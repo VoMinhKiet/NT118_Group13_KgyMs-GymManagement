@@ -33,22 +33,27 @@ class AdminNavigationTest {
         // Hội viên lấy từ Firebase nên chỉ kiểm tra ô tìm kiếm giữ nội dung.
         compose.onNodeWithTag("admin_member_search").performTextReplacement("no-match")
         compose.onNodeWithTag("admin_member_search").assertTextContains("no-match")
-        compose.onNodeWithTag("admin_tab_staff").performClick(); route("staff")
+        more("Nhân sự & PT"); route("staff")
         // Nhân sự lấy từ Firebase nên chỉ kiểm tra nút thêm.
         compose.onNodeWithTag("staff_add_button").assertExists()
-        compose.onNodeWithTag("admin_tab_assets").performClick(); route("assets")
+        back(); route("members")
+        compose.onNodeWithTag("admin_tab_revenue").performClick(); route("revenue")
+        click("Ra vào"); route("traffic")
+        compose.onNodeWithTag("admin_tab_members").performClick()
+        more("Tài sản"); route("assets")
         // Danh sách tài sản lấy từ Firebase nên không cố định tên máy để bấm vào.
         compose.onNodeWithTag("asset_add_button").assertExists()
+        back(); route("members")
         compose.onNodeWithTag("admin_tab_dashboard").performClick(); route("dashboard")
     }
 
-    @Test fun everyMoreDestinationAndReceiptComplaintRecordsSurviveRecreation() {
+    @Test fun everyMoreDestinationOpensAndTransactionsSurviveRecreation() {
         val restoration = start()
         more("Quản lý gói tập"); route("packages")
         // Gói tập lấy từ Firebase nên chỉ kiểm tra nút thêm.
         compose.onNodeWithTag("package_add_button").assertExists()
         back()
-        more("Quản lý hóa đơn"); route("invoice")
+        compose.onNodeWithTag("admin_tab_invoice").performClick(); route("invoice")
         // Hoá đơn lấy từ Firebase nên chỉ kiểm tra điều hướng và nút tạo tại quầy.
         compose.onNodeWithTag("invoice_desk_button").assertExists()
         click("Lịch sử giao dịch"); route("transactions")
@@ -56,25 +61,20 @@ class AdminNavigationTest {
         route("transactions")
         back(); route("invoice"); back()
         more("Quản lý khiếu nại"); route("complaints")
-        click("#CS-208 • Thiết bị hỏng"); route("complaint_detail")
-        compose.onNodeWithTag("admin_complaint_response").performTextReplacement("Kiểm tra thiết bị mẫu")
-        restoration.emulateSavedInstanceStateRestore()
-        route("complaint_detail")
-        compose.onNodeWithText("#CS-208").assertExists()
-        compose.onNodeWithTag("admin_complaint_response").assertTextContains("Kiểm tra thiết bị mẫu")
-        back(); route("complaints"); back()
+        // Khiếu nại lấy từ Firebase nên chỉ kiểm tra điều hướng.
+        back()
         more("Nhật ký hoạt động"); route("activity_logs")
         compose.onNodeWithTag("admin_log_search").performTextReplacement("PT")
         back(); route("dashboard")
     }
     @Test fun moreMenuBackReturnsToTheTabThatOpenedIt() {
         start()
-        compose.onNodeWithTag("admin_tab_staff").performClick()
-        more("Nhật ký hoạt động"); route("activity_logs"); back(); route("staff")
-        more("Quản lý thông báo"); route("notifications"); back(); route("staff")
-        more("Quản lý hóa đơn"); route("invoice")
+        compose.onNodeWithTag("admin_tab_members").performClick()
+        more("Nhật ký hoạt động"); route("activity_logs"); back(); route("members")
+        more("Quản lý thông báo"); route("notifications"); back(); route("members")
+        compose.onNodeWithTag("admin_tab_invoice").performClick(); route("invoice")
         click("Lịch sử giao dịch"); route("transactions")
-        back(); route("invoice"); back(); route("staff")
+        back(); route("invoice")
         Espresso.pressBack(); route("dashboard")
     }
 

@@ -2,6 +2,7 @@
 
 package com.kgyms.app.ui.member.plan
 
+import com.kgyms.app.ui.member.MemberButton as Button
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -18,7 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.kgyms.app.data.local.PersonalPlanCodec
 import com.kgyms.app.data.model.*
-import com.kgyms.app.data.mock.ReferenceMemberWorkoutDataSource
+import com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource
 import com.kgyms.app.data.repository.PersonalPlanStorage
 import com.kgyms.app.data.repository.SyncedPersonalPlanRepository
 import com.kgyms.app.ui.member.MemberDashboardAppearance

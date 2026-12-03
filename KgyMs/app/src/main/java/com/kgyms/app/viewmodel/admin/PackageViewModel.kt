@@ -28,13 +28,23 @@ data class PackageRowUi(
     val tone: AdminTone,
     val isActive: Boolean,
     /** Đang có memberships tham chiếu → không cho xóa. */
-    val inUse: Boolean
+    val inUse: Boolean,
+    val name: String,
+    val isPt: Boolean,
+    val priceLabel: String,
+    /** "60 ngày • 12 buổi • Trần Hoàng" */
+    val facts: String,
+    val usageLabel: String
 )
 
 data class PackageDetailUi(
     val id: String,
-    val title: String,
-    val summary: String,
+    val name: String,
+    val isPt: Boolean,
+    val priceLabel: String,
+    val facts: String,
+    val statusLabel: String,
+    val tone: AdminTone,
     val description: String,
     val benefits: List<String>
 )
@@ -51,6 +61,9 @@ data class PackageFormUi(
     val description: String = "",
     /** Mỗi dòng là 1 quyền lợi. */
     val benefits: String = "",
+    val freezeDays: String = "",
+    /** "-1" = không giới hạn. */
+    val inbodyPerMonth: String = "",
     val isActive: Boolean = true,
     val isSaving: Boolean = false,
     val error: String? = null
@@ -117,8 +130,12 @@ class PackageViewModel(
         state.copy(detail = packages.firstOrNull { it.id == id }?.let { p ->
             PackageDetailUi(
                 id = p.id,
-                title = p.name,
-                summary = summary(p) + " • " + AdminFormat.vnd(p.price),
+                name = p.name,
+                isPt = p.type == PackageType.PT,
+                priceLabel = AdminFormat.vnd(p.price),
+                facts = facts(p),
+                statusLabel = if (p.isActive) "Đang bán" else "Ngừng bán",
+                tone = if (p.isActive) AdminTone.Positive else AdminTone.Neutral,
                 description = p.description,
                 benefits = p.benefits
             )
@@ -150,6 +167,8 @@ class PackageViewModel(
                     trainerUid = p.trainerUid,
                     description = p.description,
                     benefits = p.benefits.joinToString("\n"),
+                    freezeDays = if (p.freezeDays > 0) p.freezeDays.toString() else "",
+                    inbodyPerMonth = if (p.inbodyPerMonth != 0) p.inbodyPerMonth.toString() else "",
                     isActive = p.isActive
                 )
             )
@@ -164,6 +183,8 @@ class PackageViewModel(
                 price = form.price.filter(Char::isDigit).take(10),
                 durationDays = form.durationDays.filter(Char::isDigit).take(4),
                 sessions = form.sessions.filter(Char::isDigit).take(3),
+                freezeDays = form.freezeDays.filter(Char::isDigit).take(3),
+                inbodyPerMonth = form.inbodyPerMonth.filter { c -> c.isDigit() || c == '-' }.take(3),
                 error = null
             )
         )
@@ -244,15 +265,21 @@ class PackageViewModel(
                 statusLabel = if (p.isActive) "Đang bán" else "Ngừng bán",
                 tone = if (p.isActive) AdminTone.Positive else AdminTone.Neutral,
                 isActive = p.isActive,
-                inUse = used > 0
+                inUse = used > 0,
+                name = p.name,
+                isPt = p.type == PackageType.PT,
+                priceLabel = AdminFormat.vnd(p.price),
+                facts = facts(p),
+                usageLabel = if (used > 0) "$used hội viên đang dùng" else "Chưa có hội viên dùng"
             )
         }
     )
 
-    private fun summary(p: GymPackage): String = buildList {
-        add(PackageLabels.type(p.type))
+    private fun summary(p: GymPackage): String = "${PackageLabels.type(p.type)} • ${facts(p)}"
+
+    private fun facts(p: GymPackage): String = buildList {
         if (p.durationDays > 0) add("${p.durationDays} ngày")
-        if (p.type == PackageType.PT && p.sessions > 0) add("${p.sessions} buổi")
+        if (p.sessions > 0) add("${p.sessions} buổi PT")
         if (p.type == PackageType.PT) add(trainers.firstOrNull { it.uid == p.trainerUid }?.name ?: "chưa phân PT")
     }.joinToString(" • ")
 
@@ -286,7 +313,9 @@ class PackageViewModel(
         type = type,
         price = price.toLong(),
         durationDays = durationDays.toInt(),
-        sessions = if (isPt) sessions.toIntOrNull() ?: 0 else 0,
+        sessions = sessions.toIntOrNull() ?: 0,
+        freezeDays = freezeDays.toIntOrNull() ?: 0,
+        inbodyPerMonth = (inbodyPerMonth.toIntOrNull() ?: 0).coerceAtLeast(-1),
         trainerUid = if (isPt) trainerUid else "",
         isActive = isActive,
         benefits = benefits.lines().map { it.trim() }.filter { it.isNotEmpty() }

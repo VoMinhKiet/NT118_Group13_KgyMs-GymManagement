@@ -1,5 +1,16 @@
 package com.kgyms.app.ui.member.home
 
+import com.kgyms.app.viewmodel.booking.ptOptions
+import com.kgyms.app.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import com.kgyms.app.data.util.BookingSlots
+import com.kgyms.app.viewmodel.booking.PtBookingViewModel
+import com.kgyms.app.viewmodel.membership.MembershipUiState
+import com.kgyms.app.viewmodel.membership.daysLeft
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,7 +42,7 @@ import com.kgyms.app.ui.member.profile.membershipState
 import com.kgyms.app.ui.member.profile.membershipSummaryText
 import com.kgyms.app.data.model.memberHome
 import com.kgyms.app.ui.member.LocalMemberAccount
-import com.kgyms.app.data.mock.createMockMemberHome
+import com.kgyms.app.data.reference.referenceMemberHome
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kgyms.app.viewmodel.home.MemberNotificationViewModel
 import com.kgyms.app.viewmodel.home.MemberNotificationUiState
@@ -54,7 +65,7 @@ private fun MemberHomeDashboard(
 ) {
     val preferences = LocalMemberPreferences.current
     val language = LocalProfileLanguage.current
-    // Refresh the sample week when an open screen crosses midnight/week boundaries.
+    // Refresh the week when an open screen crosses midnight/week boundaries.
     val clock by produceState(System.currentTimeMillis()) {
         while (true) { value = System.currentTimeMillis(); delay(60_000) }
     }
@@ -62,9 +73,9 @@ private fun MemberHomeDashboard(
     val baseHome = data ?: remember(account?.user, language, preferences?.weeklyTarget, clock) {
         if (account != null) (account.user ?: com.kgyms.app.data.model.User(uid = account.uid))
             .memberHome(language, preferences?.weeklyTarget ?: 0, clock)
-        else createMockMemberHome(language, preferences?.weeklyTarget ?: 0, clock)
+        else referenceMemberHome(language, preferences?.weeklyTarget ?: 0, clock)
     }
-    // Thông báo thật từ Firebase (notifications/{uid}) khi đã đăng nhập; chưa đăng nhập thì giữ dữ liệu mẫu.
+    // Thông báo thật từ Firebase (notifications/{uid}) khi đã đăng nhập; chưa đăng nhập thì để trống.
     val hasDefaultFirebase = remember {
         try { FirebaseApp.getInstance(); true } catch (_: IllegalStateException) { false }
     }
@@ -95,15 +106,19 @@ private fun MemberHomeDashboard(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            item(key = "header") { HomeHeader(home, { onAction(MemberHomeAction.Profile) }, {
-                previewKey = "notifications"
-                if (liveNotifications) notificationViewModel?.markVisibleRead(home.notifications)
-            }) }
+            item(key = "header") {
+                HomeHeader(home, { onAction(MemberHomeAction.Profile) }, { onAction(MemberHomeAction.Notifications) })
+            }
             item(key = "personal_today") {
                 com.kgyms.app.ui.member.plan.PersonalPlanToday(clock,
                     onCreate = { onAction(MemberHomeAction.CreatePersonalPlan) },
                     onOpen = { onAction(MemberHomeAction.PersonalSession(it)) },
                     onView = { onAction(MemberHomeAction.PersonalSchedule) })
+            }
+            item(key = "services") {
+                HomeMemberServices(account?.uid.takeIf { hasDefaultFirebase }, membership,
+                    onBooking = { onAction(MemberHomeAction.Booking) },
+                    onRenew = { onAction(MemberHomeAction.Membership(openCatalog = true)) })
             }
             item(key = "goal") {
                 val history=com.kgyms.app.ui.member.progress.LocalWorkoutHistory.current
@@ -135,47 +150,81 @@ private fun MemberHomeDashboard(
             item(key = "membership") {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     HomeMembershipCard(membershipName, membershipStatus) { onAction(MemberHomeAction.Membership(openCatalog = false)) }
-                    HomeMemberServices(onBooking = { previewKey = "booking" }, onRenew = { onAction(MemberHomeAction.Membership(openCatalog = true)) })
                 }
             }
         }
     }
     previewKey?.let { key ->
-        HomePreviewDialog(key, home, liveNotifications, onDismiss = {
-            previewKey = if (key.startsWith("pt-")) "pt" else if (key.startsWith("booking-")) "booking" else null
+        HomePreviewDialog(key, home, onDismiss = {
+            previewKey = if (key.startsWith("pt-")) "pt" else null
         }, onPreview = { previewKey = it }, onAction = { action -> previewKey = null; onAction(action) })
     }
 }
 
-/** Stack secondary actions when width or font scale would squeeze two tap targets. */
+/** Hai thẻ hành động dưới buổi tập hôm nay; xếp dọc khi màn hẹp hoặc chữ lớn. */
 @Composable
-private fun HomeMemberServices(onBooking: () -> Unit, onRenew: () -> Unit) {
+private fun HomeMemberServices(uid: String?, membership: MembershipUiState, onBooking: () -> Unit, onRenew: () -> Unit) {
     val largeText = LocalDensity.current.fontScale > 1.3f
+    val bookings = if (uid != null) viewModel<PtBookingViewModel>(key = "pt-booking:$uid") { PtBookingViewModel(uid) } else null
+    val next = bookings?.state?.collectAsState()?.value?.upcoming?.firstOrNull()
+    val daysLeft = membership.owned.mapNotNull { it.daysLeft(membership.now) }.maxOrNull()
+
+    val nextLabel = next?.let { BookingSlots.label(it.scheduledAt) }
+    val bookingDetail = if (nextLabel != null) tr("Lịch tới: $nextLabel", "Next: $nextLabel")
+    else tr("Hẹn giờ tập với PT", "Book time with your trainer")
+    val renewDetail = when {
+        daysLeft == null -> tr("Chọn gói để bắt đầu tập", "Pick a package to start")
+        daysLeft == 0 -> tr("Gói hết hạn hôm nay", "Expires today")
+        else -> tr("Gói còn $daysLeft ngày", "$daysLeft days left")
+    }
+    if (uid != null) {
+        val trainers = membership.ptOptions(com.kgyms.app.data.util.AppDates::parseDay).associate { it.trainerUid to it.trainerName }
+        com.kgyms.app.ui.member.chat.MemberChatButtons(uid, trainers)
+    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stacked = maxWidth < 280.dp || largeText
         val booking: @Composable (Modifier) -> Unit = { modifier ->
-            TextButton(onClick = onBooking, modifier = modifier.heightIn(min = 48.dp).testTag("home_booking")) {
-                Text(tr("Đặt lịch", "Bookings"), style = MaterialTheme.typography.labelLarge)
-            }
+            ServiceCard(R.drawable.home_icon_booking, tr("Đặt lịch", "Bookings"), bookingDetail, MaterialTheme.colorScheme.secondary,
+                onClick = onBooking, modifier = modifier.testTag("home_booking"))
         }
         val renew: @Composable (Modifier) -> Unit = { modifier ->
-            TextButton(onClick = onRenew, modifier = modifier.heightIn(min = 48.dp).testTag("home_card_request")) {
-                Text(tr("Mở thẻ / Gia hạn", "Join / Renew"), style = MaterialTheme.typography.labelLarge)
-            }
+            ServiceCard(R.drawable.home_icon_membership, if (daysLeft == null) tr("Mở thẻ", "Join") else tr("Gia hạn", "Renew"),
+                renewDetail, MaterialTheme.colorScheme.primary, onClick = onRenew, modifier = modifier.testTag("home_card_request"))
         }
-        if (stacked) Column {
+        if (stacked) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             booking(Modifier.fillMaxWidth())
             renew(Modifier.fillMaxWidth())
-        } else Row(Modifier.fillMaxWidth()) {
-            booking(Modifier.weight(1f))
-            renew(Modifier.weight(1f))
+        } else Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            booking(Modifier.weight(1f).fillMaxHeight())
+            renew(Modifier.weight(1f).fillMaxHeight())
+        }
+    }
+}
+
+@Composable
+private fun ServiceCard(
+    icon: Int, title: String, detail: String, tint: Color, onClick: () -> Unit, modifier: Modifier,
+) {
+    val p = LocalProfilePalette.current
+    Surface(onClick = onClick, modifier = modifier.heightIn(min = 112.dp), shape = RoundedCornerShape(20.dp),
+        color = p.card, contentColor = p.text) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).background(tint.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(icon), null, Modifier.size(22.dp), tint = tint)
+                }
+                Spacer(Modifier.weight(1f))
+                Icon(painterResource(R.drawable.home_icon_arrow), null, Modifier.size(20.dp), tint = p.muted)
+            }
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = p.muted)
         }
     }
 }
 
 @Composable
 private fun HomePreviewDialog(
-    key: String, home: MemberHomeUiData, liveNotifications: Boolean, onDismiss: () -> Unit,
+    key: String, home: MemberHomeUiData, onDismiss: () -> Unit,
     onPreview: (String) -> Unit, onAction: (MemberHomeAction) -> Unit,
 ) {
     val workout = home.workouts.firstOrNull { key == "workout:${it.id}" }
@@ -183,23 +232,19 @@ private fun HomePreviewDialog(
     val title = when {
         workout != null -> workout.name
         meal != null -> meal.name
-        key == "notifications" -> tr("Thông báo", "Notifications")
         key == "pt" -> tr("Huấn luyện viên của tôi", "My PT")
-        key == "booking" -> tr("Đặt lịch", "Bookings")
         key == "pt-chat" -> tr("Trao đổi với HLV", "Contact your trainer")
         key == "pt-workout" -> tr("Bài tập HLV giao", "Trainer-assigned workouts")
         key == "pt-meal" -> tr("Thực đơn HLV giao", "Trainer-assigned meals")
-        else -> tr("Đặt lịch • Xem trước", "Booking • Preview")
+        else -> tr("Đặt lịch", "Bookings")
     }
     AlertDialog(
         modifier = Modifier.testTag("home_preview"), onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (!(liveNotifications && key == "notifications")) {
-                    Text(tr("XEM TRƯỚC • DỮ LIỆU MẪU", "PREVIEW • SAMPLE DATA"),
-                        style = MaterialTheme.typography.labelSmall, color = LocalProfilePalette.current.accent)
-                }
+                Text(tr("NỘI DUNG THAM KHẢO", "REFERENCE CONTENT"),
+                    style = MaterialTheme.typography.labelSmall, color = LocalProfilePalette.current.accent)
                 when {
                     workout != null -> {
                         Text("${workout.minutes} ${tr("phút", "min")} • ${workout.level} • ${workout.category}")
@@ -210,28 +255,6 @@ private fun HomePreviewDialog(
                         Text("${meal.mealType} • ${meal.calories} kcal • ${meal.proteinGrams} g ${tr("đạm", "protein")}")
                         Text(tr("Gợi ý bữa ăn cân đối. Thành phần và thực đơn đầy đủ sẽ được bổ sung sau.",
                             "A balanced meal idea. Ingredients and complete meal plans are coming soon."))
-                    }
-                    key == "notifications" -> {
-                        if (home.notifications.isEmpty()) {
-                            Text(tr("Bạn chưa có thông báo nào.", "You have no notifications yet."),
-                                color = LocalProfilePalette.current.muted)
-                        }
-                        home.notifications.forEach { notice ->
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(notice.title, style = MaterialTheme.typography.titleSmall,
-                                    color = if (liveNotifications && !notice.isRead) LocalProfilePalette.current.accent
-                                    else MaterialTheme.colorScheme.onSurface)
-                                Text(notice.message, color = LocalProfilePalette.current.muted)
-                                if (notice.time.isNotBlank()) {
-                                    Text(notice.time, style = MaterialTheme.typography.labelSmall,
-                                        color = LocalProfilePalette.current.muted)
-                                }
-                            }
-                            HorizontalDivider(color = LocalProfilePalette.current.border)
-                        }
-                        if (!liveNotifications) {
-                            Text(tr("Thông báo minh họa, không phải thông báo trực tiếp.", "These are sample notices, not live notifications."))
-                        }
                     }
                     key == "pt" -> {
                         val trainer = home.trainer
@@ -244,26 +267,17 @@ private fun HomePreviewDialog(
                             TextButton(onClick = { onAction(MemberHomeAction.AssignedWorkout) }, modifier = Modifier.testTag("pt_workout")) { Text(tr("Kế hoạch tập HLV giao", "Trainer Workout Plan")) }
                             TextButton(onClick = { onPreview("pt-meal") }) { Text(tr("Thực đơn HLV giao", "Trainer Meal Plan")) }
                         }
-                        TextButton(onClick = { onPreview("pt-booking") }, modifier = Modifier.testTag("pt_booking")) { Text(tr("Đặt lịch với HLV", "Book a trainer")) }
+                        TextButton(onClick = { onAction(MemberHomeAction.Booking) }, modifier = Modifier.testTag("pt_booking")) { Text(tr("Đặt lịch với HLV", "Book a trainer")) }
                     }
-                    key == "booking" -> {
-                        listOf("gym" to tr("Đặt lịch tập luyện", "Book a gym session"),
-                            "pt" to tr("Đặt lịch với HLV", "Book a trainer"),
-                            "class" to tr("Đăng ký lớp học", "Register for a class")).forEach { (id, label) ->
-                            TextButton(onClick = { onPreview("booking-$id") }, modifier = Modifier.testTag("booking_$id")) { Text(label) }
-                        }
-                    }
-
                     key == "pt-chat" -> Text(tr("Chưa có nhắn tin trực tiếp. Không có tin nhắn nào được gửi.", "Live messaging is not available. No message has been sent."))
                     key == "pt-workout" || key == "pt-meal" -> Text(tr("Chưa có kế hoạch HLV giao thật. Khu vực này đang ở chế độ xem trước.", "No real trainer-assigned plan is available. This area is a preview."))
-                    else -> Text(tr("Xem trước đặt lịch. Chưa có lịch nào được gửi hoặc lưu. Đặt lịch không được tính là đã hoàn thành buổi tập; yêu cầu thật sẽ cần xác nhận.",
-                        "Booking preview. No appointment has been submitted or saved. A booking does not count as a completed workout; real requests will require confirmation."))
+                    else -> Unit
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.testTag("home_preview_close")) {
-                Text(if (key.startsWith("pt-") || key.startsWith("booking-")) tr("Quay lại", "Back") else tr("Đóng", "Close"))
+                Text(if (key.startsWith("pt-")) tr("Quay lại", "Back") else tr("Đóng", "Close"))
             }
         },
         dismissButton = {

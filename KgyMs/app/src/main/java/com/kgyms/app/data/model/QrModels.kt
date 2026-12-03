@@ -24,7 +24,7 @@ object MembershipStatus {
 
 /** Gói có mã cố định trên Firebase. */
 object SpecialPackages {
-    /** Vé ngày 5.000đ, gợi ý khi hội viên chưa có gói mà quét QR điểm danh. */
+    /** Vé ngày, gợi ý khi hội viên chưa có gói mà quét QR điểm danh. */
     const val DAY_PASS = "day_pass"
 }
 

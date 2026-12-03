@@ -1,7 +1,7 @@
 package com.kgyms.app.ui.member.workout
 
 import com.kgyms.app.data.mock.MockMemberWorkoutDataSource
-import com.kgyms.app.data.mock.ReferenceMemberWorkoutDataSource
+import com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource
 import com.kgyms.app.utils.calculateWeeklyGoal
 import com.kgyms.app.utils.confirmedRecords
 import org.junit.Assert.*

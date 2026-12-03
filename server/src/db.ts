@@ -27,5 +27,7 @@ export interface Db {
 
 export interface AuthVerifier {
   /** Kiểm tra Firebase ID token, trả uid; ném lỗi nếu không hợp lệ. */
-  verifyIdToken(token: string): Promise<{ uid: string }>;
+  verifyIdToken(token: string): Promise<{ uid: string; authTime?: number }>;
+  /** Xóa tài khoản đăng nhập Firebase Auth. */
+  deleteUser(uid: string): Promise<void>;
 }

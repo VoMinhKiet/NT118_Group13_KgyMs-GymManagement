@@ -6,7 +6,7 @@
 export const SYSTEM_ACTOR_UID = 'system';
 export const SYSTEM_ACTOR_NAME = 'Hệ thống';
 
-export type LogAction = 'payment' | 'check_in' | 'membership';
+export type LogAction = 'payment' | 'check_in' | 'membership' | 'account';
 
 export interface ActivityLogEntry {
   title: string;

@@ -16,3 +16,8 @@ data class ProfileUiData(
     val height: String = "",
     val isRealAccount: Boolean = false,
 )
+
+/** Hồ sơ trống khi chưa có tài khoản. */
+val EmptyProfile = ProfileUiData(
+    name = "", email = "", initials = "", membership = "", workouts = "0", daysActive = "0", averageRating = "—",
+)

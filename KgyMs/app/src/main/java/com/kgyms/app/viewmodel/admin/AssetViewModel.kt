@@ -1,5 +1,7 @@
 package com.kgyms.app.viewmodel.admin
 
+import com.kgyms.app.data.model.AssetUnits
+import com.kgyms.app.data.model.AssetUnit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kgyms.app.data.model.Asset
@@ -21,25 +23,50 @@ import kotlinx.coroutines.launch
 
 data class AssetRowUi(
     val id: String,
-    /** "Máy Smith • 2" */
-    val title: String,
-    /** "Đang bảo trì • Khu Strength • Tầng 1" */
-    val subtitle: String,
+    val name: String,
+    val location: String,
+    /** "5 máy • 4 bình thường • 1 hỏng" */
+    val summary: String,
     val tone: AdminTone,
-    /** "Đã sửa" / "Đã bảo trì" khi nhấn giữ; null nếu máy đang hoạt động. */
-    val resolveLabel: String?
+    /** Màu của từng máy theo thứ tự số. */
+    val unitTones: List<AdminTone>
+)
+
+data class AssetGroupUi(val title: String, val rows: List<AssetRowUi>)
+
+data class AssetUnitUi(
+    val number: Int,
+    val statusLabel: String,
+    val tone: AdminTone,
+    /** ✓ bình thường, ! bảo trì, ✕ hỏng. */
+    val mark: String,
+    val note: String
 )
 
 data class AssetDetailUi(
     val id: String,
     val name: String,
     val location: String,
-    val statusLabel: String,
+    val summary: String,
     val statusTone: AdminTone,
     val lastCheck: String,
+    val units: List<AssetUnitUi>,
     /** Các dòng "nhãn — giá trị". */
     val fields: List<Pair<String, String>>,
     val description: String
+) {
+    val problems: List<AssetUnitUi> get() = units.filter { it.tone != AdminTone.Positive }
+}
+
+/** Bảng trượt cập nhật một máy. */
+data class UnitFormUi(
+    val assetId: String,
+    val assetName: String,
+    val number: Int,
+    val status: String,
+    val note: String,
+    val isSaving: Boolean = false,
+    val error: String? = null
 )
 
 /** Form "Thêm tài sản". Các ô ngày chỉ lưu chữ số (tối đa 8), UI tự chèn "/". */
@@ -64,6 +91,7 @@ data class TicketChoiceUi(val id: String, val title: String, val statusLabel: St
 /** Form "Tạo phiếu bảo trì". */
 data class TicketFormUi(
     val selectedId: String? = null,
+    val unit: Int? = null,
     val status: String = AssetStatus.MAINTENANCE,
     val reason: String = "",
     val isSaving: Boolean = false,
@@ -75,7 +103,10 @@ data class AssetUiState(
     val errorMessage: String? = null,
     val totalQuantity: String = "–",
     val needFixQuantity: String = "–",
-    val rows: List<AssetRowUi> = emptyList(),
+    val groups: List<AssetGroupUi> = emptyList(),
+    val unitForm: UnitFormUi? = null,
+    /** Số máy của loại đang chọn trong phiếu bảo trì. */
+    val ticketUnits: List<OptionUi> = emptyList(),
     val ticketChoices: List<TicketChoiceUi> = emptyList(),
     /** null = sheet đang đóng. */
     val addForm: AssetFormUi? = null,
@@ -104,6 +135,17 @@ object AssetLabels {
         AssetStatus.MAINTENANCE -> AdminTone.Warning
         else -> AdminTone.Critical
     }
+
+    fun short(status: String) = when (status) {
+        AssetStatus.MAINTENANCE -> "bảo trì"
+        AssetStatus.BROKEN -> "hỏng"
+        else -> "bình thường"
+    }
+
+    fun summary(units: List<AssetUnit>): String = (listOf("${units.size} máy") +
+        listOf(AssetStatus.WORKING, AssetStatus.MAINTENANCE, AssetStatus.BROKEN).mapNotNull { status ->
+            units.count { it.status == status }.takeIf { it > 0 }?.let { "$it ${short(status)}" }
+        }).joinToString(" • ")
 
     fun category(category: String) = when (category) {
         AssetCategory.CARDIO -> "Cardio"
@@ -187,12 +229,20 @@ class AssetViewModel(
 
     fun closeTicketForm() = _state.update { if (it.ticketForm?.isSaving == true) it else it.copy(ticketForm = null) }
 
-    fun onTicketFormChange(form: TicketFormUi) = _state.update { it.copy(ticketForm = form.copy(error = null)) }
+    fun onTicketFormChange(form: TicketFormUi) = _state.update { current ->
+        val changedAsset = form.selectedId != current.ticketForm?.selectedId
+        val units = assets.firstOrNull { it.id == form.selectedId }?.machines.orEmpty().map {
+            val state = if (it.status == AssetStatus.WORKING) "" else " (${AssetLabels.short(it.status)})"
+            OptionUi(it.number.toString(), "#${it.number}$state")
+        }
+        current.copy(ticketForm = form.copy(unit = if (changedAsset) null else form.unit, error = null), ticketUnits = units)
+    }
 
     fun submitTicketForm() {
         val form = _state.value.ticketForm ?: return
         val error = when {
             form.selectedId.isNullOrBlank() -> "Vui lòng chọn 1 loại máy."
+            form.unit == null -> "Vui lòng chọn số máy."
             form.status != AssetStatus.MAINTENANCE && form.status != AssetStatus.BROKEN ->
                 "Trạng thái phải là Đang bảo trì hoặc Hỏng."
             form.reason.isBlank() -> "Vui lòng nhập lý do cần sửa/bảo trì."
@@ -203,34 +253,53 @@ class AssetViewModel(
             return
         }
 
-        val id = form.selectedId!!
-        val name = assetName(id)
+        val asset = assets.firstOrNull { it.id == form.selectedId } ?: return
+        val number = form.unit ?: return
         _state.update { it.copy(ticketForm = form.copy(isSaving = true)) }
         viewModelScope.launch {
-            val result = runSafely { repository.reportIssue(id, name, form.status, form.reason.trim()) }
+            val result = runSafely { repository.setUnit(asset, number, form.status, form.reason.trim(), today()) }
             _state.update {
                 result.fold(
-                    onSuccess = { _ -> it.copy(ticketForm = null, message = "Đã tạo phiếu cho \"$name\"") },
+                    onSuccess = { _ -> it.copy(ticketForm = null, message = "Đã tạo phiếu cho \"${asset.name}\" máy #$number") },
                     onFailure = { e -> it.copy(ticketForm = form.copy(isSaving = false, error = e.toUserMessage())) }
                 )
             }
         }
     }
 
-    /* ---------- Đã sửa / Đã bảo trì ---------- */
+    /* ---------- Từng máy ---------- */
 
-    fun markResolved(id: String) {
-        val asset = assets.firstOrNull { it.id == id } ?: return
-        val today = SimpleDateFormat("dd/MM/yyyy", Locale.ROOT).format(Date())
-        val done = if (asset.status == AssetStatus.BROKEN) "đã sửa" else "đã bảo trì"
+    fun openUnit(assetId: String, number: Int) {
+        val asset = assets.firstOrNull { it.id == assetId } ?: return
+        val unit = asset.machines.firstOrNull { it.number == number } ?: return
+        _state.update { it.copy(unitForm = UnitFormUi(assetId, asset.name, number, unit.status, unit.note)) }
+    }
+
+    fun closeUnit() = _state.update { if (it.unitForm?.isSaving == true) it else it.copy(unitForm = null) }
+
+    fun onUnitChange(form: UnitFormUi) = _state.update { it.copy(unitForm = form.copy(note = form.note.take(300), error = null)) }
+
+    fun submitUnit() {
+        val form = _state.value.unitForm ?: return
+        if (form.isSaving) return
+        if (form.status != AssetStatus.WORKING && form.note.isBlank()) {
+            _state.update { it.copy(unitForm = form.copy(error = "Vui lòng ghi máy đang bị gì.")) }
+            return
+        }
+        val asset = assets.firstOrNull { it.id == form.assetId } ?: return
+        _state.update { it.copy(unitForm = form.copy(isSaving = true)) }
         viewModelScope.launch {
-            val result = runSafely { repository.markResolved(id, asset.name, asset.status, today) }
+            val result = runSafely { repository.setUnit(asset, form.number, form.status, form.note.trim(), today()) }
             _state.update {
-                it.copy(message = result.exceptionOrNull()?.toUserMessage()
-                    ?: "\"${asset.name}\" $done, đang hoạt động lại")
+                result.fold(
+                    onSuccess = { _ -> it.copy(unitForm = null, message = "Đã cập nhật máy #${form.number}") },
+                    onFailure = { e -> it.copy(unitForm = form.copy(isSaving = false, error = e.toUserMessage())) }
+                )
             }
         }
     }
+
+    private fun today() = SimpleDateFormat("dd/MM/yyyy", Locale.ROOT).format(Date())
 
     /* ---------- Xóa ---------- */
 
@@ -255,23 +324,27 @@ class AssetViewModel(
     private fun AssetUiState.withAssets(list: List<Asset>) = copy(
         isLoading = false,
         errorMessage = null,
-        totalQuantity = list.sumOf { it.quantity }.toString(),
-        needFixQuantity = list.filter { it.status != AssetStatus.WORKING }.sumOf { it.quantity }.toString(),
-        rows = list.map { asset ->
-            AssetRowUi(
-                id = asset.id,
-                title = "${asset.name} • ${asset.quantity}",
-                subtitle = listOf(AssetLabels.status(asset.status), asset.location).filter { it.isNotBlank() }.joinToString(" • "),
-                tone = AssetLabels.tone(asset.status),
-                resolveLabel = when (asset.status) {
-                    AssetStatus.BROKEN -> "Đã sửa"
-                    AssetStatus.MAINTENANCE -> "Đã bảo trì"
-                    else -> null
+        totalQuantity = list.sumOf { it.machines.size }.toString(),
+        needFixQuantity = list.sumOf { asset -> asset.machines.count { it.status != AssetStatus.WORKING } }.toString(),
+        groups = AssetCategory.all.mapNotNull { category ->
+            val inGroup = list.filter { (it.category.takeIf { c -> c in AssetCategory.all } ?: AssetCategory.OTHER) == category }
+            if (inGroup.isEmpty()) null else AssetGroupUi(
+                "${AssetLabels.category(category)} (${inGroup.sumOf { it.machines.size }} máy)",
+                inGroup.map { asset ->
+                    AssetRowUi(
+                        id = asset.id,
+                        name = asset.name,
+                        location = asset.location,
+                        summary = AssetLabels.summary(asset.machines),
+                        tone = AssetLabels.tone(AssetUnits.overall(asset.machines)),
+                        unitTones = asset.machines.map { AssetLabels.tone(it.status) }
+                    )
                 }
             )
         },
         ticketChoices = list.map {
-            TicketChoiceUi(it.id, "${it.name} • ${it.quantity}", AssetLabels.status(it.status), AssetLabels.tone(it.status))
+            val overall = AssetUnits.overall(it.machines)
+            TicketChoiceUi(it.id, "${it.name} • ${it.machines.size} máy", AssetLabels.summary(it.machines), AssetLabels.tone(overall))
         }
     )
 
@@ -279,13 +352,21 @@ class AssetViewModel(
         id = id,
         name = name,
         location = location.ifBlank { "Chưa có vị trí" },
-        statusLabel = AssetLabels.status(status),
-        statusTone = AssetLabels.tone(status),
-        lastCheck = "Lần kiểm tra: ${lastMaintenanceDate.ifBlank { "—" }}",
+        summary = AssetLabels.summary(machines),
+        statusTone = AssetLabels.tone(AssetUnits.overall(machines)),
+        lastCheck = "Lần bảo trì gần nhất: ${lastMaintenanceDate.ifBlank { "—" }}",
+        units = machines.map {
+            val mark = when (it.status) {
+                AssetStatus.BROKEN -> "✕"
+                AssetStatus.MAINTENANCE -> "!"
+                else -> "✓"
+            }
+            AssetUnitUi(it.number, AssetLabels.status(it.status), AssetLabels.tone(it.status), mark, it.note)
+        },
         fields = listOf(
             "Loại" to AssetLabels.category(category),
             "Hãng / Model" to brand,
-            "Số lượng" to quantity.toString(),
+            "Số lượng" to machines.size.toString(),
             "Ngày mua" to purchaseDate,
             "Bảo hành" to if (warrantyMonths > 0) "$warrantyMonths tháng" else "",
             "Lịch bảo trì" to nextMaintenanceDate
@@ -298,7 +379,7 @@ class AssetViewModel(
     private fun validate(form: AssetFormUi): String? {
         if (form.name.isBlank()) return "Vui lòng nhập tên máy."
         val quantity = form.quantity.toIntOrNull()
-        if (quantity == null || quantity < 0) return "Số lượng phải là số nguyên ≥ 0."
+        if (quantity == null || quantity !in 1..200) return "Số lượng phải từ 1 đến 200."
         if (form.category !in AssetCategory.all) return "Loại máy không hợp lệ."
         if (form.status !in AssetStatus.all) return "Trạng thái không hợp lệ."
         listOf(

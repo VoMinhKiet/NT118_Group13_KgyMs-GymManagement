@@ -36,9 +36,25 @@ data class OwnedMembershipUi(
     val validity: MembershipValidity,
     val trainerName: String?,
 ) {
-    val totalSessions: Int? get() = pkg?.takeIf { it.type == PackageType.PT && it.sessions > 0 }?.sessions
+    val totalSessions: Int? get() = pkg?.takeIf { it.sessions > 0 }?.sessions
     val usedSessions: Int? get() = membership.sessionsUsed.takeIf { membership.sessionsUsedAvailable && it >= 0 }
     val remainingSessions: Int? get() = totalSessions?.let { total -> usedSessions?.let { (total - it).coerceAtLeast(0) } }
+}
+
+/** Số ngày còn lại tính từ hôm nay (0 = hết hạn hôm nay); null nếu gói không đang chạy. */
+fun OwnedMembershipUi.daysLeft(now: Long): Int? {
+    if (validity != MembershipValidity.Active) return null
+    val end = AppDates.parseDay(membership.endDate) ?: return null
+    return Math.round((end - AppDates.startOfDay(now)) / 86_400_000.0).toInt()
+}
+
+/** Phần thời gian đã trôi qua của gói (0..1); null nếu gói không đang chạy. */
+fun OwnedMembershipUi.elapsedFraction(now: Long): Float? {
+    if (validity != MembershipValidity.Active) return null
+    val start = AppDates.parseDay(membership.startDate) ?: return null
+    val end = AppDates.parseDay(membership.endDate) ?: return null
+    if (end <= start) return 1f
+    return ((AppDates.startOfDay(now) - start).toFloat() / (end - start)).coerceIn(0f, 1f)
 }
 
 data class MembershipUiState(
@@ -53,7 +69,8 @@ data class MembershipUiState(
     val trainersUnavailable: Boolean = false,
     val now: Long = System.currentTimeMillis(),
 ) {
-    val catalog: List<GymPackage> get() = packages.filter { it.isActive && it.type in PackageType.all }.sortedBy { it.name.lowercase() }
+    val catalog: List<GymPackage> get() = packages.filter { it.isActive && it.type in PackageType.all }
+        .sortedWith(compareBy<GymPackage>({ it.type != PackageType.MEMBERSHIP }, { it.price }, { it.name.lowercase() }))
     val owned: List<OwnedMembershipUi> get() = if (uid == null) emptyList() else memberships
         .filter { it.uid == uid }
         .map { membership ->

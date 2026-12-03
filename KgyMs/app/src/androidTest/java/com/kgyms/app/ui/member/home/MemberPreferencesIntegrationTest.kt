@@ -59,7 +59,7 @@ class MemberPreferencesIntegrationTest {
         val restoration = start()
         compose.onNodeWithTag("member_tab_profile").performClick()
         profileAction("action_Settings")
-        compose.onNodeWithText("Giao diện").performScrollTo().performClick()
+        compose.onNodeWithText("Giao diện & ngôn ngữ").performScrollTo().performClick()
         compose.onNodeWithTag("theme_light").performClick()
         compose.onNodeWithTag("language_en").performClick()
         compose.onNodeWithTag("profile_save").performScrollTo().performClick()

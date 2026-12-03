@@ -1,5 +1,8 @@
 package com.kgyms.app.ui.member.profile
 
+import com.kgyms.app.ui.member.benefit.MyInBodyDialog
+import com.kgyms.app.ui.member.trainer.TrainerScheduleScreen
+import com.kgyms.app.viewmodel.trainer.TrainerScheduleViewModel
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -12,7 +15,7 @@ import androidx.compose.ui.platform.testTag
 import com.kgyms.app.ui.member.LocalMemberPreferences
 import com.kgyms.app.ui.member.LocalMemberAvatar
 import com.kgyms.app.ui.member.rememberMemberAvatarState
-import com.kgyms.app.data.mock.MockMemberProfile
+import com.kgyms.app.data.model.EmptyProfile
 import com.kgyms.app.data.model.ProfileUiData
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kgyms.app.viewmodel.profile.ProfileSaveEvent
@@ -27,10 +30,12 @@ import com.kgyms.app.data.local.FitnessGoalPreferences
 import com.kgyms.app.data.repository.UserRepository
 import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.kgyms.app.viewmodel.profile.ChangePasswordViewModel
+import com.kgyms.app.viewmodel.profile.DeleteAccountViewModel
+import com.kgyms.app.viewmodel.membership.MembershipValidity
 import com.kgyms.app.viewmodel.profile.EmailChangeError
 
 internal enum class ProfileDestination {
-    Profile, Membership, MembershipCards, Edit, Goals, Notifications, Settings, Password, Appearance, Privacy, Help, Contact,
+    Profile, Membership, MembershipCards, Edit, Goals, Notifications, Settings, Password, Appearance, Privacy, Help, Contact, Complaint, TrainerSchedule,
 }
 
 /**
@@ -44,7 +49,7 @@ fun ProfileFlow(
     modifier: Modifier = Modifier,
     bottomBar: @Composable () -> Unit = {},
     onLogout: (() -> Unit)? = null,
-    initialProfile: ProfileUiData = MockMemberProfile,
+    initialProfile: ProfileUiData = EmptyProfile,
     membershipScreen: (@Composable (ProfileUiData, () -> Unit) -> Unit)? = null,
     membershipViewModel: MembershipViewModel? = null,
     onPackageCheckout: ((String, GymPackage) -> Unit)? = null,
@@ -80,8 +85,8 @@ private fun ProfileFlowContent(
     var stack by rememberSaveable { mutableStateOf(ProfileDestination.Profile.name) }
     // Tên hiển thị dùng chung qua LocalMemberAvatar (khởi tạo từ initialProfile.name).
     var email by rememberSaveable { mutableStateOf(initialProfile.email) }
-    var phone by rememberSaveable { mutableStateOf(account?.user?.phone ?: "0901 234 567") }
-    var birthday by rememberSaveable { mutableStateOf(account?.user?.birthday ?: "01/04/1998") }
+    var phone by rememberSaveable { mutableStateOf(account?.user?.phone ?: "") }
+    var birthday by rememberSaveable { mutableStateOf(account?.user?.birthday ?: "") }
     LaunchedEffect(profileState.user) {
         if (account == null) profileState.user?.let { user ->
             if (user.fullName.isNotBlank()) avatar.name = user.fullName
@@ -97,7 +102,7 @@ private fun ProfileFlowContent(
     val dark = sharedPreferences?.dark ?: standaloneDark
     val language = sharedPreferences?.language ?: standaloneLanguage
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
-    var showDeletionHelp by rememberSaveable { mutableStateOf(false) }
+    var showDeleteAccount by rememberSaveable { mutableStateOf(false) }
     var message by rememberSaveable { mutableStateOf<String?>(null) }
     val holder = key(account?.uid) { rememberSaveableStateHolder() }
     var savingEmail by remember(account?.uid) { mutableStateOf(false) }
@@ -118,12 +123,20 @@ private fun ProfileFlowContent(
         if (target != destination) stack += "|${target.name}"
     }
     val back: () -> Unit = { if ('|' in stack) stack = stack.substringBeforeLast('|') }
+    // Chuyển giữa các tab trợ giúp: quay lại nếu vừa từ đó sang, còn không thì thay tab, không chồng thêm.
+    val openSupportTab: (ProfileDestination) -> Unit = { target ->
+        when {
+            stack.substringBeforeLast('|').substringAfterLast('|') == target.name -> back()
+            destination == ProfileDestination.Help -> navigate(target)
+            else -> stack = stack.substringBeforeLast('|') + "|${target.name}"
+        }
+    }
     BackHandler(enabled = '|' in stack) { if (!savingEmail && !savingGoals && account?.saving != true) back() }
 
     ProfileAppearance(dark, language) {
         val signedOut = profileText("Bạn chưa đăng nhập.", "You are signed out.")
-        val savedProfile = profileText("Đã cập nhật hồ sơ mẫu trong phiên này. Chưa lưu vào cơ sở dữ liệu.", "Sample profile updated for this session. Nothing was saved to a database.")
-        val savedGoals = profileText("Đã lưu mục tiêu mẫu trong phiên này.", "Sample goals saved for this session.")
+        val savedProfile = profileText("Đã cập nhật hồ sơ trong phiên này. Chưa lưu vào cơ sở dữ liệu.", "Profile updated for this session. Nothing was saved to a database.")
+        val savedGoals = profileText("Đã lưu mục tiêu trong phiên này.", "Goals saved for this session.")
         val savedRemote = profileText("Đã lưu thông tin cá nhân.", "Personal information saved.")
         LaunchedEffect(profileState.saveEvent) {
             when (val event = profileState.saveEvent) {
@@ -151,11 +164,20 @@ private fun ProfileFlowContent(
             }
             profileViewModel?.consumeSaveEvent()
         }
+        val trainerUid = com.kgyms.app.ui.member.LocalMemberAccount.current?.uid
+        val trainerModel = trainerUid?.let {
+            androidx.lifecycle.viewmodel.compose.viewModel<TrainerScheduleViewModel>(key = "trainer:$it") { TrainerScheduleViewModel(it) }
+        }
+        val isTrainer = trainerModel?.state?.collectAsState()?.value?.isTrainer == true
+        var showInBody by rememberSaveable { mutableStateOf(false) }
+        if (showInBody && trainerUid != null) MyInBodyDialog(trainerUid) { showInBody = false }
         androidx.compose.foundation.layout.Box(modifier) {
             holder.SaveableStateProvider(destination.name) {
                 when (destination) {
                     ProfileDestination.Profile -> ProfileScreen(
                         profile = profile, avatarUri = avatarUri, bottomBar = bottomBar, membershipState = membershipState,
+                        isTrainer = isTrainer,
+                        onInBody = trainerUid?.let { { showInBody = true } },
                         onAction = { action ->
                             when (action) {
                                 ProfileAction.Membership -> navigate(ProfileDestination.Membership)
@@ -164,11 +186,13 @@ private fun ProfileFlowContent(
                                 ProfileAction.NotificationSettings -> navigate(ProfileDestination.Notifications)
                                 ProfileAction.Settings -> navigate(ProfileDestination.Settings)
                                 ProfileAction.HelpAndSupport -> navigate(ProfileDestination.Help)
+                                ProfileAction.TrainerSchedule -> navigate(ProfileDestination.TrainerSchedule)
                                 ProfileAction.Logout -> if (onLogout != null) confirmLogout = true else
                                     run { message = signedOut }
                             }
                         },
                     )
+                    ProfileDestination.TrainerSchedule -> if (trainerModel != null) TrainerScheduleScreen(trainerUid, trainerModel, back)
                     ProfileDestination.Membership -> if (membershipScreen != null) membershipScreen(profile, back)
                     else MemberMembershipRoute(membershipModel, membershipState, back, onPackageCheckout)
                     ProfileDestination.MembershipCards -> MemberMembershipRoute(membershipModel, membershipState, back, null, ownedOnly = true)
@@ -249,8 +273,8 @@ private fun ProfileFlowContent(
                             }
                         },
                     )
-                    ProfileDestination.Notifications -> NotificationSettingsScreen(back, account?.uid)
-                    ProfileDestination.Settings -> SettingsScreen(dark, language, back, navigate) { showDeletionHelp = true }
+                    ProfileDestination.Notifications -> NotificationSettingsScreen(back, account?.uid) { ProfileNotificationInbox(account?.uid) }
+                    ProfileDestination.Settings -> SettingsScreen(dark, language, back, navigate) { showDeleteAccount = true }
                     ProfileDestination.Password -> ChangePasswordScreen(back, onMessage = { message = it },
                         viewModel = viewModel<ChangePasswordViewModel>(key = "profile-password-${account?.uid.orEmpty()}"))
                     ProfileDestination.Appearance -> ThemeLanguageScreen(dark, language, back) { nextDark, nextLanguage ->
@@ -260,30 +284,36 @@ private fun ProfileFlowContent(
                         message = if (nextLanguage == "vi") "Đã áp dụng giao diện và ngôn ngữ." else "Appearance and language applied."
                     }
                     ProfileDestination.Privacy -> PrivacyScreen(back)
-                    ProfileDestination.Help -> HelpFaqScreen(back) {
-                        if (stack.substringBeforeLast('|').substringAfterLast('|') == ProfileDestination.Contact.name) back()
-                        else navigate(ProfileDestination.Contact)
-                    }
-                    ProfileDestination.Contact -> ContactSupportScreen(back, {
-                        if (stack.substringBeforeLast('|').substringAfterLast('|') == ProfileDestination.Help.name) back()
-                        else navigate(ProfileDestination.Help)
-                    }, onMessage = { message = it })
+                    ProfileDestination.Help -> HelpFaqScreen(
+                        back,
+                        onContact = { openSupportTab(ProfileDestination.Contact) },
+                        onComplaint = { openSupportTab(ProfileDestination.Complaint) },
+                    )
+                    ProfileDestination.Contact -> ContactSupportScreen(
+                        back,
+                        onFaq = { openSupportTab(ProfileDestination.Help) },
+                        onMessage = { message = it },
+                        onComplaint = { openSupportTab(ProfileDestination.Complaint) },
+                    )
+                    ProfileDestination.Complaint -> MemberComplaintScreen(
+                        back,
+                        onFaq = { openSupportTab(ProfileDestination.Help) },
+                        onContact = { openSupportTab(ProfileDestination.Contact) },
+                    )
                 }
             }
         }
-        if (showDeletionHelp) {
-            AlertDialog(
-                onDismissRequest = { showDeletionHelp = false },
-                title = { Text(profileText("Trợ giúp xóa tài khoản", "Account deletion help")) },
-                text = { Text(profileText("Chưa thể xóa tài khoản trong ứng dụng. Liên hệ hỗ trợ để hỏi về quy trình.",
-                    "Account deletion is unavailable in the app. Contact support to ask about the process.")) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        showDeletionHelp = false
-                        navigate(ProfileDestination.Contact)
-                    }, modifier = Modifier.testTag("profile_deletion_contact")) { Text(profileText("Liên hệ", "Contact support")) }
+        if (showDeleteAccount) {
+            DeleteAccountDialog(
+                hasActivePackage = membershipState.owned.any {
+                    it.validity == MembershipValidity.Active || it.validity == MembershipValidity.NotStarted || it.validity == MembershipValidity.Frozen
                 },
-                dismissButton = { TextButton(onClick = { showDeletionHelp = false }) { Text(profileText("Đóng", "Close")) } },
+                onDismiss = { showDeleteAccount = false },
+                onDeleted = {
+                    showDeleteAccount = false
+                    onLogout?.invoke()
+                },
+                viewModel = viewModel<DeleteAccountViewModel>(key = "profile-delete-${account?.uid.orEmpty()}"),
             )
         }
         if (confirmLogout && onLogout != null) {

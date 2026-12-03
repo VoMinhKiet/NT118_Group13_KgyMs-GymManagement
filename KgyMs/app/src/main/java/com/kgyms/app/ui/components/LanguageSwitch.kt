@@ -16,7 +16,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kgyms.app.ui.localization.LocalAppLanguage
-import com.kgyms.app.ui.theme.PrimaryPurple
 
 /**
  * Switch chọn ngôn ngữ: EN (tắt) ⇄ VI (bật). Lấy ngôn ngữ và hàm đổi từ LocalAppLanguage;
@@ -49,10 +48,10 @@ fun LanguageSwitch(modifier: Modifier = Modifier) {
                     contentDescription = if (vietnamese) "Ngôn ngữ: Tiếng Việt" else "Language: English"
                 },
             colors = SwitchDefaults.colors(
-                checkedTrackColor = PrimaryPurple,
-                uncheckedTrackColor = PrimaryPurple.copy(alpha = 0.35f),
+                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                uncheckedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                 uncheckedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                uncheckedBorderColor = PrimaryPurple.copy(alpha = 0f),
+                uncheckedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0f),
             )
         )
         Text(

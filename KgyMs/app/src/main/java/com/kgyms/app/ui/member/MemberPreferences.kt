@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.member
 
+import com.kgyms.app.ui.theme.LocalSetDarkTheme
+import androidx.compose.foundation.isSystemInDarkTheme
 import android.content.Context
 import android.app.Activity
 import androidx.compose.runtime.*
@@ -30,7 +32,11 @@ internal fun rememberMemberPreferences(accountUid: String? = null, planTarget: I
     val context = LocalContext.current.applicationContext
     val storage = remember(context) { context.getSharedPreferences(LanguageRepository.PREFS_NAME, Context.MODE_PRIVATE) }
     val appLanguage = com.kgyms.app.ui.localization.LocalAppLanguage.current
-    var dark by rememberSaveable { mutableStateOf(storage.getBoolean("dark", true)) }
+    var chosenDark by rememberSaveable {
+        mutableStateOf(if (storage.contains("dark")) storage.getBoolean("dark", true) else null)
+    }
+    val dark = chosenDark ?: isSystemInDarkTheme()
+    val setAppTheme = LocalSetDarkTheme.current
     var language by rememberSaveable {
         mutableStateOf(
             LanguageRepository.normalize(
@@ -80,13 +86,16 @@ internal fun rememberMemberPreferences(accountUid: String? = null, planTarget: I
         }
     }
     return MemberPreferences(dark, language, target, { nextDark, nextLanguage ->
-        dark = nextDark
+        // Chỉ ghi nhớ khi người dùng thật sự đổi giao diện; đổi mỗi ngôn ngữ thì vẫn theo thiết bị.
+        val themeChanged = nextDark != dark
+        if (themeChanged) chosenDark = nextDark
         language = LanguageRepository.normalize(nextLanguage)
         appLanguage.onLanguageChange?.invoke(language)
         storage.edit()
-            .putBoolean("dark", dark)
+            .apply { if (themeChanged) putBoolean("dark", nextDark) }
             .putString(LanguageRepository.KEY_LANGUAGE, language)
             .apply()
+        if (themeChanged) setAppTheme?.invoke(nextDark)
     }, { next ->
         explicitTarget = next.coerceIn(1, 7)
         storage.edit().putInt(targetKey, explicitTarget).commit()

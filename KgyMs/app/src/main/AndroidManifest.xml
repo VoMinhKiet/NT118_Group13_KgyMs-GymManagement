@@ -2,12 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <uses-feature
-        android:name="android.hardware.telephony"
-        android:required="false" />
-
-    <uses-permission android:name="android.permission.CALL_PHONE" />
-
     <!-- Quét QR điểm danh tại gym -->
     <uses-feature
         android:name="android.hardware.camera"
@@ -17,6 +11,9 @@
 
     <!-- Gọi server KgyMs (tạo hoá đơn, điểm danh, đối soát) -->
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Hiện thông báo ngoài điện thoại (Android 13+ phải được người dùng cho phép) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"
@@ -41,6 +38,19 @@
             </intent-filter>
 
         </activity>
+
+        <!-- Nhận push FCM (data message) và hiện thông báo theo công tắc trong Cài đặt → Thông báo -->
+        <service
+            android:name=".push.KgyMsMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_kgyms" />
 
     </application>
 

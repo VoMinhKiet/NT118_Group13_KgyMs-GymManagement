@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminOutlinedButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -97,17 +97,14 @@ private fun ReconciliationCard(row: ReconciliationRowUi, onResolve: () -> Unit, 
             Text(row.meta, color = AdminColors.TextDark, fontSize = 11.sp)
             if (row.resolutionLine.isNotBlank()) Text(row.resolutionLine, color = AdminTone.Positive.color, fontSize = 12.sp)
         }
-        Row {
-            if (row.isOpen) {
-                TextButton(onClick = onResolve, modifier = Modifier.testTag("reconciliation_resolve_${row.id}")) {
-                    Text("Xử lý", color = AdminColors.Primary, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            if (row.paymentId.isNotBlank() && row.invoiceLine.isNotBlank() && !row.invoiceLine.contains("không tồn tại")) {
-                TextButton(onClick = onOpenInvoice) {
-                    Text("Xem hoá đơn", color = AdminColors.TextSecondary)
-                }
-            }
+        val hasInvoice = row.paymentId.isNotBlank() && row.invoiceLine.isNotBlank() && !row.invoiceLine.contains("không tồn tại")
+        if (row.isOpen) {
+            Spacer(modifier = Modifier.height(10.dp))
+            AdminPrimaryButton("Xử lý", onClick = onResolve, tag = "reconciliation_resolve_${row.id}")
+        }
+        if (hasInvoice) {
+            Spacer(modifier = Modifier.height(8.dp))
+            AdminOutlinedButton("Xem hoá đơn", onClick = onOpenInvoice)
         }
     }
 }

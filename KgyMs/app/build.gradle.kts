@@ -14,6 +14,12 @@ require(!(personalPlanEmulatorTests && memberIntegrationEmulatorTests)) {
 android {
     namespace = "com.kgyms.app"
 
+    // Dữ liệu giả dùng chung cho unit test và UI test, không nằm trong app.
+    sourceSets {
+        getByName("test").kotlin.directories.add("src/sharedTest/java")
+        getByName("androidTest").kotlin.directories.add("src/sharedTest/java")
+    }
+
     compileSdk {
         version = release(37)
     }
@@ -104,6 +110,9 @@ dependencies {
 
     // Firebase Realtime Database
     implementation(libs.firebase.database)
+
+    // Firebase Cloud Messaging: nhận push thanh toán, nhắc hết hạn, tin phòng tập
+    implementation(libs.firebase.messaging)
 
     // Firebase Storage
 

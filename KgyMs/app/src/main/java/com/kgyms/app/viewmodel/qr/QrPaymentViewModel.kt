@@ -64,7 +64,11 @@ data class QrPaymentDetailUi(
     /** "HH:mm dd/MM" hạn chuyển khoản; rỗng nếu hoá đơn không có hạn. */
     val expiresAtLabel: String = "",
     /** Hoá đơn còn `pending` nhưng đã quá hạn: không tự kích hoạt nữa. */
-    val isExpired: Boolean = false
+    val isExpired: Boolean = false,
+    /** Mốc hết hạn (epoch millis) để đếm ngược; 0 nếu không có hạn. */
+    val expiresAt: Long = 0,
+    /** Hội viên đã bấm "Xác nhận thanh toán" để xem vé; trước đó vẫn ở màn mã QR dù đã nhận tiền. */
+    val showTicket: Boolean = false
 ) {
     val bankName: String get() = PaymentReceiver.BANK_NAME
     val accountNo: String get() = PaymentReceiver.ACCOUNT_NO
@@ -75,7 +79,7 @@ data class QrPaymentDetailUi(
 }
 
 /** Thông báo một lần; màn hình tự dịch sang vi/en. */
-enum class QrPaymentMessage { Cancelled, NotLoggedIn }
+enum class QrPaymentMessage { Cancelled, NotLoggedIn, NotReceivedYet }
 
 data class QrPaymentUiState(
     val isLive: Boolean = false,
@@ -109,6 +113,8 @@ class QrPaymentViewModel(
     private var payments: List<Payment> = emptyList()
     private var memberships: Map<String, Membership> = emptyMap()
     private var openPaymentId: String? = null
+    /** Hoá đơn đã được bấm xác nhận để chuyển sang vé. */
+    private var ticketPaymentId: String? = null
     /** Gói được yêu cầu mở sẵn (vd vé ngày từ màn điểm danh) khi danh sách chưa tải xong. */
     private var requestedPackageId: String? = null
 
@@ -191,9 +197,27 @@ class QrPaymentViewModel(
         _state.update { it.recompute() }
     }
 
+    /** Mở thẳng vé của hoá đơn đã trả (từ thông báo); chưa trả thì hiện hoá đơn đang chờ. */
+    fun openTicket(paymentId: String) {
+        openPaymentId = paymentId
+        ticketPaymentId = paymentId
+        _state.update { if (it.isLoading) it else it.recompute() }
+    }
+
     fun closePayment() {
         openPaymentId = null
         _state.update { it.copy(confirmCancel = false).recompute() }
+    }
+
+    /** Chỉ chuyển sang vé khi server (hoặc admin) đã ghi nhận tiền; app không tự đánh dấu đã trả. */
+    fun confirmPayment() {
+        val detail = _state.value.detail ?: return
+        if (detail.isPaid) {
+            ticketPaymentId = detail.paymentId
+            _state.update { it.copy(confirmCancel = false).recompute() }
+        } else if (detail.isPending) {
+            _state.update { it.copy(message = QrPaymentMessage.NotReceivedYet) }
+        }
     }
 
     fun requestCancel() = _state.update { if (it.detail?.isPending == true) it.copy(confirmCancel = true) else it }
@@ -252,10 +276,14 @@ class QrPaymentViewModel(
                     packageName = packageName(pay, packageById),
                     amountLabel = vnd(pay.amount),
                     transferContent = PaymentReceiver.transferContent(pay.id),
-                    qrPayload = if (pay.status == PaymentStatus.PENDING && !expired && pay.amount > 0)
+                    // Đã trả nhưng chưa bấm xác nhận thì vẫn giữ mã (màn hình làm mờ dưới dấu ✓).
+                    qrPayload = if (pay.amount > 0 && !expired &&
+                        (pay.status == PaymentStatus.PENDING || pay.status == PaymentStatus.PAID && ticketPaymentId != pay.id))
                         runCatching { repository.qrPayload(pay) }.getOrDefault("") else "",
                     expiresAtLabel = if (pay.expiresAt > 0) SimpleDateFormat("HH:mm dd/MM", Locale.ROOT).format(Date(pay.expiresAt)) else "",
                     isExpired = expired,
+                    expiresAt = pay.expiresAt,
+                    showTicket = pay.status == PaymentStatus.PAID && ticketPaymentId == pay.id,
                     status = pay.status,
                     createdAt = pay.createdAt,
                     paidAt = pay.paidAt,

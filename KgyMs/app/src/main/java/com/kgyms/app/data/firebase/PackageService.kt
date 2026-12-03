@@ -76,7 +76,9 @@ class PackageService(
         "type" to type,
         "price" to price,
         "durationDays" to durationDays,
-        "sessions" to if (type == PackageType.PT) sessions else 0,
+        "sessions" to sessions,
+        "freezeDays" to freezeDays,
+        "inbodyPerMonth" to inbodyPerMonth,
         "trainerUid" to if (type == PackageType.PT) trainerUid else "",
         "isActive" to isActive,
         "benefits" to benefits
@@ -92,7 +94,9 @@ class PackageService(
         sessions = (child("sessions").value as? Number)?.toInt() ?: 0,
         trainerUid = child("trainerUid").value?.toString().orEmpty(),
         isActive = child("isActive").value == true,
-        benefits = child("benefits").children.mapNotNull { it.value?.toString() }.filter { it.isNotBlank() }
+        benefits = child("benefits").children.mapNotNull { it.value?.toString() }.filter { it.isNotBlank() },
+        freezeDays = (child("freezeDays").value as? Number)?.toInt() ?: 0,
+        inbodyPerMonth = (child("inbodyPerMonth").value as? Number)?.toInt() ?: 0
     )
 
     private fun <T> DatabaseReference.observe(map: (DataSnapshot) -> T): Flow<T> = callbackFlow {

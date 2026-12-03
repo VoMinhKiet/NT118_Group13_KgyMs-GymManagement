@@ -1,5 +1,8 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminIcons
+import com.kgyms.app.ui.admin.components.AdminConfirmSheet
+import com.kgyms.app.ui.admin.components.AdminInsight
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,11 +14,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -69,14 +70,20 @@ fun InvoiceScreen(
     AdminMessageEffect(state.message, viewModel::onMessageShown)
     OpenInvoiceEffect(state.openedInvoice, viewModel::onOpenedInvoiceHandled, onReceiptClick)
 
-    AdminPage {
+    AdminPage(fabText = "Tạo hóa đơn", onFab = { viewModel.openDeskForm() }, fabTag = "invoice_desk_button") {
         AdminStatRow { cell ->
             AdminStatCard("Chờ xác nhận", state.pendingCount, modifier = cell, caption = state.pendingTotal, tone = AdminTone.Warning)
             AdminStatCard("Đã thu tháng này", state.paidThisMonth, modifier = cell, caption = state.paidToday, tone = AdminTone.Positive)
         }
+        if (!state.isLoading && state.errorMessage == null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            if (state.pendingRows.isEmpty()) AdminInsight("Không có hóa đơn nào chờ bạn xác nhận.", tone = AdminTone.Positive)
+            else AdminInsight(
+                "Còn ${state.pendingRows.size} hóa đơn chờ. Kiểm tra đã nhận tiền rồi bấm \"Đã nhận tiền\".",
+                tone = AdminTone.Warning
+            )
+        }
         Spacer(modifier = Modifier.height(12.dp))
-        AdminPrimaryButton("Tạo hóa đơn tại quầy", onClick = { viewModel.openDeskForm() }, tag = "invoice_desk_button")
-        Spacer(modifier = Modifier.height(8.dp))
         AdminOutlinedButton("Lịch sử giao dịch", onClick = onTransactionClick)
         Spacer(modifier = Modifier.height(8.dp))
         AdminOutlinedButton("Đối soát ngân hàng", onClick = onReconciliationClick, tag = "invoice_reconciliation_button")
@@ -137,22 +144,22 @@ fun TransactionsScreen(
 /** Thẻ hoá đơn: bấm để xem biên lai; [onConfirm] != null thì có nút xác nhận nhanh. */
 @Composable
 private fun TransactionCard(row: TransactionRowUi, onOpen: () -> Unit, onConfirm: (() -> Unit)?) {
-    AdminCard(onClick = onOpen, modifier = Modifier.testTag("transaction_${row.invoice}")) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(row.title, color = AdminColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text(row.subtitle, color = AdminColors.TextSecondary, fontSize = 12.sp)
-                Text(row.meta, color = AdminColors.TextDark, fontSize = 11.sp)
+    AdminListRow(
+        title = row.title,
+        subtitle = row.subtitle,
+        meta = row.meta,
+        tone = row.tone,
+        trailingText = row.statusLabel,
+        showChevron = false,
+        icon = AdminIcons.Receipt,
+        modifier = Modifier.testTag("transaction_${row.invoice}"),
+        onClick = onOpen,
+        actions = if (onConfirm != null && row.canConfirm) {
+            {
+                AdminPrimaryButton("Đã nhận tiền", onClick = onConfirm, tag = "transaction_confirm_${row.invoice}")
             }
-            AdminBadge(row.statusLabel, row.tone)
-        }
-        if (onConfirm != null && row.canConfirm) {
-            Spacer(modifier = Modifier.height(4.dp))
-            TextButton(onClick = onConfirm, modifier = Modifier.testTag("transaction_confirm_${row.invoice}")) {
-                Text("Đã nhận tiền", color = AdminColors.Primary, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
+        } else null
+    )
 }
 
 /* ============================ BIÊN LAI ============================ */
@@ -268,48 +275,31 @@ private fun OpenInvoiceEffect(invoice: String?, onHandled: () -> Unit, onOpen: (
 private fun BillingDialogs(state: BillingUiState, viewModel: BillingViewModel) {
     state.confirmInvoice?.let { invoice ->
         val receipt = state.receipts[invoice]
-        AlertDialog(
-            onDismissRequest = viewModel::dismissConfirm,
-            containerColor = AdminColors.Surface,
-            title = { Text("Xác nhận đã nhận tiền?", color = AdminColors.TextPrimary) },
-            text = {
-                Text(
-                    "Chỉ xác nhận khi đã nhận đủ ${receipt?.amount.orEmpty()} cho hoá đơn $invoice " +
-                        "(chuyển khoản vào ${PaymentReceiver.BANK_NAME} ${PaymentReceiver.ACCOUNT_NO} với nội dung " +
-                        "\"${PaymentReceiver.transferContent(invoice)}\", hoặc tiền mặt tại quầy). " +
-                        "Gói của hội viên sẽ được kích hoạt và hội viên nhận thông báo.",
-                    color = AdminColors.TextSecondary
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = viewModel::confirmPaid, enabled = !state.isWorking, modifier = Modifier.testTag("billing_confirm_ok")) {
-                    Text(if (state.isWorking) "Đang xác nhận…" else "Xác nhận", color = AdminColors.Primary, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::dismissConfirm, enabled = !state.isWorking) {
-                    Text("Hủy", color = AdminColors.TextSecondary)
-                }
-            }
+        AdminConfirmSheet(
+            title = "Xác nhận đã nhận tiền?",
+            message = "Chỉ xác nhận khi đã nhận đủ ${receipt?.amount.orEmpty()} cho hoá đơn $invoice " +
+                "(chuyển khoản vào ${PaymentReceiver.BANK_NAME} ${PaymentReceiver.ACCOUNT_NO} với nội dung " +
+                "\"${PaymentReceiver.transferContent(invoice)}\", hoặc tiền mặt tại quầy). " +
+                "Gói của hội viên sẽ được kích hoạt và hội viên nhận thông báo.",
+            confirmText = if (state.isWorking) "Đang xác nhận…" else "Xác nhận",
+            onConfirm = viewModel::confirmPaid,
+            onDismiss = viewModel::dismissConfirm,
+            enabled = !state.isWorking,
+            confirmTag = "billing_confirm_ok"
         )
     }
 
     state.cancelInvoice?.let { invoice ->
-        AlertDialog(
-            onDismissRequest = viewModel::dismissCancel,
-            containerColor = AdminColors.Surface,
-            title = { Text("Huỷ hoá đơn $invoice?", color = AdminColors.TextPrimary) },
-            text = { Text("Hoá đơn và gói đăng ký kèm theo sẽ chuyển sang \"Đã huỷ\".", color = AdminColors.TextSecondary) },
-            confirmButton = {
-                TextButton(onClick = viewModel::cancelInvoice, enabled = !state.isWorking, modifier = Modifier.testTag("billing_cancel_ok")) {
-                    Text(if (state.isWorking) "Đang huỷ…" else "Huỷ hoá đơn", color = AdminTone.Critical.color, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::dismissCancel, enabled = !state.isWorking) {
-                    Text("Giữ lại", color = AdminColors.TextSecondary)
-                }
-            }
+        AdminConfirmSheet(
+            title = "Huỷ hoá đơn $invoice?",
+            message = "Hoá đơn và gói đăng ký kèm theo sẽ chuyển sang \"Đã huỷ\".",
+            confirmText = if (state.isWorking) "Đang huỷ…" else "Huỷ hoá đơn",
+            onConfirm = viewModel::cancelInvoice,
+            onDismiss = viewModel::dismissCancel,
+            tone = AdminTone.Critical,
+            dismissText = "Giữ lại",
+            enabled = !state.isWorking,
+            confirmTag = "billing_cancel_ok"
         )
     }
 

@@ -1,5 +1,7 @@
 package com.kgyms.app.data.repository
 
+import com.kgyms.app.data.server.KgyMsServerService
+import com.kgyms.app.data.model.TrainerOption
 import com.kgyms.app.data.firebase.MemberService
 import com.kgyms.app.data.firebase.PackageService
 import com.kgyms.app.data.firebase.PaymentService
@@ -59,6 +61,19 @@ class MemberRepository(
             ActivityLogAction.ACCOUNT,
             if (locked) "khoá tài khoản ${member.displayName}" else "mở khoá tài khoản ${member.displayName}"
         )
+    }
+
+    suspend fun trainers(): List<TrainerOption> = packageService.getTrainers()
+
+    suspend fun assignTrainer(membershipId: String, trainer: TrainerOption, member: String, packageName: String) {
+        memberService.setMembershipTrainer(membershipId, trainer.uid)
+        releaseStaleBookings()
+        activityLogRepository.log(ActivityLogAction.MEMBERSHIP, "gán PT ${trainer.name} cho $member ($packageName)")
+    }
+
+    /** Huỷ lịch hẹn của PT cũ. Lỗi server không làm hỏng việc phân công vừa lưu. */
+    private suspend fun releaseStaleBookings() {
+        runCatching { KgyMsServerService().releaseBookings() }
     }
 
     private fun <T> Flow<List<T>>.orEmpty(): Flow<List<T>> = onStart { emit(emptyList()) }.catch { emit(emptyList()) }

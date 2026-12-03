@@ -41,7 +41,113 @@ class KgyMsServerService(
     /** POST /check-in: xử lý mã QR điểm danh; trả nguyên JSON kết quả. */
     suspend fun checkIn(code: String): JSONObject = post("/check-in", JSONObject().put("code", code))
 
+    /** POST /push/token: gắn token FCM của máy này với tài khoản đang đăng nhập. */
+    suspend fun registerPushToken(token: String) {
+        post("/push/token", JSONObject().put("token", token))
+    }
+
+    /** POST /push/token/remove: máy này thôi nhận push của tài khoản đang đăng nhập. */
+    suspend fun unregisterPushToken(token: String) {
+        post("/push/token/remove", JSONObject().put("token", token))
+    }
+
+    /** POST /account/delete: xóa tài khoản đang đăng nhập (phải vừa xác thực lại). */
+    suspend fun deleteAccount() {
+        post("/account/delete", JSONObject())
+    }
+
+    /** POST /bookings: gửi yêu cầu hẹn PT. */
+    suspend fun createBooking(membershipId: String, scheduledAt: Long, note: String) {
+        post("/bookings", JSONObject().put("membershipId", membershipId).put("scheduledAt", scheduledAt).put("note", note))
+    }
+
+    /** POST /bookings/:id/cancel */
+    suspend fun cancelBooking(bookingId: String) {
+        post("/bookings/$bookingId/cancel", JSONObject())
+    }
+
+    /** POST /bookings/:id/respond: đồng ý hoặc không đồng ý giờ PT đề xuất. */
+    suspend fun respondBooking(bookingId: String, accept: Boolean) {
+        post("/bookings/$bookingId/respond", JSONObject().put("accept", accept))
+    }
+
+    /* ============================ QUYỀN LỢI GÓI ============================ */
+
+    /** POST /inbody: kết quả InBody của chính mình. */
+    suspend fun myInbody(): JSONObject = post("/inbody", JSONObject())
+
+    suspend fun memberInbody(uid: String): JSONObject = post("/admin/inbody/$uid/list", JSONObject())
+
+    suspend fun addInbody(uid: String, weightKg: Double, bodyFatPct: Double, muscleKg: Double, note: String) {
+        post("/admin/inbody/$uid", JSONObject().put("weightKg", weightKg).put("bodyFatPct", bodyFatPct)
+            .put("muscleKg", muscleKg).put("note", note))
+    }
+
+    suspend fun setFreeze(membershipId: String, freeze: Boolean) {
+        post("/admin/memberships/$membershipId/freeze", JSONObject().put("freeze", freeze))
+    }
+
+    suspend fun coaching(conversationId: String): JSONObject = post("/coaching/$conversationId/get", JSONObject())
+
+    suspend fun savePlan(conversationId: String, text: String) {
+        post("/coaching/$conversationId/plan", JSONObject().put("text", text))
+    }
+
+    suspend fun addProgress(conversationId: String, note: String, weightKg: Double) {
+        post("/coaching/$conversationId/progress", JSONObject().put("note", note).put("weightKg", weightKg))
+    }
+
+    /* ============================ CHAT ============================ */
+
+    /** POST /chat/:id/open: mở cuộc trò chuyện; trả true nếu còn gửi được. */
+    suspend fun openChat(conversationId: String): Boolean = post("/chat/$conversationId/open", JSONObject()).optBoolean("canSend")
+
+    /** POST /chat/:id/messages. [type]: text | image | video. */
+    suspend fun sendChatMessage(conversationId: String, type: String, text: String, url: String) {
+        post("/chat/$conversationId/messages", JSONObject().put("type", type).put("text", text).put("url", url))
+    }
+
+    /** POST /chat/:id/read */
+    suspend fun markChatRead(conversationId: String) {
+        post("/chat/$conversationId/read", JSONObject())
+    }
+
+    /* ============================ HUẤN LUYỆN VIÊN ============================ */
+
+    /** POST /trainer/overview: lịch hẹn và học viên của PT đang đăng nhập. */
+    suspend fun trainerOverview(): JSONObject = post("/trainer/overview", JSONObject())
+
+    /** POST /trainer/bookings/:uid/:id. [action]: confirm | reject | propose | complete | absent. */
+    suspend fun trainerDecide(uid: String, bookingId: String, action: String, reason: String, proposedAt: Long) {
+        val body = JSONObject().put("action", action).put("reason", reason)
+        if (proposedAt > 0) body.put("proposedAt", proposedAt)
+        post("/trainer/bookings/$uid/$bookingId", body)
+    }
+
     /* ============================ ADMIN ============================ */
+
+    /** POST /admin/bookings/release: huỷ lịch sắp tới của PT đã nghỉ hoặc bị đổi. */
+    suspend fun releaseBookings() {
+        post("/admin/bookings/release", JSONObject())
+    }
+
+    /** POST /admin/bookings/:uid/:id. [action]: confirm | reject | complete | absent | revert. */
+    suspend fun decideBooking(uid: String, bookingId: String, action: String, reason: String) {
+        post("/admin/bookings/$uid/$bookingId", JSONObject().put("action", action).put("reason", reason))
+    }
+
+    /**
+     * POST /admin/push: nhờ server push cho các thông báo vừa ghi vào notifications/{uid}/{id}.
+     * [targets] là các cặp (uid người nhận, id thông báo).
+     */
+    suspend fun pushNotifications(targets: List<Pair<String, String>>) {
+        if (targets.isEmpty()) return
+        targets.chunked(MAX_PUSH_BATCH).forEach { batch ->
+            val items = org.json.JSONArray()
+            batch.forEach { (uid, id) -> items.put(JSONObject().put("uid", uid).put("id", id)) }
+            post("/admin/push", JSONObject().put("notifications", items))
+        }
+    }
 
     /** POST /admin/reconciliation/:id/resolve. [action]: activate | refunded | ignored. */
     suspend fun resolveReconciliation(id: String, action: String, paymentId: String?, note: String) {
@@ -95,6 +201,7 @@ class KgyMsServerService(
     companion object {
         /** Server deploy trên Vercel (Root Directory = server). */
         const val BASE_URL = "https://nt-118-group13-kgy-ms-gym-managemen.vercel.app"
+        private const val MAX_PUSH_BATCH = 500
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 25_000
     }

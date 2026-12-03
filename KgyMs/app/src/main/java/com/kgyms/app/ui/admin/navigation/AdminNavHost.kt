@@ -1,14 +1,20 @@
 package com.kgyms.app.ui.admin.navigation
 
+import androidx.compose.material3.MaterialTheme
+import com.kgyms.app.ui.admin.components.AdminPrimaryButton
+import com.kgyms.app.ui.admin.components.AdminKeyValueRow
+import com.kgyms.app.ui.admin.components.AdminCard
+import com.kgyms.app.ui.admin.components.AdminConfirmSheet
+import com.kgyms.app.ui.admin.components.AdminSheet
+import com.kgyms.app.viewmodel.admin.AdminAccountViewModel
+import androidx.compose.runtime.collectAsState
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -25,6 +31,7 @@ import com.kgyms.app.ui.admin.components.AdminBottomBar
 import com.kgyms.app.ui.admin.components.AdminColors
 import com.kgyms.app.ui.admin.components.AdminTopBar
 import com.kgyms.app.ui.admin.screens.ActivityLogsScreen
+import com.kgyms.app.ui.admin.screens.ExerciseVideoScreen
 import com.kgyms.app.ui.admin.screens.AssetDetailScreen
 import com.kgyms.app.ui.admin.screens.AssetScreen
 import com.kgyms.app.ui.admin.screens.ComplaintDetailScreen
@@ -37,6 +44,7 @@ import com.kgyms.app.ui.admin.screens.NotificationScreen
 import com.kgyms.app.ui.admin.screens.PackageScreen
 import com.kgyms.app.ui.admin.screens.ReceiptScreen
 import com.kgyms.app.ui.admin.screens.ReconciliationScreen
+import com.kgyms.app.ui.admin.screens.PtBookingAdminScreen
 import com.kgyms.app.ui.admin.screens.RevenueScreen
 import com.kgyms.app.ui.admin.screens.StaffDetailScreen
 import com.kgyms.app.ui.admin.screens.StaffScreen
@@ -45,8 +53,10 @@ import com.kgyms.app.ui.admin.screens.TransactionsScreen
 import com.kgyms.app.viewmodel.admin.BillingViewModel
 import com.kgyms.app.viewmodel.admin.NotificationAdminViewModel
 
-/** 4 tab chính có bottom bar; mọi màn khác là màn phụ. */
-private val primaryRoutes = listOf(AdminRoute.Dashboard, AdminRoute.Members, AdminRoute.Staff, AdminRoute.Assets)
+/** Các màn thuộc tab chính (Báo cáo gồm Doanh thu và Ra vào) có bottom bar; còn lại là màn phụ. */
+private val primaryRoutes = listOf(
+    AdminRoute.Dashboard, AdminRoute.Members, AdminRoute.Invoice, AdminRoute.Revenue, AdminRoute.Traffic
+)
 
 /** Màn chi tiết quay về màn danh sách cha của nó. */
 private val detailParents = mapOf(
@@ -71,12 +81,14 @@ private fun AdminRoute.title(): String = when (this) {
     AdminRoute.Transactions -> "Lịch sử giao dịch"
     AdminRoute.Receipt -> "Biên lai"
     AdminRoute.Reconciliation -> "Đối soát ngân hàng"
-    AdminRoute.Revenue -> "Doanh thu"
-    AdminRoute.Traffic -> "Lưu lượng ra vào"
+    AdminRoute.Revenue -> "Báo cáo"
+    AdminRoute.Traffic -> "Báo cáo"
     AdminRoute.Complaints -> "Quản lý khiếu nại"
     AdminRoute.ComplaintDetail -> "Xử lý khiếu nại"
     AdminRoute.Notifications -> "Quản lý thông báo"
     AdminRoute.ActivityLogs -> "Nhật ký hoạt động"
+    AdminRoute.Exercises -> "Video bài tập"
+    AdminRoute.Bookings -> "Lịch hẹn PT"
 }
 
 @Composable
@@ -115,6 +127,9 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
     var notificationReturn by rememberSaveable { mutableStateOf("") }
 
     val billingViewModel: BillingViewModel = viewModel()
+    val accountViewModel: AdminAccountViewModel = viewModel()
+    val account by accountViewModel.state.collectAsState()
+    var showAccount by rememberSaveable { mutableStateOf(false) }
 
     fun navigate(target: AdminRoute) {
         if (target in primaryRoutes) primaryParent = target
@@ -162,7 +177,7 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
                 subtitle = if (currentRoute == AdminRoute.Dashboard) "Tổng quan hệ thống" else null,
                 showBackButton = currentRoute != AdminRoute.Dashboard,
                 onBack = ::goBack,
-                onProfileClick = { feedback = "Thông tin tài khoản Admin • Bản thử nghiệm tích hợp, chưa có tài khoản backend." },
+                onProfileClick = { accountViewModel.load(); showAccount = true },
                 onLogoutClick = { logoutConfirmation = true }
             )
 
@@ -211,12 +226,17 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
                         AdminRoute.Transactions -> TransactionsScreen(onReceiptClick = { invoiceId = it; navigate(AdminRoute.Receipt) }, viewModel = billingViewModel)
                         AdminRoute.Receipt -> ReceiptScreen(invoiceId, onMissing = ::goBack, viewModel = billingViewModel)
                         AdminRoute.Reconciliation -> ReconciliationScreen(onReceiptClick = { invoiceId = it; navigate(AdminRoute.Receipt) })
-                        AdminRoute.Revenue -> RevenueScreen(onReceiptClick = { invoiceId = it; navigate(AdminRoute.Receipt) })
-                        AdminRoute.Traffic -> TrafficScreen()
+                        AdminRoute.Revenue -> RevenueScreen(
+                            onReceiptClick = { invoiceId = it; navigate(AdminRoute.Receipt) },
+                            onOpenTraffic = { navigate(AdminRoute.Traffic) }
+                        )
+                        AdminRoute.Traffic -> TrafficScreen(onOpenRevenue = { navigate(AdminRoute.Revenue) })
                         AdminRoute.Complaints -> ComplaintScreen(onComplaintClick = { complaintId = it; navigate(AdminRoute.ComplaintDetail) })
                         AdminRoute.ComplaintDetail -> ComplaintDetailScreen(complaintId, onMissing = { currentRoute = AdminRoute.Complaints })
                         AdminRoute.Notifications -> NotificationScreen(notificationViewModel)
                         AdminRoute.ActivityLogs -> ActivityLogsScreen()
+                        AdminRoute.Exercises -> ExerciseVideoScreen()
+                        AdminRoute.Bookings -> PtBookingAdminScreen()
                     }
                 }
             }
@@ -227,39 +247,35 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
         }
     }
 
-    if (logoutConfirmation) {
-        AlertDialog(
-            onDismissRequest = { logoutConfirmation = false },
-            containerColor = AdminColors.Surface,
-            titleContentColor = AdminColors.TextPrimary,
-            textContentColor = AdminColors.TextSecondary,
-            title = { Text("Đăng xuất khỏi KgyMs?") },
-            text = { Text("Bạn sẽ quay về màn hình đăng nhập.") },
-            confirmButton = {
-                TextButton(
-                    onClick = { logoutConfirmation = false; onLogout() },
-                    modifier = Modifier.testTag("admin_confirm_logout")
-                ) { Text("Đăng xuất", color = AdminColors.Primary) }
-            },
-            dismissButton = {
-                TextButton(onClick = { logoutConfirmation = false }) { Text("Hủy", color = AdminColors.TextSecondary) }
+    if (showAccount) {
+        AdminSheet({ showAccount = false }) {
+            Text("Tài khoản quản trị", color = AdminColors.TextPrimary, style = MaterialTheme.typography.titleLarge)
+            AdminCard {
+                listOf(
+                    "Họ tên" to account.name, "Email" to account.email,
+                    "Số điện thoại" to account.phone, "Vai trò" to "Quản trị viên"
+                ).forEach { (label, value) -> AdminKeyValueRow(label, value.ifBlank { "Chưa cập nhật" }) }
             }
+            AdminPrimaryButton("Đóng", onClick = { showAccount = false })
+        }
+    }
+
+    if (logoutConfirmation) {
+        AdminConfirmSheet(
+            title = "Đăng xuất khỏi KgyMs?",
+            message = "Bạn sẽ quay về màn hình đăng nhập.",
+            confirmText = "Đăng xuất",
+            onConfirm = { logoutConfirmation = false; onLogout() },
+            onDismiss = { logoutConfirmation = false },
+            confirmTag = "admin_confirm_logout"
         )
     }
 
     feedback?.let { message ->
-        AlertDialog(
-            onDismissRequest = { feedback = null },
-            containerColor = AdminColors.Surface,
-            titleContentColor = AdminColors.TextPrimary,
-            textContentColor = AdminColors.TextSecondary,
-            title = { Text("Chức năng đang phát triển") },
-            text = { Text("$message\n\nThao tác này chưa ghi dữ liệu, tạo chứng từ hay xuất tệp thật.") },
-            confirmButton = {
-                TextButton(onClick = { feedback = null }, modifier = Modifier.testTag("admin_feedback_ok")) {
-                    Text("Đã hiểu", color = AdminColors.Primary)
-                }
-            }
-        )
+        AdminSheet({ feedback = null }) {
+            Text("Chức năng đang phát triển", color = AdminColors.TextPrimary, style = MaterialTheme.typography.titleLarge)
+            Text("$message\n\nThao tác này chưa ghi dữ liệu, tạo chứng từ hay xuất tệp thật.", color = AdminColors.TextSecondary)
+            AdminPrimaryButton("Đã hiểu", onClick = { feedback = null }, tag = "admin_feedback_ok")
+        }
     }
 }
