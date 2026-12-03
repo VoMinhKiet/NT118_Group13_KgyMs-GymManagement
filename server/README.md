@@ -27,8 +27,8 @@ Không ai phải bấm "Xác nhận" nữa (admin vẫn bấm tay được khi c
 1. Tab **QR** → **QR thanh toán** → chọn **Vé ngày (5.000đ)** → xác nhận.
 2. App hiện mã VietQR. Kiểm tra: **ACB • 28899471**, **5.000đ**, nội dung **`KGYMS KG…`**, dòng *"Vui lòng chuyển khoản trước HH:mm"*.
 3. Mở app ngân hàng **bất kỳ** → quét mã → chuyển. **Không sửa số tiền và nội dung.**
-4. Quay lại KgyMs, đợi khoảng 5–30 giây (không cần bấm gì):
-   - Màn hình tự chuyển sang **"Thanh toán thành công"** kèm thời hạn gói.
+4. Quay lại KgyMs, đợi khoảng 5–30 giây (chưa cần bấm gì):
+   - Vẫn ở màn mã QR, hiện **"Đã thanh toán thành công"** (mã mờ đi). Bấm **Xác nhận thanh toán** → sang **Vé đã thanh toán** kèm thời hạn gói.
    - Chuông thông báo ở Home có *"KgyMs đã nhận 5.000đ cho hoá đơn KG… (Vé ngày). Thời hạn: …"*.
    - Nếu đang có vé ngày còn hạn, vé mới **nối tiếp** sang ngày hôm sau (đúng thiết kế).
 
@@ -81,7 +81,7 @@ Rồi đăng nhập **admin** → **Quản lý hoá đơn** → **Đối soát n
 | "Không có quyền thực hiện thao tác này" | App bản cũ → build lại từ `main`. |
 | "Không kết nối được máy chủ KgyMs" | Kiểm tra mạng. Mở `https://nt-118-group13-kgy-ms-gym-managemen.vercel.app/health` trên trình duyệt phải thấy `{"ok":true}`; không thấy thì báo người quản lý Vercel. |
 | "Máy chủ KgyMs phản hồi quá lâu" | Lần gọi đầu sau một thời gian server "ngủ" có thể chậm vài giây → thử lại. |
-| Đã chuyển tiền 2 phút mà vẫn "Đang chờ xác nhận" | Kiểm tra nội dung chuyển khoản có đúng `KGYMS KG…` không, số tiền có đúng không. Sai thì giao dịch nằm ở **Đối soát** → nhờ admin xử lý. Đúng mà vẫn chờ → báo người quản lý server kèm **mã hoá đơn** và **giờ chuyển**. |
+| Đã chuyển tiền 2 phút mà vẫn "Đang chờ nhận tiền" | Kiểm tra nội dung chuyển khoản có đúng `KGYMS KG…` không, số tiền có đúng không. Sai thì giao dịch nằm ở **Đối soát** → nhờ admin xử lý. Đúng mà vẫn chờ → báo người quản lý server kèm **mã hoá đơn** và **giờ chuyển**. |
 | Admin mở Đối soát báo "không có quyền" | Đăng nhập đúng tài khoản admin (`role = admin`). |
 
 ## Lưu ý

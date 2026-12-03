@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -26,6 +27,9 @@ import java.util.Calendar
  * - Màn hình khóa → tắt thì ẩn thông báo khỏi màn hình khóa.
  */
 internal object PushNotifier {
+
+    /** Nâu của logo phòng gym, tô icon và tên app trên thông báo. */
+    private const val BRAND_COLOR = 0xFF8A4B16.toInt()
 
     /** Trả true nếu đã hiện thông báo. */
     fun show(context: Context, data: Map<String, String>, now: Calendar = Calendar.getInstance()): Boolean {
@@ -62,6 +66,8 @@ internal object PushNotifier {
 
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_kgyms)
+            .setLargeIcon(BitmapFactory.decodeResource(context.resources, R.drawable.notification_large_icon))
+            .setColor(BRAND_COLOR)
             .setContentTitle(title)
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))

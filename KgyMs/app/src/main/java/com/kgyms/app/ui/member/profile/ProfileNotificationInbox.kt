@@ -1,6 +1,17 @@
 package com.kgyms.app.ui.member.profile
 
 import androidx.compose.foundation.layout.*
+import com.kgyms.app.data.model.NotificationType
+import com.kgyms.app.R
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -21,6 +32,9 @@ import com.kgyms.app.data.model.HomeNotification
 import com.kgyms.app.data.repository.LanguageRepository
 import com.kgyms.app.data.util.AppDates
 import com.kgyms.app.viewmodel.home.MemberNotificationViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** Hộp thư thông báo trong Hồ sơ: chưa đọc được tô nền và có chấm, giống danh sách của mạng xã hội. */
 @Composable
@@ -48,25 +62,64 @@ internal fun ProfileNotificationInbox(uid: String?) {
     }
     var unreadOnly by rememberSaveable { mutableStateOf(false) }
     val shown = if (unreadOnly) notifications.filter { it.id in fresh || !it.isRead } else notifications
+    val newCount = notifications.count { it.id in fresh || !it.isRead }
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ProfileChoice(profileText("Tất cả", "All"), !unreadOnly, { unreadOnly = false }, Modifier.testTag("inbox_all"))
-        ProfileChoice(profileText("Mới", "New"), unreadOnly, { unreadOnly = true }, Modifier.testTag("inbox_new"))
+        val unreadLabel = profileText("Chưa đọc", "Unread")
+        ProfileChoice(if (newCount > 0) "$unreadLabel ($newCount)" else unreadLabel, unreadOnly, { unreadOnly = true },
+            Modifier.testTag("inbox_new"))
     }
     if (shown.isEmpty()) {
+        EmptyInbox(unreadOnly)
+    } else {
+        val now = remember(shown) { System.currentTimeMillis() }
+        // time có dạng "HH:mm dd/MM/yyyy": so phần ngày với hôm nay.
+        val today = SimpleDateFormat("dd/MM/yyyy", Locale.ROOT).format(Date(now))
+        val (todays, earlier) = shown.partition { it.time.substringAfter(' ') == today }
+        listOf(profileText("Hôm nay", "Today") to todays, profileText("Trước đó", "Earlier") to earlier)
+            .filter { it.second.isNotEmpty() }
+            .forEach { (title, rows) ->
+                ProfileSectionTitle(title)
+                rows.forEach { notice ->
+                    key(notice.id) { NotificationRow(notice, unread = !notice.isRead || notice.id in fresh, now = now) }
+                }
+            }
+    }
+}
+
+@Composable
+private fun EmptyInbox(unreadOnly: Boolean) {
+    val p = LocalProfilePalette.current
+    Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(88.dp).background(p.tint, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.home_icon_notification), null, Modifier.size(40.dp), tint = p.accent)
+        }
         Text(
             if (unreadOnly) profileText("Không có thông báo mới.", "No new notifications.")
             else profileText("Bạn chưa có thông báo nào.", "You have no notifications yet."),
-            Modifier.padding(vertical = 24.dp).testTag("inbox_empty"),
-            color = LocalProfilePalette.current.muted,
+            Modifier.testTag("inbox_empty"), fontWeight = FontWeight.SemiBold,
         )
-    } else {
-        val now = remember(shown) { System.currentTimeMillis() }
-        ProfileGroup {
-            shown.forEachIndexed { index, notice ->
-                if (index > 0) ProfileDivider()
-                NotificationRow(notice, unread = !notice.isRead || notice.id in fresh, now = now)
-            }
+        Text(profileText("Tin thanh toán, nhắc hạn gói và tin phòng tập sẽ hiện ở đây.",
+            "Payments, expiry reminders and gym news show up here."),
+            color = p.muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+    }
+}
+
+/** Biểu tượng theo loại tin, cùng cách phân nhóm với push: tin phòng tập / nhắc nhở / giao dịch. */
+@Composable
+private fun NotificationIcon(notice: HomeNotification) {
+    val p = LocalProfilePalette.current
+    val isReminder = notice.type == NotificationType.REMINDER
+    val isGymNews = notice.type == NotificationType.PROMOTION ||
+        notice.type == NotificationType.GENERAL && notice.broadcastId.isNotBlank()
+    Box(Modifier.size(44.dp).background(if (isGymNews) Color.White else p.accent.copy(alpha = 0.16f), CircleShape),
+        contentAlignment = Alignment.Center) {
+        when {
+            isGymNews -> Image(painterResource(R.drawable.notification_large_icon), null, Modifier.size(42.dp))
+            isReminder -> Icon(painterResource(R.drawable.home_icon_notification), null, Modifier.size(22.dp), tint = p.accent)
+            else -> Text("₫", color = p.accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -75,17 +128,20 @@ internal fun ProfileNotificationInbox(uid: String?) {
 private fun NotificationRow(notice: HomeNotification, unread: Boolean, now: Long) {
     val p = LocalProfilePalette.current
     var expanded by rememberSaveable(notice.id) { mutableStateOf(false) }
-    Surface(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth(),
-        color = if (unread) p.tint else p.card, contentColor = p.text) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Surface(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+        color = if (unread) p.tint else p.card, contentColor = p.text,
+        border = BorderStroke(1.dp, if (unread) p.accent.copy(alpha = 0.5f) else p.border)) {
+        Row(Modifier.padding(14.dp).animateContentSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            NotificationIcon(notice)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(notice.title, fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(notice.title, Modifier.weight(1f), fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium)
+                    if (unread) Surface(Modifier.size(10.dp), shape = CircleShape, color = p.accent) {}
+                }
                 Text(notice.message, color = p.muted, fontSize = 14.sp, maxLines = if (expanded) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis)
                 Text(relativeTime(notice.time, now), color = if (unread) p.accent else p.muted, fontSize = 12.sp)
             }
-            if (unread) Surface(Modifier.size(10.dp), shape = CircleShape, color = p.accent) {}
         }
     }
 }

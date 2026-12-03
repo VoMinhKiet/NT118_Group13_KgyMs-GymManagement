@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -42,9 +44,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import com.kgyms.app.data.model.SpecialPackages
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.profileText as tr
@@ -64,11 +68,19 @@ private enum class QrPage { Hub, CheckIn, Payment }
  * Tab QR của hội viên: hai ô chia đôi, "Điểm danh" (quét mã ở quầy) và "Thanh toán gói tập" (tạo mã VietQR).
  */
 @Composable
-internal fun MemberQrScreen(onHome: () -> Unit) {
+internal fun MemberQrScreen(onHome: () -> Unit, openPackageId: String? = null, onPackageOpened: () -> Unit = {}) {
     var pageName by rememberSaveable { mutableStateOf(QrPage.Hub.name) }
     /** Gói cần mở sẵn khi vào màn thanh toán (vd vé ngày). */
     var preselect by rememberSaveable { mutableStateOf<String?>(null) }
     val page = QrPage.valueOf(pageName)
+    // Đến từ "Đăng ký" ở danh mục gói: vào thẳng thanh toán với gói đó.
+    LaunchedEffect(openPackageId) {
+        if (openPackageId != null) {
+            preselect = openPackageId
+            pageName = QrPage.Payment.name
+            onPackageOpened()
+        }
+    }
     // Đăng ký trước nên các BackHandler sâu hơn (màn VietQR) được ưu tiên.
     BackHandler(enabled = page != QrPage.Hub) { pageName = QrPage.Hub.name }
 
@@ -391,6 +403,8 @@ private fun QrPaymentScreen(
         when (state.message) {
             QrPaymentMessage.Cancelled -> tr("Đã huỷ hoá đơn.", "Invoice cancelled.")
             QrPaymentMessage.NotLoggedIn -> tr("Bạn cần đăng nhập để thanh toán.", "Please sign in to pay.")
+            QrPaymentMessage.NotReceivedYet -> tr("Chưa nhận được tiền. Vui lòng chờ thêm một chút.",
+                "Payment not received yet. Please wait a moment.")
             null -> null
         },
         viewModel::onMessageShown
@@ -407,6 +421,7 @@ private fun QrPaymentScreen(
             onRequestCancel = viewModel::requestCancel,
             onDismissCancel = viewModel::dismissCancel,
             onConfirmCancel = viewModel::confirmCancel,
+            onConfirmPayment = viewModel::confirmPayment,
             onClose = viewModel::closePayment
         )
     } else {
@@ -601,6 +616,7 @@ private fun PaymentDetail(
     onRequestCancel: () -> Unit,
     onDismissCancel: () -> Unit,
     onConfirmCancel: () -> Unit,
+    onConfirmPayment: () -> Unit,
     onClose: () -> Unit
 ) {
     val p = LocalProfilePalette.current
@@ -617,13 +633,7 @@ private fun PaymentDetail(
 
     QrPageScaffold(detail.packageName.ifBlank { tr("Hoá đơn", "Invoice") }, "qr_payment_detail", onClose, tr("Quay lại danh sách", "Back to list")) {
         when {
-            detail.isPaid -> QrCard(border = p.accent) {
-                Text(tr("Thanh toán thành công", "Payment confirmed"), style = MaterialTheme.typography.titleMedium,
-                    color = p.accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("qr_payment_paid"))
-                Text("${detail.paymentId} • ${detail.amountLabel}")
-                if (detail.paidAt.isNotBlank()) Text(tr("Xác nhận lúc ${detail.paidAt}", "Confirmed at ${detail.paidAt}"), color = p.muted)
-                if (detail.period.isNotBlank()) Text(tr("Thời hạn: ${detail.period}", "Valid: ${detail.period}"), color = p.muted)
-            }
+            detail.showTicket -> PaidTicket(detail, onClose)
             detail.isCancelled -> QrCard {
                 Text(tr("Hoá đơn đã huỷ", "Invoice cancelled"), style = MaterialTheme.typography.titleMedium)
                 Text("${detail.paymentId} • ${detail.amountLabel}", color = p.muted)
@@ -637,50 +647,72 @@ private fun PaymentDetail(
                     color = p.muted)
             }
             else -> {
+                val paid = detail.isPaid
+                val success = successColor()
+                // Báo thành công đặt trên cùng để thấy ngay, không phải cuộn.
+                if (paid) {
+                    QrCard(Modifier.testTag("qr_payment_paid"), border = success) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            CheckBadge(40.dp)
+                            Column(Modifier.weight(1f)) {
+                                Text(tr("Đã thanh toán thành công", "Payment successful"), style = MaterialTheme.typography.titleMedium,
+                                    color = success, fontWeight = FontWeight.Bold)
+                                Text(tr("KgyMs đã nhận ${detail.amountLabel}. Bấm xác nhận để xem vé của bạn.",
+                                    "KgyMs received ${detail.amountLabel}. Confirm to see your ticket."),
+                                    color = p.muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+
                 Surface(shape = RoundedCornerShape(24.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (detail.qrPayload.isNotBlank()) {
-                            QrCodeImage(detail.qrPayload, tr("Mã VietQR", "VietQR code"),
-                                Modifier.fillMaxWidth().aspectRatio(1f).testTag("qr_payment_code"))
+                        Image(painterResource(R.drawable.notification_large_icon), null, Modifier.size(56.dp))
+                        Text(detail.amountLabel, color = Color.Black, style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold)
+                        Box(contentAlignment = Alignment.Center) {
+                            if (detail.qrPayload.isNotBlank()) {
+                                // Đã trả thì làm mờ hẳn mã để không ai quét chuyển lần nữa.
+                                QrCodeImage(detail.qrPayload, tr("Mã VietQR", "VietQR code"),
+                                    Modifier.fillMaxWidth().aspectRatio(1f).alpha(if (paid) 0.08f else 1f).testTag("qr_payment_code"))
+                            }
+                            if (paid) CheckBadge(112.dp)
                         }
                         Text(detail.accountName, color = Color.Black, fontWeight = FontWeight.SemiBold)
                         Text("${detail.bankName} • ${detail.accountNo}", color = Color.DarkGray)
                     }
                 }
-                Text(tr("Quét bằng app ngân hàng hoặc MoMo. Giữ nguyên số tiền và nội dung chuyển khoản.",
-                    "Scan with any banking app or MoMo. Keep the amount and transfer note unchanged."),
-                    color = p.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
 
-                QrCard {
-                    CopyRow(tr("Số tiền", "Amount"), detail.amountLabel, null, copy)
-                    CopyRow(tr("Ngân hàng", "Bank"), detail.bankName, null, copy)
-                    CopyRow(tr("Số tài khoản", "Account no."), detail.accountNo, detail.accountNo, copy)
-                    CopyRow(tr("Chủ tài khoản", "Account name"), detail.accountName, null, copy)
-                    CopyRow(tr("Nội dung", "Transfer note"), detail.transferContent, detail.transferContent, copy)
-                }
-
-                QrCard(border = p.accent) {
-                    Text(tr("Đang chờ xác nhận", "Awaiting confirmation"), fontWeight = FontWeight.SemiBold, color = p.accent)
-                    if (detail.expiresAtLabel.isNotBlank()) {
-                        Text(tr("Vui lòng chuyển khoản trước ${detail.expiresAtLabel}.", "Please transfer before ${detail.expiresAtLabel}."),
-                            fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("qr_payment_expires"))
+                if (!paid) {
+                    WaitingCard(detail)
+                    Text(tr("Quét bằng app ngân hàng hoặc MoMo. Giữ nguyên số tiền và nội dung chuyển khoản.",
+                        "Scan with any banking app or MoMo. Keep the amount and transfer note unchanged."),
+                        color = p.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    QrCard {
+                        CopyRow(tr("Số tiền", "Amount"), detail.amountLabel, null, copy)
+                        CopyRow(tr("Ngân hàng", "Bank"), detail.bankName, null, copy)
+                        CopyRow(tr("Số tài khoản", "Account no."), detail.accountNo, detail.accountNo, copy)
+                        CopyRow(tr("Chủ tài khoản", "Account name"), detail.accountName, null, copy)
+                        CopyRow(tr("Nội dung", "Transfer note"), detail.transferContent, detail.transferContent, copy)
                     }
-                    Text(tr("Sau khi KgyMs nhận được tiền, màn này tự chuyển sang \"Thanh toán thành công\" và gói của bạn được kích hoạt.",
-                        "Once KgyMs receives the transfer, this screen switches to \"Payment confirmed\" and your package activates."),
-                        color = p.muted)
                 }
 
-                OutlinedButton(
-                    onClick = onRequestCancel, enabled = !isCancelling,
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = p.danger),
-                    border = BorderStroke(1.dp, p.danger),
-                    modifier = Modifier.fillMaxWidth().testTag("qr_payment_cancel")
-                ) { Text(tr("Huỷ hoá đơn", "Cancel invoice")) }
+                QrPrimaryButton(tr("Xác nhận thanh toán", "Confirm payment"), onConfirmPayment,
+                    Modifier.testTag("qr_payment_confirm_paid"))
+
+                if (!paid) {
+                    OutlinedButton(
+                        onClick = onRequestCancel, enabled = !isCancelling,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = p.danger),
+                        border = BorderStroke(1.dp, p.danger),
+                        modifier = Modifier.fillMaxWidth().testTag("qr_payment_cancel")
+                    ) { Text(tr("Huỷ hoá đơn", "Cancel invoice")) }
+                }
             }
         }
     }
 
-    if (confirmCancel) {
+    if (confirmCancel && detail.isPending) {
         AlertDialog(
             onDismissRequest = onDismissCancel,
             title = { Text(tr("Huỷ hoá đơn ${detail.paymentId}?", "Cancel invoice ${detail.paymentId}?")) },
@@ -693,6 +725,95 @@ private fun PaymentDetail(
             },
             dismissButton = { TextButton(onClick = onDismissCancel, enabled = !isCancelling) { Text(tr("Giữ lại", "Keep")) } }
         )
+    }
+}
+
+@Composable
+private fun successColor(): Color = if (isMemberLightTheme()) Color(0xFF1B7F4B) else Color(0xFF4CD28A)
+
+@Composable
+private fun CheckBadge(size: Dp) {
+    val color = successColor()
+    Canvas(Modifier.size(size)) {
+        val s = this.size.minDimension
+        drawCircle(color)
+        val stroke = s * 0.09f
+        drawLine(Color.White, Offset(s * 0.28f, s * 0.52f), Offset(s * 0.44f, s * 0.68f), stroke, StrokeCap.Round)
+        drawLine(Color.White, Offset(s * 0.44f, s * 0.68f), Offset(s * 0.73f, s * 0.36f), stroke, StrokeCap.Round)
+    }
+}
+
+/** Trạng thái đang chờ tiền, kèm đồng hồ đếm ngược tới hạn chuyển khoản. */
+@Composable
+private fun WaitingCard(detail: QrPaymentDetailUi) {
+    val p = LocalProfilePalette.current
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(detail.expiresAt) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+    QrCard(border = p.accent) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            CircularProgressIndicator(Modifier.size(22.dp), color = p.accent, strokeWidth = 2.dp)
+            Text(tr("Đang chờ nhận tiền", "Waiting for your transfer"), Modifier.weight(1f),
+                fontWeight = FontWeight.SemiBold, color = p.accent)
+            val left = ((detail.expiresAt - now) / 1000).coerceAtLeast(0)
+            if (detail.expiresAt > 0) {
+                Text("%02d:%02d".format(left / 60, left % 60), style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold)
+            }
+        }
+        if (detail.expiresAtLabel.isNotBlank()) {
+            Text(tr("Vui lòng chuyển khoản trước ${detail.expiresAtLabel}.", "Please transfer before ${detail.expiresAtLabel}."),
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("qr_payment_expires"))
+        }
+        Text(tr("Khi KgyMs nhận được tiền, màn này sẽ báo thành công. Sau đó bạn bấm \"Xác nhận thanh toán\".",
+            "Once KgyMs receives the money, this screen shows success. Then tap \"Confirm payment\"."),
+            color = p.muted, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** Vé đã thanh toán. */
+@Composable
+private fun PaidTicket(detail: QrPaymentDetailUi, onDone: () -> Unit) {
+    val p = LocalProfilePalette.current
+    Surface(shape = RoundedCornerShape(24.dp), color = p.card, border = BorderStroke(1.dp, successColor()),
+        modifier = Modifier.fillMaxWidth().testTag("qr_payment_ticket")) {
+        Column {
+            Column(Modifier.fillMaxWidth().background(memberAccentBrush()).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(80.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
+                    Image(painterResource(R.drawable.notification_large_icon), null, Modifier.size(76.dp))
+                }
+                Text(tr("Vé đã thanh toán", "Paid ticket"), color = Color.White, style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold)
+                Text(detail.amountLabel, color = Color.White, style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold)
+            }
+            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CheckBadge(22.dp)
+                    Text(tr("Gói đã được kích hoạt", "Package activated"), color = successColor(), fontWeight = FontWeight.SemiBold)
+                }
+                HorizontalDivider(color = p.border)
+                TicketRow(tr("Gói tập", "Package"), detail.packageName)
+                TicketRow(tr("Mã hoá đơn", "Invoice"), detail.paymentId)
+                TicketRow(tr("Xác nhận lúc", "Confirmed at"), detail.paidAt)
+                TicketRow(tr("Thời hạn", "Valid"), detail.period)
+            }
+        }
+    }
+    QrPrimaryButton(tr("Hoàn tất", "Done"), onDone, Modifier.testTag("qr_payment_done"))
+}
+
+@Composable
+private fun TicketRow(label: String, value: String) {
+    if (value.isBlank()) return
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(label, color = LocalProfilePalette.current.muted)
+        Text(value, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
     }
 }
 
