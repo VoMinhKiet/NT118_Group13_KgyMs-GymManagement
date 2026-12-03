@@ -1,5 +1,6 @@
 package com.kgyms.app.push
 
+import com.kgyms.app.viewmodel.push.PaymentDeepLink
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -55,11 +56,13 @@ internal object PushNotifier {
         if (!manager.areNotificationsEnabled()) return false
 
         val channelId = ensureChannel(context, presentation)
+        // SINGLE_TOP: app đang mở thì giữ nguyên màn hiện tại, không dựng lại từ đầu.
         val tapIntent = PendingIntent.getActivity(
             context,
-            0,
+            (data["notificationId"].orEmpty().ifBlank { title + message }).hashCode(),
             Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                PaymentDeepLink.fromMessage(message)?.let { putExtra(PaymentDeepLink.EXTRA_PAYMENT_ID, it) }
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

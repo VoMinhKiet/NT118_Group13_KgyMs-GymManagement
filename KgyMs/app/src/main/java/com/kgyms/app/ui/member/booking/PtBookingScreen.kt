@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.member.booking
 
+import com.kgyms.app.viewmodel.booking.ptAwaitingTrainer
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
@@ -86,7 +87,18 @@ private fun BookingContent(uid: String, onViewPackages: () -> Unit) {
         state.upcoming.forEach { BookingRow(it, onCancel = { cancelling = it }) }
     }
 
-    if (option == null) {
+    val waiting = memberships.ptAwaitingTrainer()
+    if (waiting.isNotEmpty()) {
+        ProfileCard {
+            Text(tr("Đang chờ phòng tập phân công PT", "Waiting for a trainer to be assigned"),
+                Modifier.testTag("booking_awaiting_trainer"), style = MaterialTheme.typography.titleMedium)
+            Text(waiting.joinToString(", "), color = p.accent, fontWeight = FontWeight.SemiBold)
+            Text(tr("Gói của bạn đã được kích hoạt. Bạn đặt lịch được ngay khi có huấn luyện viên.",
+                "Your package is active. You can book as soon as a trainer is assigned."), color = p.muted)
+        }
+    }
+
+    if (option == null && waiting.isEmpty()) {
         if (memberships.membershipsLoading || memberships.packagesLoading) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = p.accent) }
         } else {
@@ -98,7 +110,7 @@ private fun BookingContent(uid: String, onViewPackages: () -> Unit) {
                 ProfilePrimaryButton(tr("Xem gói PT", "View PT packages"), tag = "booking_view_packages", onClick = onViewPackages)
             }
         }
-    } else {
+    } else if (option != null) {
         if (options.size > 1) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 options.forEach {

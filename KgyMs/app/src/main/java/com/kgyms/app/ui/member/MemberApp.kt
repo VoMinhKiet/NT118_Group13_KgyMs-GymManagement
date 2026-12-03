@@ -1,5 +1,8 @@
 package com.kgyms.app.ui.member
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import com.kgyms.app.viewmodel.push.PaymentDeepLink
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -124,6 +127,15 @@ private fun MemberShell(
         homeBooking = false
         select(MemberTab.QR)
     }
+    val paidFromPush by PaymentDeepLink.paymentId.collectAsState()
+    LaunchedEffect(paidFromPush) {
+        if (paidFromPush != null) {
+            homePackages = null
+            homeInbox = false
+            homeBooking = false
+            select(MemberTab.QR)
+        }
+    }
     // ProfileFlow registers its deeper BackHandler after this parent handler.
     BackHandler(enabled = selected != MemberTab.Home || homePackages != null || homeInbox || homeBooking) {
         if (selected == MemberTab.Home) {
@@ -242,7 +254,8 @@ private fun MemberShell(
                         )
                     }
                 } else if (selected == MemberTab.QR) {
-                    MemberQrScreen(onHome = { select(MemberTab.Home) }, openPackageId = qrPackage, onPackageOpened = { qrPackage = null })
+                    MemberQrScreen(onHome = { select(MemberTab.Home) }, openPackageId = qrPackage, onPackageOpened = { qrPackage = null },
+                        openTicketId = paidFromPush, onTicketOpened = PaymentDeepLink::consume)
                 } else {
                     MemberProgressScreen(
                         uid = LocalMemberAccount.current?.uid,

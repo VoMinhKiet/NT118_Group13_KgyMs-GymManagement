@@ -116,6 +116,8 @@ class DashboardViewModel(
         revenueTotal = "7 ngày: " + AdminFormat.compact(revenueLast7Days.sumOf { it.amount }),
         revenueBars = AdminFormat.bars(revenueLast7Days.map { it.label }, revenueLast7Days.map { it.amount }, AdminFormat::compact),
         alerts = buildList {
+            if (ptUnassigned > 0) add(AlertUi(
+                "$ptUnassigned gói PT chưa phân công huấn luyện viên", "Gán PT", AdminTone.Warning, AdminDestination.Members))
             if (openComplaints + inProgressComplaints > 0) add(AlertUi(
                 "$openComplaints khiếu nại mới, $inProgressComplaints đang xử lý", "Xử lý", AdminTone.Critical, AdminDestination.Complaints))
             if (pendingPayments > 0) add(AlertUi(

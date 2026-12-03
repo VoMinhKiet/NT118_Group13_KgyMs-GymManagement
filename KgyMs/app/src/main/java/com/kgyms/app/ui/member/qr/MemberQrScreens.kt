@@ -68,11 +68,25 @@ private enum class QrPage { Hub, CheckIn, Payment }
  * Tab QR của hội viên: hai ô chia đôi, "Điểm danh" (quét mã ở quầy) và "Thanh toán gói tập" (tạo mã VietQR).
  */
 @Composable
-internal fun MemberQrScreen(onHome: () -> Unit, openPackageId: String? = null, onPackageOpened: () -> Unit = {}) {
+internal fun MemberQrScreen(
+    onHome: () -> Unit,
+    openPackageId: String? = null,
+    onPackageOpened: () -> Unit = {},
+    openTicketId: String? = null,
+    onTicketOpened: () -> Unit = {},
+) {
     var pageName by rememberSaveable { mutableStateOf(QrPage.Hub.name) }
     /** Gói cần mở sẵn khi vào màn thanh toán (vd vé ngày). */
     var preselect by rememberSaveable { mutableStateOf<String?>(null) }
     val page = QrPage.valueOf(pageName)
+    var ticket by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(openTicketId) {
+        if (openTicketId != null) {
+            ticket = openTicketId
+            pageName = QrPage.Payment.name
+            onTicketOpened()
+        }
+    }
     // Đến từ "Đăng ký" ở danh mục gói: vào thẳng thanh toán với gói đó.
     LaunchedEffect(openPackageId) {
         if (openPackageId != null) {
@@ -98,6 +112,8 @@ internal fun MemberQrScreen(onHome: () -> Unit, openPackageId: String? = null, o
         QrPage.Payment -> QrPaymentScreen(
             preselectPackageId = preselect,
             onPreselectHandled = { preselect = null },
+            ticketId = ticket,
+            onTicketHandled = { ticket = null },
             onBack = { pageName = QrPage.Hub.name }
         )
     }
@@ -386,10 +402,19 @@ private fun CheckInResultCard(result: QrCheckInResultUi, onScanAgain: () -> Unit
 private fun QrPaymentScreen(
     preselectPackageId: String?,
     onPreselectHandled: () -> Unit,
+    ticketId: String?,
+    onTicketHandled: () -> Unit,
     onBack: () -> Unit,
     viewModel: QrPaymentViewModel = viewModel()
 ) {
     val state by viewModel.state.collectAsState()
+
+    LaunchedEffect(ticketId) {
+        if (ticketId != null) {
+            viewModel.openTicket(ticketId)
+            onTicketHandled()
+        }
+    }
 
     LaunchedEffect(preselectPackageId) {
         if (preselectPackageId != null) {

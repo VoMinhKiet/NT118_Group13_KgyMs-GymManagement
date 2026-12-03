@@ -37,6 +37,8 @@ data class DashboardSummary(
     val activeMemberUsers: Int = 0,
     val expiringSoon: Int = 0,
     // Check-in
+    /** Gói PT đã kích hoạt, còn hạn nhưng chưa phân công PT. */
+    val ptUnassigned: Int = 0,
     val checkInsToday: Int = 0,
     val inGymNow: Int = 0,
     /** Số lượt vào 7 ngày gần nhất, phần tử cuối là hôm nay. */
@@ -66,7 +68,7 @@ data class DashboardSummary(
 
     /** Việc cần admin xử lý: khiếu nại chưa xong + hóa đơn chờ + loại máy hỏng/bảo trì + gói sắp hết hạn. */
     val needsAttention: Int
-        get() = openComplaints + inProgressComplaints + pendingPayments + assetNeedFixTypes + expiringSoon
+        get() = openComplaints + inProgressComplaints + pendingPayments + assetNeedFixTypes + expiringSoon + ptUnassigned
 }
 
 /**
@@ -127,6 +129,12 @@ class DashboardRepository(
             val end = parseDay(m.text("endDate")) ?: return@count false
             val days = ((end - todayStart) / DAY_MS).toInt()
             days in 0..7
+        }
+
+        val ptPackages = children("packages").filter { it.text("type") == "pt" }.mapNotNull { it.key }.toSet()
+        val ptUnassigned = activeMemberships.count { m ->
+            m.text("packageId") in ptPackages && m.text("trainerUid").isBlank() &&
+                m.text("uid") in memberUids && (parseDay(m.text("endDate")) ?: 0L) >= todayStart
         }
 
         /* ---------- Doanh thu ---------- */
@@ -191,6 +199,7 @@ class DashboardRepository(
             totalUsers = memberUids.size,
             activeMemberUsers = activeMemberUsers,
             expiringSoon = expiringSoon,
+            ptUnassigned = ptUnassigned,
             checkInsToday = todayCheckIns.size,
             inGymNow = inGymNow,
             checkInsLast7Days = checkInDays,
