@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminProfileHeader
 import com.kgyms.app.ui.admin.components.AdminConfirmSheet
 import com.kgyms.app.ui.admin.components.AdminInsight
 import androidx.compose.foundation.layout.Arrangement
@@ -56,7 +57,7 @@ fun StaffScreen(
     val state by viewModel.state.collectAsState()
     AdminMessageEffect(state.message, viewModel::onMessageShown)
 
-    AdminPage {
+    AdminPage(fabText = "Thêm nhân sự", onFab = viewModel::openPicker, fabTag = "staff_add_button") {
         AdminStatRow { cell ->
             AdminStatCard("Đang làm việc", state.activeCount, modifier = cell, tone = AdminTone.Info)
             AdminStatCard("PT", state.trainerCount, modifier = cell, tone = AdminTone.Brand)
@@ -83,9 +84,6 @@ fun StaffScreen(
                 Spacer(modifier = Modifier.height(8.dp))
             }
         }
-
-        Spacer(modifier = Modifier.height(4.dp))
-        AdminPrimaryButton("Thêm nhân sự", onClick = viewModel::openPicker, tag = "staff_add_button")
     }
 
     StaffSheets(state, viewModel)
@@ -107,15 +105,8 @@ fun StaffDetailScreen(
             state.isLoading -> AdminLoading()
             detail == null -> AdminMessage(state.errorMessage ?: "Không tìm thấy nhân sự.")
             else -> {
-                AdminCard {
-                    AdminLabel(detail.positionLabel)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(detail.name, color = AdminColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(detail.headline, color = AdminColors.TextSecondary, fontSize = 13.sp)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(detail.statusLabel, color = detail.statusTone.color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
+                AdminProfileHeader(detail.name, "${detail.positionLabel} • ${detail.headline}",
+                    detail.statusLabel, detail.statusTone)
                 Spacer(modifier = Modifier.height(10.dp))
                 DetailFields(detail.fields)
 

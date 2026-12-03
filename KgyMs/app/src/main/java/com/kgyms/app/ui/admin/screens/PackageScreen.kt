@@ -69,7 +69,7 @@ fun PackageScreen(
     val state by viewModel.state.collectAsState()
     AdminMessageEffect(state.message, viewModel::onMessageShown)
 
-    AdminPage {
+    AdminPage(fabText = "Thêm gói tập", onFab = viewModel::openAdd, fabTag = "package_add_button") {
         Text(state.headline, color = AdminColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(8.dp))
         AdminInsight("Bấm để xem chi tiết, nhấn giữ để sửa, ngừng bán hoặc xóa.", tone = AdminTone.Info)
@@ -90,9 +90,6 @@ fun PackageScreen(
                 Spacer(modifier = Modifier.height(12.dp))
             }
         }
-
-        Spacer(modifier = Modifier.height(4.dp))
-        AdminPrimaryButton("Thêm gói tập", onClick = viewModel::openAdd, tag = "package_add_button")
     }
 
     state.form?.let { form -> PackageFormSheet(state, form, viewModel) }

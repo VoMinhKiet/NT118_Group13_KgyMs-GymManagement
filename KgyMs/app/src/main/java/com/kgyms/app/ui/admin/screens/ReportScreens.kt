@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminIcons
 import com.kgyms.app.ui.admin.components.AdminHorizontalBarsCard
 import com.kgyms.app.ui.admin.components.AdminDonutCard
 import com.kgyms.app.ui.admin.components.AdminInsight
@@ -81,6 +82,7 @@ fun RevenueScreen(
                         title = payment.title,
                         subtitle = payment.subtitle,
                         tone = AdminTone.Positive,
+                        icon = AdminIcons.Receipt,
                         onClick = { onReceiptClick(payment.invoice) }
                     )
                     Spacer(modifier = Modifier.height(6.dp))

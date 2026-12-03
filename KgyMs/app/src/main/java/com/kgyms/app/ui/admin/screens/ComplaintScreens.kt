@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminIcons
 import androidx.compose.ui.platform.testTag
 import com.kgyms.app.ui.admin.components.color
 import com.kgyms.app.data.model.ComplaintStatus
@@ -64,6 +65,7 @@ fun ComplaintScreen(
                 subtitle = row.subtitle,
                 tone = row.tone,
                 trailingText = row.statusLabel,
+                icon = AdminIcons.Chat,
                 onClick = { onComplaintClick(row.id) }
             )
             Spacer(modifier = Modifier.height(8.dp))

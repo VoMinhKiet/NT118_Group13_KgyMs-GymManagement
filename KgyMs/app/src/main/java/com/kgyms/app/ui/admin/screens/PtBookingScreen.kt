@@ -1,11 +1,15 @@
 package com.kgyms.app.ui.admin.screens
 
+import androidx.compose.foundation.layout.width
+import com.kgyms.app.ui.admin.components.AdminIcons
+import com.kgyms.app.ui.admin.components.AdminIconCircle
+import com.kgyms.app.ui.admin.components.AdminOutlinedButton
+import com.kgyms.app.ui.admin.components.AdminSheetActions
 import com.kgyms.app.ui.admin.components.AdminConfirmSheet
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,24 +49,23 @@ fun PtBookingAdminScreen(viewModel: PtBookingAdminViewModel = viewModel()) {
             else -> state.rows.forEach { row ->
                 AdminCard(modifier = Modifier.testTag("booking_${row.id}")) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        AdminIconCircle(AdminIcons.Calendar, row.tone)
+                        Spacer(modifier = Modifier.width(12.dp))
                         Text(row.title, color = AdminColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f))
                         AdminBadge(row.statusLabel, row.tone)
                     }
                     Text(row.detail, color = AdminColors.TextSecondary, fontSize = 12.sp)
                     if (row.note.isNotBlank()) Text(row.note, color = AdminColors.TextSecondary, fontSize = 12.sp)
-                    Row {
-                        if (row.canConfirm) {
-                            TextButton(onClick = { viewModel.decide(row, true) }, enabled = state.busyId.isBlank()) {
-                                Text(if (state.busyId == row.id) "Đang xử lý…" else "Xác nhận", color = AdminColors.Primary,
-                                    fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                        if (row.canReject) {
-                            TextButton(onClick = { reason = ""; rejecting = row }, enabled = state.busyId.isBlank()) {
-                                Text("Từ chối", color = AdminColors.TextSecondary)
-                            }
-                        }
+                    val idle = state.busyId.isBlank()
+                    val confirmText = if (state.busyId == row.id) "Đang xử lý…" else "Xác nhận"
+                    val reject = { reason = ""; rejecting = row }
+                    if (row.canConfirm && row.canReject) {
+                        AdminSheetActions("Từ chối", reject, confirmText, { viewModel.decide(row, true) },
+                            enabled = idle, dismissTone = AdminTone.Critical)
+                    } else if (row.canReject) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        AdminOutlinedButton("Từ chối", onClick = reject, tone = AdminTone.Critical, enabled = idle)
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))

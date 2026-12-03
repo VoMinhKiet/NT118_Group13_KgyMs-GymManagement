@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminIcons
 import com.kgyms.app.ui.admin.components.AdminSheetActions
 import com.kgyms.app.ui.admin.components.AdminSheet
 import com.kgyms.app.ui.admin.components.AdminConfirmSheet
@@ -64,7 +65,7 @@ fun NotificationScreen(
     val state by viewModel.state.collectAsState()
     AdminMessageEffect(state.message, viewModel::onMessageShown)
 
-    AdminPage {
+    AdminPage(fabText = "Soạn thông báo", onFab = viewModel::openCompose, fabTag = "notification_compose_button") {
         // Nhắc hết hạn tự động.
         AdminCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -107,9 +108,6 @@ fun NotificationScreen(
             )
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-        AdminPrimaryButton("Soạn thông báo", onClick = viewModel::openCompose, tag = "notification_compose_button")
-
         AdminSection("Đã gửi (${state.broadcasts.size})")
         when {
             state.isLoading -> AdminLoading()
@@ -121,6 +119,7 @@ fun NotificationScreen(
                     subtitle = row.subtitle,
                     meta = row.time,
                     tone = row.tone,
+                    icon = AdminIcons.Bell,
                     modifier = Modifier.testTag("broadcast_${row.id}"),
                     onClick = { viewModel.openDetail(row.id) }
                 )

@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminIcons
 import com.kgyms.app.ui.admin.components.AdminConfirmSheet
 import com.kgyms.app.ui.admin.components.AdminInsight
 import android.content.Intent
@@ -16,7 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -70,7 +70,7 @@ fun InvoiceScreen(
     AdminMessageEffect(state.message, viewModel::onMessageShown)
     OpenInvoiceEffect(state.openedInvoice, viewModel::onOpenedInvoiceHandled, onReceiptClick)
 
-    AdminPage {
+    AdminPage(fabText = "Tạo hóa đơn", onFab = { viewModel.openDeskForm() }, fabTag = "invoice_desk_button") {
         AdminStatRow { cell ->
             AdminStatCard("Chờ xác nhận", state.pendingCount, modifier = cell, caption = state.pendingTotal, tone = AdminTone.Warning)
             AdminStatCard("Đã thu tháng này", state.paidThisMonth, modifier = cell, caption = state.paidToday, tone = AdminTone.Positive)
@@ -84,8 +84,6 @@ fun InvoiceScreen(
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
-        AdminPrimaryButton("Tạo hóa đơn tại quầy", onClick = { viewModel.openDeskForm() }, tag = "invoice_desk_button")
-        Spacer(modifier = Modifier.height(8.dp))
         AdminOutlinedButton("Lịch sử giao dịch", onClick = onTransactionClick)
         Spacer(modifier = Modifier.height(8.dp))
         AdminOutlinedButton("Đối soát ngân hàng", onClick = onReconciliationClick, tag = "invoice_reconciliation_button")
@@ -146,22 +144,22 @@ fun TransactionsScreen(
 /** Thẻ hoá đơn: bấm để xem biên lai; [onConfirm] != null thì có nút xác nhận nhanh. */
 @Composable
 private fun TransactionCard(row: TransactionRowUi, onOpen: () -> Unit, onConfirm: (() -> Unit)?) {
-    AdminCard(onClick = onOpen, modifier = Modifier.testTag("transaction_${row.invoice}")) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(row.title, color = AdminColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text(row.subtitle, color = AdminColors.TextSecondary, fontSize = 12.sp)
-                Text(row.meta, color = AdminColors.TextDark, fontSize = 11.sp)
+    AdminListRow(
+        title = row.title,
+        subtitle = row.subtitle,
+        meta = row.meta,
+        tone = row.tone,
+        trailingText = row.statusLabel,
+        showChevron = false,
+        icon = AdminIcons.Receipt,
+        modifier = Modifier.testTag("transaction_${row.invoice}"),
+        onClick = onOpen,
+        actions = if (onConfirm != null && row.canConfirm) {
+            {
+                AdminPrimaryButton("Đã nhận tiền", onClick = onConfirm, tag = "transaction_confirm_${row.invoice}")
             }
-            AdminBadge(row.statusLabel, row.tone)
-        }
-        if (onConfirm != null && row.canConfirm) {
-            Spacer(modifier = Modifier.height(4.dp))
-            TextButton(onClick = onConfirm, modifier = Modifier.testTag("transaction_confirm_${row.invoice}")) {
-                Text("Đã nhận tiền", color = AdminColors.Primary, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
+        } else null
+    )
 }
 
 /* ============================ BIÊN LAI ============================ */

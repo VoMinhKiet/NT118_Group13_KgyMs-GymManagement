@@ -1,5 +1,15 @@
 package com.kgyms.app.ui.admin.screens
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import com.kgyms.app.ui.member.memberAccentBrush
+import com.kgyms.app.ui.admin.components.AdminCardShape
+import com.kgyms.app.ui.admin.components.AdminIconCircle
+import com.kgyms.app.ui.admin.components.AdminIcons
 import com.kgyms.app.ui.admin.components.AdminRatioCard
 import com.kgyms.app.ui.admin.components.AdminInsight
 import androidx.compose.foundation.layout.Arrangement
@@ -60,35 +70,21 @@ fun DashboardScreen(
     val state by viewModel.state.collectAsState()
 
     AdminPage {
-        Text(text = "Chào Admin", color = AdminColors.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(text = "Tình hình phòng tập • " + state.monthLabel, color = AdminColors.TextSecondary, fontSize = 13.sp)
+        DashboardHero(state.monthLabel, state.inGymNow, state.checkInsToday, loading = state.isLoading) {
+            onNavigate(AdminRoute.Traffic)
+        }
 
         state.warning?.let {
             Spacer(modifier = Modifier.height(8.dp))
             AdminInsight(it, tone = AdminTone.Critical)
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(4.dp))
 
         if (state.isLoading) {
             AdminLoading()
             return@AdminPage
         }
-
-        AdminSection("Phòng tập hôm nay")
-        AdminStatRow { cell ->
-            AdminStatCard("Đang tập", state.inGymNow, modifier = cell, caption = "người trong phòng", tone = AdminTone.Positive,
-                onClick = { onNavigate(AdminRoute.Traffic) })
-            AdminStatCard("Check-in", state.checkInsToday, modifier = cell, caption = "lượt hôm nay", tone = AdminTone.Info,
-                onClick = { onNavigate(AdminRoute.Traffic) })
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        AdminBarChartCard(
-            title = "Lượt vào 7 ngày",
-            bars = state.checkInBars,
-            explanation = state.checkInInsight,
-            onClick = { onNavigate(AdminRoute.Traffic) }
-        )
 
         AdminSection("Cần bạn xử lý (${state.alerts.size})")
         if (state.alerts.isEmpty()) {
@@ -98,11 +94,31 @@ fun DashboardScreen(
             AdminListRow(
                 title = alert.text,
                 tone = alert.tone,
+                icon = AdminIcons.Alert,
                 trailingText = alert.action,
                 onClick = { onNavigate(alert.target.toRoute()) }
             )
             Spacer(modifier = Modifier.height(6.dp))
         }
+
+        AdminSection("Quản lý")
+        state.modules.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { module ->
+                    ModuleCard(module, Modifier.weight(1f)) { onNavigate(module.target.toRoute()) }
+                }
+                if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+
+        AdminSection("Số liệu phòng tập")
+        AdminBarChartCard(
+            title = "Lượt vào 7 ngày",
+            bars = state.checkInBars,
+            explanation = state.checkInInsight,
+            onClick = { onNavigate(AdminRoute.Traffic) }
+        )
 
         AdminSection("Hội viên")
         AdminRatioCard(
@@ -129,17 +145,6 @@ fun DashboardScreen(
             modifier = Modifier.testTag("dashboard_revenue_chart")
         )
 
-        AdminSection("Quản lý")
-        state.modules.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { module ->
-                    ModuleCard(module, Modifier.weight(1f)) { onNavigate(module.target.toRoute()) }
-                }
-                if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
         AdminSection("Hoạt động gần đây")
         if (state.recentLogs.isEmpty()) {
             AdminMessage("Chưa có hoạt động nào được ghi lại.")
@@ -148,6 +153,7 @@ fun DashboardScreen(
                 AdminListRow(
                     title = log.title,
                     meta = log.time,
+                    icon = AdminIcons.Clock,
                     onClick = { onNavigate(AdminRoute.ActivityLogs) }
                 )
                 Spacer(modifier = Modifier.height(6.dp))
@@ -156,32 +162,62 @@ fun DashboardScreen(
     }
 }
 
+/** Thẻ chào có dải màu: số người đang tập và lượt check-in hôm nay. */
+@Composable
+private fun DashboardHero(month: String, inGym: String, checkIns: String, loading: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(AdminCardShape)
+            .background(memberAccentBrush())
+            .clickable(onClick = onClick)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Column {
+            Text("Chào Admin", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("Tình hình phòng tập • $month", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+        }
+        if (!loading) {
+            Row(Modifier.fillMaxWidth()) {
+                listOf(inGym to "người đang tập", checkIns to "lượt check-in hôm nay").forEach { (value, label) ->
+                    Column(Modifier.weight(1f)) {
+                        Text(value, color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                        Text(label, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun AdminDestination.icon() = when (this) {
+    AdminDestination.Members -> AdminIcons.Person
+    AdminDestination.Staff -> AdminIcons.Badge
+    AdminDestination.Assets -> AdminIcons.Dumbbell
+    AdminDestination.Packages -> AdminIcons.Card
+    AdminDestination.Invoice, AdminDestination.Revenue -> AdminIcons.Receipt
+    AdminDestination.Complaints -> AdminIcons.Chat
+    AdminDestination.Notifications -> AdminIcons.Bell
+    AdminDestination.ActivityLogs, AdminDestination.Traffic -> AdminIcons.Clock
+    AdminDestination.Exercises -> AdminIcons.Play
+    AdminDestination.Bookings -> AdminIcons.Calendar
+}
+
 @Composable
 private fun ModuleCard(module: ModuleUi, modifier: Modifier, onClick: () -> Unit) {
     AdminCard(
         modifier = modifier
-            .heightIn(min = 96.dp)
+            .heightIn(min = 128.dp)
             .testTag("dashboard_module_${module.target.name}"),
         onClick = onClick
     ) {
-        Text(text = module.name, color = module.tone.color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = module.value,
-            color = AdminColors.TextPrimary,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = module.caption,
-            color = AdminColors.TextSecondary,
-            fontSize = 11.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth()
-        )
+        AdminIconCircle(module.target.icon(), module.tone)
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(module.name, color = AdminColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(module.value, color = AdminColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(module.caption, color = AdminColors.TextSecondary, fontSize = 11.sp, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
     }
 }
