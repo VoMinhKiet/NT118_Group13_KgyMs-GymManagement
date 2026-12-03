@@ -105,7 +105,8 @@ export async function createBooking(ctx: Ctx, uid: string, body: unknown): Promi
   const membership = toMembership(membershipId, rawMembership);
   if (membership.uid !== uid) throw badRequest('invalid_membership', 'Không tìm thấy gói PT của bạn.');
   const pkg = record(await ctx.db.get(`packages/${membership.packageId}`));
-  if (membership.status !== MembershipStatus.ACTIVE || pkg.type !== 'pt') {
+  const includesPt = pkg.type === 'pt' || (typeof pkg.sessions === 'number' && pkg.sessions > 0);
+  if (membership.status !== MembershipStatus.ACTIVE || !includesPt) {
     throw badRequest('no_pt_package', 'Bạn cần gói PT đang hoạt động để đặt lịch.');
   }
   if (!KEY.test(membership.trainerUid)) throw badRequest('no_trainer', 'Gói chưa được phân công PT. Vui lòng liên hệ quầy.');
@@ -367,20 +368,21 @@ export async function releaseBookings(ctx: Ctx, adminUid: string): Promise<{ can
   for (const { uid, id, booking } of await allBookings(ctx)) {
     if (!HOLDING.includes(String(booking.status)) || heldAt(booking) <= ctx.now()) continue;
     const trainerUid = String(booking.trainerUid);
-    const assigned = await ctx.db.get(`memberships/${booking.membershipId}/trainerUid`);
+    const membership = record(await ctx.db.get(`memberships/${booking.membershipId}`));
     const active = (await ctx.db.get(`users/${trainerUid}/isStaff`)) === true;
-    if (active && assigned === trainerUid) continue;
+    const frozen = membership.status === MembershipStatus.FROZEN;
+    if (active && !frozen && membership.trainerUid === trainerUid) continue;
     const path = `ptBookings/${uid}/${id}`;
     const held = heldAt(booking);
     await moveStatus(ctx, path, HOLDING, BookingStatus.CANCELLED);
     await ctx.db.update({
       [slotPath(trainerUid, held)]: null,
-      [`${path}/reason`]: 'Huấn luyện viên thay đổi',
+      [`${path}/reason`]: frozen ? 'Gói đang bảo lưu' : 'Huấn luyện viên thay đổi',
       [`${path}/decidedAt`]: timestamp(ctx.now()),
       [`${path}/decidedBy`]: adminUid
     });
-    await notify(ctx, uid, 'Lịch hẹn PT đã huỷ do đổi huấn luyện viên',
-      `Lịch lúc ${timestamp(held)} đã huỷ và không bị trừ buổi. Vui lòng đặt lại.`);
+    await notify(ctx, uid, 'Lịch hẹn PT đã huỷ',
+      `Lịch lúc ${timestamp(held)} đã huỷ (${frozen ? 'gói bảo lưu' : 'đổi huấn luyện viên'}) và không bị trừ buổi.`);
     cancelled++;
   }
   return { cancelled };

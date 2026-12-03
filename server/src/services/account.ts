@@ -18,7 +18,9 @@ const OWNED_NODES = [
   'bob_chat_history',
   'workoutSessions',
   'fcmTokens',
-  'ptBookings'
+  'ptBookings',
+  'inbody',
+  'coaching'
 ];
 
 const record = (value: unknown): Record<string, unknown> =>
