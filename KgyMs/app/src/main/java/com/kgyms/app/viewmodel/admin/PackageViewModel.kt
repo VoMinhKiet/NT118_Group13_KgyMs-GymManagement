@@ -61,6 +61,9 @@ data class PackageFormUi(
     val description: String = "",
     /** Mỗi dòng là 1 quyền lợi. */
     val benefits: String = "",
+    val freezeDays: String = "",
+    /** "-1" = không giới hạn. */
+    val inbodyPerMonth: String = "",
     val isActive: Boolean = true,
     val isSaving: Boolean = false,
     val error: String? = null
@@ -164,6 +167,8 @@ class PackageViewModel(
                     trainerUid = p.trainerUid,
                     description = p.description,
                     benefits = p.benefits.joinToString("\n"),
+                    freezeDays = if (p.freezeDays > 0) p.freezeDays.toString() else "",
+                    inbodyPerMonth = if (p.inbodyPerMonth != 0) p.inbodyPerMonth.toString() else "",
                     isActive = p.isActive
                 )
             )
@@ -178,6 +183,8 @@ class PackageViewModel(
                 price = form.price.filter(Char::isDigit).take(10),
                 durationDays = form.durationDays.filter(Char::isDigit).take(4),
                 sessions = form.sessions.filter(Char::isDigit).take(3),
+                freezeDays = form.freezeDays.filter(Char::isDigit).take(3),
+                inbodyPerMonth = form.inbodyPerMonth.filter { c -> c.isDigit() || c == '-' }.take(3),
                 error = null
             )
         )
@@ -272,7 +279,7 @@ class PackageViewModel(
 
     private fun facts(p: GymPackage): String = buildList {
         if (p.durationDays > 0) add("${p.durationDays} ngày")
-        if (p.type == PackageType.PT && p.sessions > 0) add("${p.sessions} buổi")
+        if (p.sessions > 0) add("${p.sessions} buổi PT")
         if (p.type == PackageType.PT) add(trainers.firstOrNull { it.uid == p.trainerUid }?.name ?: "chưa phân PT")
     }.joinToString(" • ")
 
@@ -306,7 +313,9 @@ class PackageViewModel(
         type = type,
         price = price.toLong(),
         durationDays = durationDays.toInt(),
-        sessions = if (isPt) sessions.toIntOrNull() ?: 0 else 0,
+        sessions = sessions.toIntOrNull() ?: 0,
+        freezeDays = freezeDays.toIntOrNull() ?: 0,
+        inbodyPerMonth = (inbodyPerMonth.toIntOrNull() ?: 0).coerceAtLeast(-1),
         trainerUid = if (isPt) trainerUid else "",
         isActive = isActive,
         benefits = benefits.lines().map { it.trim() }.filter { it.isNotEmpty() }

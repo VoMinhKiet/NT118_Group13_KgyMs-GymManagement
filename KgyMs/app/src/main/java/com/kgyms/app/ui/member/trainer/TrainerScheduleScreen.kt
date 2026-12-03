@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.member.trainer
 
+import com.kgyms.app.ui.member.benefit.CoachingButton
 import com.kgyms.app.ui.member.chat.ChatButton
 import com.kgyms.app.ui.member.chat.chatInbox
 import android.widget.Toast
@@ -98,6 +99,7 @@ internal fun TrainerScheduleScreen(uid: String, model: TrainerScheduleViewModel,
                 Text(tr("Hết hạn ${it.endDate}", "Ends ${it.endDate}"), color = p.muted)
                 val id = "${it.uid}_$uid"
                 ChatButton(uid, id, it.name, tr("Nhắn tin", "Message"), chats.any { c -> c.id == id && c.isUnread(uid) })
+                CoachingButton(id, it.name, tr("Giáo án & tiến độ", "Plan & progress"))
             }
         }
 

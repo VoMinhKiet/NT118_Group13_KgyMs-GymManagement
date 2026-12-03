@@ -213,6 +213,16 @@ private fun PackageFormSheet(state: PackageUiState, form: PackageFormUi, viewMod
                 }
             }
 
+            if (!form.isPt) {
+                AdminTextField(
+                    form.sessions, { change(form.copy(sessions = it)) }, "Số buổi PT tặng kèm (để trống = không)",
+                    keyboardType = KeyboardType.Number, tag = "package_form_bonus_sessions"
+                )
+            }
+            AdminTextField(form.freezeDays, { change(form.copy(freezeDays = it)) }, "Số ngày được bảo lưu (để trống = không)",
+                keyboardType = KeyboardType.Number, tag = "package_form_freeze")
+            AdminTextField(form.inbodyPerMonth, { change(form.copy(inbodyPerMonth = it)) },
+                "InBody mỗi tháng (-1 = không giới hạn)", keyboardType = KeyboardType.Text, tag = "package_form_inbody")
             AdminTextField(form.description, { change(form.copy(description = it)) }, "Mô tả", singleLine = false)
             AdminTextField(form.benefits, { change(form.copy(benefits = it)) }, "Quyền lợi (mỗi dòng 1 ý)", singleLine = false, tag = "package_form_benefits")
 

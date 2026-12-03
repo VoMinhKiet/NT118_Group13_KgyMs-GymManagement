@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.member.chat
 
+import com.kgyms.app.ui.member.benefit.CoachingButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -45,5 +46,6 @@ fun MemberChatButtons(uid: String, trainers: Map<String, String>) {
         val id = "${uid}_$trainerUid"
         val label = if (name.isBlank()) tr("Nhắn PT", "Message trainer") else tr("Nhắn PT $name", "Message $name")
         ChatButton(uid, id, name, label, mine.any { it.id == id && it.isUnread(uid) }, Modifier.fillMaxWidth())
+        CoachingButton(id, name, tr("Giáo án & tiến độ", "Plan & progress"), Modifier.fillMaxWidth())
     }
 }

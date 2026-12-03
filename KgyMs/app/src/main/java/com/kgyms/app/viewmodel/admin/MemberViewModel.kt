@@ -53,6 +53,9 @@ data class PtPlanUi(
     val needsTrainer: Boolean
 )
 
+/** Gói có quyền lợi bảo lưu của hội viên. */
+data class FreezePlanUi(val membershipId: String, val packageName: String, val note: String, val frozen: Boolean)
+
 data class TrainerPickerUi(
     val membershipId: String,
     val packageName: String,
@@ -79,7 +82,8 @@ data class MemberDetailUi(
     val checkIn: List<DetailFieldUi>,
     val plans: List<MemberHistoryRowUi>,
     val payments: List<MemberHistoryRowUi>,
-    val ptPlans: List<PtPlanUi> = emptyList()
+    val ptPlans: List<PtPlanUi> = emptyList(),
+    val freezePlans: List<FreezePlanUi> = emptyList()
 )
 
 data class MemberLockConfirmUi(val uid: String, val name: String, val lock: Boolean)
@@ -213,7 +217,7 @@ class MemberViewModel(
 
     /** Gói PT đang chờ thanh toán hoặc còn hạn. */
     private fun ptPlansOf(uid: String): List<Membership> = directory.memberships.filter { ms ->
-        ms.uid == uid && directory.packages[ms.packageId]?.type == PackageType.PT &&
+        ms.uid == uid && directory.packages[ms.packageId]?.includesPt == true &&
             (ms.status == MembershipStatus.PENDING || ms.status == MembershipStatus.ACTIVE &&
                 (AppDates.parseDay(ms.endDate) ?: 0L) >= AppDates.startOfDay())
     }
@@ -327,6 +331,16 @@ class MemberViewModel(
         }.timeInMillis
 
         return MemberDetailUi(
+            freezePlans = memberships.mapNotNull { ms ->
+                val allowance = directory.packages[ms.packageId]?.freezeDays ?: 0
+                val frozen = ms.status == MembershipStatus.FROZEN
+                val running = ms.status == MembershipStatus.ACTIVE &&
+                    (AppDates.parseDay(ms.endDate) ?: 0L) >= AppDates.startOfDay()
+                if (allowance <= 0 || !(frozen || running)) null
+                else FreezePlanUi(ms.id, packageName(ms),
+                    if (frozen) "Đang bảo lưu • hạn hiện tại ${ms.endDate}" else "Được bảo lưu tối đa $allowance ngày • hạn ${ms.endDate}",
+                    frozen)
+            },
             ptPlans = ptPlansOf(m.uid).map { ms ->
                 PtPlanUi(
                     membershipId = ms.id,
@@ -369,7 +383,7 @@ class MemberViewModel(
                     add(DetailFieldUi("Thời hạn", "${ms.startDate} – ${ms.endDate}"))
                     val left = daysLeft(ms)
                     add(DetailFieldUi("Còn lại", "$left ngày", if (left <= EXPIRING_DAYS) AdminTone.Warning else AdminTone.Positive))
-                    if (pkg?.type == PackageType.PT) {
+                    if (pkg?.includesPt == true) {
                         add(DetailFieldUi("Buổi đã tập", "${ms.sessionsUsed}/${pkg.sessions}"))
                         add(DetailFieldUi("PT phụ trách", directory.staffNames[ms.trainerUid] ?: "Chưa phân công"))
                     }

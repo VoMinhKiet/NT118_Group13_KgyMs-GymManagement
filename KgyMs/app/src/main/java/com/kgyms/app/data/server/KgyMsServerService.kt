@@ -71,6 +71,32 @@ class KgyMsServerService(
         post("/bookings/$bookingId/respond", JSONObject().put("accept", accept))
     }
 
+    /* ============================ QUYỀN LỢI GÓI ============================ */
+
+    /** POST /inbody: kết quả InBody của chính mình. */
+    suspend fun myInbody(): JSONObject = post("/inbody", JSONObject())
+
+    suspend fun memberInbody(uid: String): JSONObject = post("/admin/inbody/$uid/list", JSONObject())
+
+    suspend fun addInbody(uid: String, weightKg: Double, bodyFatPct: Double, muscleKg: Double, note: String) {
+        post("/admin/inbody/$uid", JSONObject().put("weightKg", weightKg).put("bodyFatPct", bodyFatPct)
+            .put("muscleKg", muscleKg).put("note", note))
+    }
+
+    suspend fun setFreeze(membershipId: String, freeze: Boolean) {
+        post("/admin/memberships/$membershipId/freeze", JSONObject().put("freeze", freeze))
+    }
+
+    suspend fun coaching(conversationId: String): JSONObject = post("/coaching/$conversationId/get", JSONObject())
+
+    suspend fun savePlan(conversationId: String, text: String) {
+        post("/coaching/$conversationId/plan", JSONObject().put("text", text))
+    }
+
+    suspend fun addProgress(conversationId: String, note: String, weightKg: Double) {
+        post("/coaching/$conversationId/progress", JSONObject().put("note", note).put("weightKg", weightKg))
+    }
+
     /* ============================ CHAT ============================ */
 
     /** POST /chat/:id/open: mở cuộc trò chuyện; trả true nếu còn gửi được. */
