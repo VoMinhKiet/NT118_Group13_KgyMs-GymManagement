@@ -1,5 +1,11 @@
 package com.kgyms.app.ui.admin.navigation
 
+import androidx.compose.material3.MaterialTheme
+import com.kgyms.app.ui.admin.components.AdminPrimaryButton
+import com.kgyms.app.ui.admin.components.AdminKeyValueRow
+import com.kgyms.app.ui.admin.components.AdminCard
+import com.kgyms.app.ui.admin.components.AdminConfirmSheet
+import com.kgyms.app.ui.admin.components.AdminSheet
 import com.kgyms.app.viewmodel.admin.AdminAccountViewModel
 import androidx.compose.runtime.collectAsState
 import androidx.activity.compose.BackHandler
@@ -8,9 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -244,61 +248,34 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
     }
 
     if (showAccount) {
-        AlertDialog(
-            onDismissRequest = { showAccount = false },
-            containerColor = AdminColors.Surface,
-            titleContentColor = AdminColors.TextPrimary,
-            textContentColor = AdminColors.TextSecondary,
-            title = { Text("Tài khoản quản trị") },
-            text = {
-                Text(
-                    listOf(
-                        "Họ tên: " + account.name.ifBlank { "Chưa cập nhật" },
-                        "Email: " + account.email.ifBlank { "Chưa cập nhật" },
-                        "Số điện thoại: " + account.phone.ifBlank { "Chưa cập nhật" },
-                        "Vai trò: Quản trị viên"
-                    ).joinToString("\n")
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showAccount = false }) { Text("Đóng", color = AdminColors.Primary) }
+        AdminSheet({ showAccount = false }) {
+            Text("Tài khoản quản trị", color = AdminColors.TextPrimary, style = MaterialTheme.typography.titleLarge)
+            AdminCard {
+                listOf(
+                    "Họ tên" to account.name, "Email" to account.email,
+                    "Số điện thoại" to account.phone, "Vai trò" to "Quản trị viên"
+                ).forEach { (label, value) -> AdminKeyValueRow(label, value.ifBlank { "Chưa cập nhật" }) }
             }
-        )
+            AdminPrimaryButton("Đóng", onClick = { showAccount = false })
+        }
     }
 
     if (logoutConfirmation) {
-        AlertDialog(
-            onDismissRequest = { logoutConfirmation = false },
-            containerColor = AdminColors.Surface,
-            titleContentColor = AdminColors.TextPrimary,
-            textContentColor = AdminColors.TextSecondary,
-            title = { Text("Đăng xuất khỏi KgyMs?") },
-            text = { Text("Bạn sẽ quay về màn hình đăng nhập.") },
-            confirmButton = {
-                TextButton(
-                    onClick = { logoutConfirmation = false; onLogout() },
-                    modifier = Modifier.testTag("admin_confirm_logout")
-                ) { Text("Đăng xuất", color = AdminColors.Primary) }
-            },
-            dismissButton = {
-                TextButton(onClick = { logoutConfirmation = false }) { Text("Hủy", color = AdminColors.TextSecondary) }
-            }
+        AdminConfirmSheet(
+            title = "Đăng xuất khỏi KgyMs?",
+            message = "Bạn sẽ quay về màn hình đăng nhập.",
+            confirmText = "Đăng xuất",
+            onConfirm = { logoutConfirmation = false; onLogout() },
+            onDismiss = { logoutConfirmation = false },
+            confirmTag = "admin_confirm_logout"
         )
     }
 
     feedback?.let { message ->
-        AlertDialog(
-            onDismissRequest = { feedback = null },
-            containerColor = AdminColors.Surface,
-            titleContentColor = AdminColors.TextPrimary,
-            textContentColor = AdminColors.TextSecondary,
-            title = { Text("Chức năng đang phát triển") },
-            text = { Text("$message\n\nThao tác này chưa ghi dữ liệu, tạo chứng từ hay xuất tệp thật.") },
-            confirmButton = {
-                TextButton(onClick = { feedback = null }, modifier = Modifier.testTag("admin_feedback_ok")) {
-                    Text("Đã hiểu", color = AdminColors.Primary)
-                }
-            }
-        )
+        AdminSheet({ feedback = null }) {
+            Text("Chức năng đang phát triển", color = AdminColors.TextPrimary, style = MaterialTheme.typography.titleLarge)
+            Text("$message\n\nThao tác này chưa ghi dữ liệu, tạo chứng từ hay xuất tệp thật.", color = AdminColors.TextSecondary)
+            AdminPrimaryButton("Đã hiểu", onClick = { feedback = null }, tag = "admin_feedback_ok")
+        }
     }
 }

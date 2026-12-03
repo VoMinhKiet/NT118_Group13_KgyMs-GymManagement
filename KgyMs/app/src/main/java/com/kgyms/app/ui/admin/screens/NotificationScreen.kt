@@ -1,5 +1,8 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminSheetActions
+import com.kgyms.app.ui.admin.components.AdminSheet
+import com.kgyms.app.ui.admin.components.AdminConfirmSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
@@ -21,7 +23,6 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -216,73 +217,40 @@ private fun ComposeSheet(state: NotificationAdminUiState, form: ComposeFormUi, v
 @Composable
 private fun BroadcastDetailDialog(detail: BroadcastDetailUi, viewModel: NotificationAdminViewModel) {
     if (detail.confirmingDelete) {
-        AlertDialog(
-            onDismissRequest = viewModel::cancelDelete,
-            containerColor = AdminColors.Surface,
-            title = { Text("Thu hồi thông báo?", color = AdminColors.TextPrimary) },
-            text = {
-                Text(
-                    "Thông báo sẽ bị xóa khỏi hộp thư của ${detail.recipientCount} người nhận.",
-                    color = AdminColors.TextSecondary
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = viewModel::confirmDelete, modifier = Modifier.testTag("broadcast_delete_confirm")) {
-                    Text("Thu hồi", color = AdminTone.Critical.color)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::cancelDelete) { Text("Hủy", color = AdminColors.TextSecondary) }
-            }
+        AdminConfirmSheet(
+            title = "Thu hồi thông báo?",
+            message = "Thông báo sẽ bị xóa khỏi hộp thư của ${detail.recipientCount} người nhận.",
+            confirmText = "Thu hồi",
+            onConfirm = viewModel::confirmDelete,
+            onDismiss = viewModel::cancelDelete,
+            tone = AdminTone.Critical,
+            confirmTag = "broadcast_delete_confirm"
         )
         return
     }
 
-    AlertDialog(
-        onDismissRequest = viewModel::closeDetail,
-        containerColor = AdminColors.Surface,
-        title = { Text(if (detail.isEditing) "Sửa thông báo" else detail.title, color = AdminColors.TextPrimary) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (detail.isEditing) {
-                    AdminTextField(detail.editTitle, { viewModel.onEditChange(it, detail.editMessage) }, "Tiêu đề", tag = "broadcast_edit_title")
-                    AdminTextField(detail.editMessage, { viewModel.onEditChange(detail.editTitle, it) }, "Nội dung", singleLine = false, tag = "broadcast_edit_message")
-                    Text(
-                        "Thay đổi sẽ cập nhật cho cả ${detail.recipientCount} người đã nhận.",
-                        color = AdminColors.TextSecondary,
-                        fontSize = 11.sp
-                    )
-                    detail.error?.let { Text(it, color = AdminTone.Critical.color, fontSize = 12.sp) }
-                } else {
-                    Text(detail.message, color = AdminColors.TextPrimary, fontSize = 14.sp)
-                    Text(detail.info, color = AdminColors.TextSecondary, fontSize = 11.sp)
-                }
-            }
-        },
-        confirmButton = {
-            if (detail.isEditing) {
-                TextButton(enabled = !detail.isBusy, onClick = viewModel::saveEdit, modifier = Modifier.testTag("broadcast_edit_save")) {
-                    Text("Lưu", color = AdminColors.Primary)
-                }
-            } else {
-                TextButton(onClick = viewModel::startEdit, modifier = Modifier.testTag("broadcast_edit")) {
-                    Text("Sửa", color = AdminColors.Primary)
-                }
-            }
-        },
-        dismissButton = {
-            if (detail.isEditing) {
-                TextButton(enabled = !detail.isBusy, onClick = viewModel::cancelEdit) {
-                    Text("Hủy", color = AdminColors.TextSecondary)
-                }
-            } else {
-                TextButton(onClick = viewModel::askDelete, modifier = Modifier.testTag("broadcast_delete")) {
-                    Text("Thu hồi", color = AdminTone.Critical.color)
-                }
-            }
+    AdminSheet(viewModel::closeDetail) {
+        Text(if (detail.isEditing) "Sửa thông báo" else detail.title, color = AdminColors.TextPrimary,
+            fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        if (detail.isEditing) {
+            AdminTextField(detail.editTitle, { viewModel.onEditChange(it, detail.editMessage) }, "Tiêu đề", tag = "broadcast_edit_title")
+            AdminTextField(detail.editMessage, { viewModel.onEditChange(detail.editTitle, it) }, "Nội dung", singleLine = false, tag = "broadcast_edit_message")
+            Text(
+                "Thay đổi sẽ cập nhật cho cả ${detail.recipientCount} người đã nhận.",
+                color = AdminColors.TextSecondary,
+                fontSize = 11.sp
+            )
+            detail.error?.let { Text(it, color = AdminTone.Critical.color, fontSize = 12.sp) }
+        } else {
+            Text(detail.message, color = AdminColors.TextPrimary, fontSize = 14.sp)
+            Text(detail.info, color = AdminColors.TextSecondary, fontSize = 11.sp)
         }
-    )
+        if (detail.isEditing) {
+            AdminSheetActions("Hủy", viewModel::cancelEdit, "Lưu", viewModel::saveEdit,
+                enabled = !detail.isBusy, confirmTag = "broadcast_edit_save")
+        } else {
+            AdminSheetActions("Thu hồi", viewModel::askDelete, "Sửa", viewModel::startEdit,
+                confirmTag = "broadcast_edit", dismissTag = "broadcast_delete", dismissTone = AdminTone.Critical)
+        }
+    }
 }

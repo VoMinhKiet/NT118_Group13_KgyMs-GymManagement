@@ -1,9 +1,9 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminConfirmSheet
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -71,14 +71,16 @@ fun PtBookingAdminScreen(viewModel: PtBookingAdminViewModel = viewModel()) {
     }
 
     rejecting?.let { row ->
-        AlertDialog(
-            onDismissRequest = { rejecting = null },
-            title = { Text("Từ chối lịch hẹn?") },
-            text = { AdminTextField(reason, { reason = it.take(300) }, "Lý do (hội viên sẽ thấy)", singleLine = false) },
-            confirmButton = {
-                TextButton(onClick = { viewModel.decide(row, false, reason); rejecting = null }) { Text("Từ chối") }
-            },
-            dismissButton = { TextButton(onClick = { rejecting = null }) { Text("Đóng") } }
-        )
+        AdminConfirmSheet(
+            title = "Từ chối lịch hẹn?",
+            message = row.title,
+            confirmText = "Từ chối",
+            onConfirm = { viewModel.decide(row, false, reason); rejecting = null },
+            onDismiss = { rejecting = null },
+            tone = AdminTone.Critical,
+            dismissText = "Đóng"
+        ) {
+            AdminTextField(reason, { reason = it.take(300) }, "Lý do (hội viên sẽ thấy)", singleLine = false)
+        }
     }
 }

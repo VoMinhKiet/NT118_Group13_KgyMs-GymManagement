@@ -1,14 +1,13 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminConfirmSheet
 import com.kgyms.app.viewmodel.admin.AdminInsights
 import com.kgyms.app.ui.admin.components.AdminInsight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -191,30 +190,15 @@ fun MemberDetailScreen(
     }
 
     state.confirmLock?.let { confirm ->
-        AlertDialog(
-            onDismissRequest = viewModel::cancelLockToggle,
-            containerColor = AdminColors.Surface,
-            title = {
-                Text(
-                    if (confirm.lock) "Khoá tài khoản ${confirm.name}?" else "Mở khoá ${confirm.name}?",
-                    color = AdminColors.TextPrimary
-                )
-            },
-            text = {
-                Text(
-                    if (confirm.lock) "Hội viên sẽ không đăng nhập được cho tới khi được mở khoá. Gói và hoá đơn vẫn được giữ nguyên."
-                    else "Hội viên sẽ đăng nhập và sử dụng app bình thường.",
-                    color = AdminColors.TextSecondary
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = viewModel::confirmLockToggle, modifier = Modifier.testTag("member_lock_confirm")) {
-                    Text("Xác nhận", color = if (confirm.lock) AdminTone.Critical.color else AdminTone.Positive.color)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::cancelLockToggle) { Text("Hủy", color = AdminColors.TextSecondary) }
-            }
+        AdminConfirmSheet(
+            title = if (confirm.lock) "Khoá tài khoản ${confirm.name}?" else "Mở khoá ${confirm.name}?",
+            message = if (confirm.lock) "Hội viên sẽ không đăng nhập được cho tới khi được mở khoá. Gói và hoá đơn vẫn được giữ nguyên."
+            else "Hội viên sẽ đăng nhập và sử dụng app bình thường.",
+            confirmText = "Xác nhận",
+            onConfirm = viewModel::confirmLockToggle,
+            onDismiss = viewModel::cancelLockToggle,
+            tone = if (confirm.lock) AdminTone.Critical else AdminTone.Positive,
+            confirmTag = "member_lock_confirm"
         )
     }
 }

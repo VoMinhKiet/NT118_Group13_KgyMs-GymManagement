@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminConfirmSheet
 import com.kgyms.app.ui.admin.components.AdminInsight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,11 +11,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -161,27 +160,14 @@ private fun StaffSheets(state: StaffUiState, viewModel: StaffViewModel) {
     }
 
     state.confirmStatus?.let { confirm ->
-        AlertDialog(
-            onDismissRequest = viewModel::cancelStatusChange,
-            containerColor = AdminColors.Surface,
-            title = {
-                Text(
-                    if (confirm.toActive) "Cho ${confirm.name} làm việc lại?" else "Cho ${confirm.name} nghỉ việc?",
-                    color = AdminColors.TextPrimary
-                )
-            },
-            text = { Text(confirm.note, color = AdminColors.TextSecondary) },
-            confirmButton = {
-                TextButton(onClick = viewModel::confirmStatusChange, modifier = Modifier.testTag("staff_status_confirm")) {
-                    Text(
-                        "Xác nhận",
-                        color = if (confirm.toActive) AdminTone.Positive.color else AdminTone.Critical.color
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::cancelStatusChange) { Text("Hủy", color = AdminColors.TextSecondary) }
-            }
+        AdminConfirmSheet(
+            title = if (confirm.toActive) "Cho ${confirm.name} làm việc lại?" else "Cho ${confirm.name} nghỉ việc?",
+            message = confirm.note,
+            confirmText = "Xác nhận",
+            onConfirm = viewModel::confirmStatusChange,
+            onDismiss = viewModel::cancelStatusChange,
+            tone = if (confirm.toActive) AdminTone.Positive else AdminTone.Critical,
+            confirmTag = "staff_status_confirm"
         )
     }
 }

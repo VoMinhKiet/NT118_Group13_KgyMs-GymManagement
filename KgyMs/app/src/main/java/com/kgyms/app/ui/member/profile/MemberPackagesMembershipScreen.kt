@@ -172,7 +172,7 @@ private fun CatalogFilters(catalog: List<GymPackage>, selected: CatalogFilter, o
 
 /** Màu theo loại gói, giống màn thanh toán QR: hội viên màu chủ đạo, PT màu khác để phân biệt ngay. */
 @Composable
-private fun typeColor(isPt: Boolean): Color = when {
+internal fun packageTypeColor(isPt: Boolean): Color = when {
     !isPt -> LocalProfilePalette.current.accent
     isMemberLightTheme() -> Color(0xFF6A45C2)
     else -> Color(0xFF5CC8DA)
@@ -184,8 +184,12 @@ private fun priceText(pkg: GymPackage): String =
 
 /** Dải màu đầu thẻ: nhãn loại gói và tên gói. */
 @Composable
-private fun PackageHeader(pkg: GymPackage, modifier: Modifier = Modifier) {
-    val isPt = pkg.type == PackageType.PT
+private fun PackageHeader(pkg: GymPackage, modifier: Modifier = Modifier) =
+    PackageBand(pkg.name, pkg.type == PackageType.PT, modifier)
+
+/** Dải màu đầu thẻ gói, dùng chung cho Member và Admin. */
+@Composable
+internal fun PackageBand(name: String, isPt: Boolean, modifier: Modifier = Modifier) {
     val brush = if (!isPt) memberAccentBrush() else Brush.horizontalGradient(
         if (isMemberLightTheme()) listOf(Color(0xFF4A2E9E), Color(0xFF8464D0))
         else listOf(Color(0xFF1C6672), Color(0xFF123F4A))
@@ -195,7 +199,7 @@ private fun PackageHeader(pkg: GymPackage, modifier: Modifier = Modifier) {
             Text(if (isPt) profileText("CÓ PT", "WITH TRAINER") else profileText("HỘI VIÊN", "MEMBERSHIP"),
                 Modifier.padding(horizontal = 12.dp, vertical = 4.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
-        Text(pkg.name, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(name, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -203,7 +207,7 @@ private fun PackageHeader(pkg: GymPackage, modifier: Modifier = Modifier) {
 private fun PackageFacts(pkg: GymPackage, trainerName: String?) {
     val p = LocalProfilePalette.current
     val isPt = pkg.type == PackageType.PT
-    Text(priceText(pkg), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = typeColor(isPt))
+    Text(priceText(pkg), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = packageTypeColor(isPt))
     val duration = profileText("${pkg.durationDays} ngày", "${pkg.durationDays} days")
     val sessions = profileText("${pkg.sessions} buổi PT", "${pkg.sessions} PT sessions")
     Text(if (isPt && pkg.sessions > 0) "$duration • $sessions" else duration, color = p.muted)
@@ -214,7 +218,7 @@ private fun PackageFacts(pkg: GymPackage, trainerName: String?) {
 @Composable
 private fun CatalogCard(pkg: GymPackage, trainerName: String?, onDetails: () -> Unit, onRegister: (() -> Unit)?) {
     val p = LocalProfilePalette.current
-    val color = typeColor(pkg.type == PackageType.PT)
+    val color = packageTypeColor(pkg.type == PackageType.PT)
     Surface(onClick = onDetails, modifier = Modifier.fillMaxWidth().testTag("catalog_${pkg.id}"), color = p.card,
         contentColor = p.text, shape = RoundedCornerShape(22.dp), border = BorderStroke(1.dp, p.border)) {
         Column {

@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.admin.screens
 
+import androidx.compose.ui.platform.testTag
+import com.kgyms.app.ui.admin.components.color
 import com.kgyms.app.data.model.ComplaintStatus
 import com.kgyms.app.ui.admin.components.AdminChipGroup
 import com.kgyms.app.ui.admin.components.AdminLoading
@@ -111,21 +113,32 @@ fun ComplaintDetailScreen(
             Text(detail.description, color = AdminColors.TextPrimary, fontSize = 14.sp)
         }
 
-        AdminSection("Phản hồi")
-        AdminTextField(
-            value = state.drafts[complaintId] ?: detail.response,
-            onValueChange = { viewModel.onDraftChange(complaintId, it) },
-            label = "Nhập nội dung xử lý",
-            singleLine = false,
-            tag = "admin_complaint_response"
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        AdminLabel("Đánh dấu là")
-        Spacer(modifier = Modifier.height(6.dp))
-        val selected = state.chosenStatus[complaintId]
-            ?: if (detail.status == ComplaintStatus.RESOLVED) ComplaintStatus.RESOLVED else ComplaintStatus.IN_PROGRESS
-        AdminChipGroup(state.statusOptions, { it == selected }, { viewModel.onStatusSelected(complaintId, it) }, tagPrefix = "complaint_status")
-        Spacer(modifier = Modifier.height(12.dp))
-        AdminPrimaryButton("Gửi phản hồi", onClick = { viewModel.submitResponse(complaintId) }, loading = state.isSaving)
+        if (!detail.canRespond) {
+            AdminSection("Phản hồi đã gửi")
+            AdminCard(modifier = Modifier.testTag("complaint_resolved")) {
+                Text("✓ Khiếu nại đã được giải quyết", color = AdminTone.Positive.color, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(detail.response.ifBlank { "Không có nội dung phản hồi." }, color = AdminColors.TextPrimary, fontSize = 14.sp)
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            AdminOutlinedButton("Quay lại danh sách", onClick = onMissing)
+        } else {
+            AdminSection("Phản hồi")
+            AdminTextField(
+                value = state.drafts[complaintId] ?: detail.response,
+                onValueChange = { viewModel.onDraftChange(complaintId, it) },
+                label = "Nhập nội dung xử lý",
+                singleLine = false,
+                tag = "admin_complaint_response"
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            AdminLabel("Đánh dấu là")
+            Spacer(modifier = Modifier.height(6.dp))
+            val selected = state.chosenStatus[complaintId]
+                ?: if (detail.status == ComplaintStatus.RESOLVED) ComplaintStatus.RESOLVED else ComplaintStatus.IN_PROGRESS
+            AdminChipGroup(state.statusOptions, { it == selected }, { viewModel.onStatusSelected(complaintId, it) }, tagPrefix = "complaint_status")
+            Spacer(modifier = Modifier.height(12.dp))
+            AdminPrimaryButton("Gửi phản hồi", onClick = { viewModel.submitResponse(complaintId) }, loading = state.isSaving)
+        }
     }
 }

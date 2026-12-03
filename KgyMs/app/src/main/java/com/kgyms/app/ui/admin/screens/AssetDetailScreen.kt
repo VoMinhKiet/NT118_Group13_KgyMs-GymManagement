@@ -1,10 +1,9 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminConfirmSheet
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -87,28 +86,17 @@ fun AssetDetailScreen(
     }
 
     if (confirmDelete && detail != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            containerColor = AdminColors.Surface,
-            title = { Text("Xóa tài sản", color = AdminColors.TextPrimary) },
-            text = {
-                Text(
-                    "Bạn chắc chắn muốn xóa \"${detail.name}\"? Thao tác này không thể hoàn tác.",
-                    color = AdminColors.TextSecondary
-                )
+        AdminConfirmSheet(
+            title = "Xóa tài sản?",
+            message = "Bạn chắc chắn muốn xóa \"${detail.name}\"? Thao tác này không thể hoàn tác.",
+            confirmText = "Xóa",
+            onConfirm = {
+                confirmDelete = false
+                viewModel.deleteAsset(assetId, onDeleted = onBack)
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmDelete = false
-                        viewModel.deleteAsset(assetId, onDeleted = onBack)
-                    },
-                    modifier = Modifier.testTag("asset_delete_confirm")
-                ) { Text("Xóa", color = AdminTone.Critical.color) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("Hủy", color = AdminColors.TextSecondary) }
-            }
+            onDismiss = { confirmDelete = false },
+            tone = AdminTone.Critical,
+            confirmTag = "asset_delete_confirm"
         )
     }
 }
