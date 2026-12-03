@@ -23,7 +23,9 @@ data class PtBookingRowUi(
     val statusLabel: String,
     val tone: AdminTone,
     val canConfirm: Boolean,
-    val canReject: Boolean
+    val canReject: Boolean,
+    val canRecord: Boolean = false,
+    val canRevert: Boolean = false
 )
 
 data class PtBookingAdminUiState(
@@ -36,7 +38,7 @@ data class PtBookingAdminUiState(
     val message: String? = null
 )
 
-/** Admin duyệt lịch hẹn PT. */
+/** Admin theo dõi lịch PT; chỉ can thiệp khi PT không trả lời, ghi nhận thay hoặc sửa nhầm. */
 class PtBookingAdminViewModel(
     private val repository: PtBookingRepository = PtBookingRepository()
 ) : ViewModel() {
@@ -61,13 +63,20 @@ class PtBookingAdminViewModel(
 
     fun onMessageShown() = _state.update { it.copy(message = null) }
 
-    fun decide(row: PtBookingRowUi, confirm: Boolean, reason: String = "") {
+    /** [action]: confirm | reject | complete | absent | revert. */
+    fun decide(row: PtBookingRowUi, action: String, reason: String = "") {
         if (_state.value.busyId.isNotBlank()) return
         _state.update { it.copy(busyId = row.id) }
         viewModelScope.launch {
             val message = try {
-                repository.decide(row.uid, row.id, confirm, reason)
-                if (confirm) "Đã xác nhận lịch hẹn. Hội viên đã nhận thông báo." else "Đã từ chối lịch hẹn."
+                repository.decide(row.uid, row.id, action, reason)
+                when (action) {
+                    "confirm" -> "Đã xác nhận lịch hẹn. Hội viên đã nhận thông báo."
+                    "reject" -> "Đã từ chối lịch hẹn."
+                    "complete" -> "Đã ghi hoàn thành và trừ 1 buổi."
+                    "absent" -> "Đã ghi vắng và trừ 1 buổi."
+                    else -> "Đã trả lại 1 buổi cho hội viên."
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -81,14 +90,17 @@ class PtBookingAdminViewModel(
         val now = System.currentTimeMillis()
         val pending = records.filter { it.booking.status == PtBookingStatus.PENDING && it.booking.scheduledAt > now }
         val confirmed = records.filter { it.booking.status == PtBookingStatus.CONFIRMED && it.booking.scheduledAt > now }
+        val toRecord = records.filter { it.booking.awaitsRecord(now) }
         val visible = when (filter) {
+            FILTER_RECORD -> toRecord.sortedBy { it.booking.scheduledAt }
             FILTER_PENDING -> pending.sortedBy { it.booking.scheduledAt }
             FILTER_CONFIRMED -> confirmed.sortedBy { it.booking.scheduledAt }
             else -> records.sortedByDescending { it.booking.scheduledAt }
         }
         return copy(
             filters = listOf(
-                OptionUi(FILTER_PENDING, "Chờ duyệt (${pending.size})"),
+                OptionUi(FILTER_PENDING, "Chờ PT (${pending.size})"),
+                OptionUi(FILTER_RECORD, "Chờ ghi nhận (${toRecord.size})"),
                 OptionUi(FILTER_CONFIRMED, "Sắp tới (${confirmed.size})"),
                 OptionUi(FILTER_ALL, "Tất cả (${records.size})")
             ),
@@ -102,7 +114,15 @@ class PtBookingAdminViewModel(
             PtBookingStatus.CONFIRMED -> "Đã xác nhận" to AdminTone.Positive
             PtBookingStatus.REJECTED -> "Đã từ chối" to AdminTone.Neutral
             PtBookingStatus.CANCELLED -> "Đã huỷ" to AdminTone.Neutral
-            else -> if (future) "Chờ duyệt" to AdminTone.Warning else "Quá giờ" to AdminTone.Neutral
+            PtBookingStatus.PROPOSED -> "Chờ hội viên" to AdminTone.Warning
+            PtBookingStatus.COMPLETED -> "Hoàn thành" to AdminTone.Positive
+            PtBookingStatus.ABSENT -> "Vắng" to AdminTone.Neutral
+            PtBookingStatus.EXPIRED -> "Hết hạn" to AdminTone.Neutral
+            else -> when {
+                !future -> "Quá giờ" to AdminTone.Neutral
+                booking.adminCanDecide(now) -> "Cần admin" to AdminTone.Critical
+                else -> "Chờ PT" to AdminTone.Warning
+            }
         }
         return PtBookingRowUi(
             id = booking.id,
@@ -112,14 +132,17 @@ class PtBookingAdminViewModel(
             note = listOf(booking.note, booking.reason).filter { it.isNotBlank() }.joinToString(" • "),
             statusLabel = label,
             tone = tone,
-            canConfirm = future && booking.status == PtBookingStatus.PENDING,
-            canReject = future && (booking.status == PtBookingStatus.PENDING || booking.status == PtBookingStatus.CONFIRMED)
+            canConfirm = booking.adminCanDecide(now),
+            canReject = booking.adminCanDecide(now),
+            canRecord = booking.awaitsRecord(now),
+            canRevert = booking.charged
         )
     }
 
     companion object {
         const val FILTER_PENDING = "pending"
         const val FILTER_CONFIRMED = "confirmed"
+        const val FILTER_RECORD = "record"
         const val FILTER_ALL = "all"
     }
 }

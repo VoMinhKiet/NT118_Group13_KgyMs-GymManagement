@@ -31,6 +31,10 @@ class PtBookingService(
             node.children.mapNotNull { it.key?.toLongOrNull() }.toSet()
         }
 
+    /** users/{uid}/isStaff: tài khoản này là PT đang làm việc. */
+    fun observeIsTrainer(uid: String): Flow<Boolean> =
+        database.getReference("users").child(uid).child("isStaff").observe { it.value == true }
+
     private fun <T> DatabaseReference.observe(map: (DataSnapshot) -> T): Flow<T> = callbackFlow {
         val listener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
@@ -58,7 +62,10 @@ class PtBookingService(
             scheduledAt = at,
             note = text("note"),
             status = text("status").ifBlank { PtBookingStatus.PENDING },
-            reason = text("reason")
+            reason = text("reason"),
+            proposedAt = (child("proposedAt").value as? Number)?.toLong() ?: 0,
+            charged = child("charged").value == true,
+            createdAtMillis = (child("createdAtMillis").value as? Number)?.toLong() ?: 0
         )
     }
 }

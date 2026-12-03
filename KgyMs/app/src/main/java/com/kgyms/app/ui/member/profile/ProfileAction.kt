@@ -7,5 +7,6 @@ enum class ProfileAction {
     NotificationSettings,
     Settings,
     HelpAndSupport,
+    TrainerSchedule,
     Logout,
 }

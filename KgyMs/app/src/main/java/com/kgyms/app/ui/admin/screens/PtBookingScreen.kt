@@ -31,12 +31,13 @@ import com.kgyms.app.viewmodel.admin.AdminTone
 import com.kgyms.app.viewmodel.admin.PtBookingAdminViewModel
 import com.kgyms.app.viewmodel.admin.PtBookingRowUi
 
-/** Admin xác nhận hoặc từ chối lịch hẹn PT của hội viên. */
+/** Admin theo dõi lịch PT; can thiệp khi PT không trả lời hoặc quên ghi nhận. */
 @Composable
 fun PtBookingAdminScreen(viewModel: PtBookingAdminViewModel = viewModel()) {
     val state by viewModel.state.collectAsState()
     var rejecting by remember { mutableStateOf<PtBookingRowUi?>(null) }
     var reason by remember { mutableStateOf("") }
+    var reverting by remember { mutableStateOf<PtBookingRowUi?>(null) }
     AdminMessageEffect(state.message, viewModel::onMessageShown)
 
     AdminPage {
@@ -61,11 +62,16 @@ fun PtBookingAdminScreen(viewModel: PtBookingAdminViewModel = viewModel()) {
                     val confirmText = if (state.busyId == row.id) "Đang xử lý…" else "Xác nhận"
                     val reject = { reason = ""; rejecting = row }
                     if (row.canConfirm && row.canReject) {
-                        AdminSheetActions("Từ chối", reject, confirmText, { viewModel.decide(row, true) },
+                        AdminSheetActions("Từ chối", reject, confirmText, { viewModel.decide(row, "confirm") },
                             enabled = idle, dismissTone = AdminTone.Critical)
-                    } else if (row.canReject) {
+                    }
+                    if (row.canRecord) {
+                        AdminSheetActions("Vắng", { viewModel.decide(row, "absent") }, "Hoàn thành",
+                            { viewModel.decide(row, "complete") }, enabled = idle, dismissTone = AdminTone.Critical)
+                    }
+                    if (row.canRevert) {
                         Spacer(modifier = Modifier.height(8.dp))
-                        AdminOutlinedButton("Từ chối", onClick = reject, tone = AdminTone.Critical, enabled = idle)
+                        AdminOutlinedButton("Trả lại buổi", onClick = { reverting = row }, tone = AdminTone.Warning, enabled = idle)
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
@@ -73,12 +79,24 @@ fun PtBookingAdminScreen(viewModel: PtBookingAdminViewModel = viewModel()) {
         }
     }
 
+    reverting?.let { row ->
+        AdminConfirmSheet(
+            title = "Trả lại buổi tập?",
+            message = row.title,
+            confirmText = "Trả lại",
+            onConfirm = { viewModel.decide(row, "revert"); reverting = null },
+            onDismiss = { reverting = null },
+            tone = AdminTone.Warning,
+            dismissText = "Đóng"
+        ) {}
+    }
+
     rejecting?.let { row ->
         AdminConfirmSheet(
             title = "Từ chối lịch hẹn?",
             message = row.title,
             confirmText = "Từ chối",
-            onConfirm = { viewModel.decide(row, false, reason); rejecting = null },
+            onConfirm = { viewModel.decide(row, "reject", reason); rejecting = null },
             onDismiss = { rejecting = null },
             tone = AdminTone.Critical,
             dismissText = "Đóng"

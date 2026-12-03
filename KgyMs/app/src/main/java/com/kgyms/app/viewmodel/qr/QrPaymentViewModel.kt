@@ -197,6 +197,13 @@ class QrPaymentViewModel(
         _state.update { it.recompute() }
     }
 
+    /** Mở thẳng vé của hoá đơn đã trả (từ thông báo); chưa trả thì hiện hoá đơn đang chờ. */
+    fun openTicket(paymentId: String) {
+        openPaymentId = paymentId
+        ticketPaymentId = paymentId
+        _state.update { if (it.isLoading) it else it.recompute() }
+    }
+
     fun closePayment() {
         openPaymentId = null
         _state.update { it.copy(confirmCancel = false).recompute() }

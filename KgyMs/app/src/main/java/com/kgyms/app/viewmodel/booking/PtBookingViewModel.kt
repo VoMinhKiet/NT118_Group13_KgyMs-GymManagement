@@ -43,8 +43,13 @@ fun MembershipUiState.ptOptions(parseDay: (String) -> Long?): List<PtOption> = o
         )
     }
 
+/** Tên các gói PT đã mua, còn hạn nhưng phòng tập chưa phân công huấn luyện viên. */
+fun MembershipUiState.ptAwaitingTrainer(): List<String> = owned
+    .filter { it.validity == MembershipValidity.Active && it.pkg?.type == "pt" && it.membership.trainerUid.isBlank() }
+    .map { it.pkg?.name.orEmpty() }
+
 /** Thông báo một lần; màn hình tự dịch. */
-enum class PtBookingMessage { Sent, Cancelled }
+enum class PtBookingMessage { Sent, Cancelled, Accepted }
 
 data class PtBookingUiState(
     val bookings: List<PtBooking> = emptyList(),
@@ -114,6 +119,13 @@ class PtBookingViewModel(
 
     fun cancel(bookingId: String) {
         if (!_state.value.isSubmitting) run(PtBookingMessage.Cancelled) { repository.cancel(bookingId) }
+    }
+
+    /** Trả lời giờ PT đề xuất. */
+    fun respond(bookingId: String, accept: Boolean) {
+        if (!_state.value.isSubmitting) {
+            run(if (accept) PtBookingMessage.Accepted else PtBookingMessage.Cancelled) { repository.respond(bookingId, accept) }
+        }
     }
 
     private fun run(success: PtBookingMessage, action: suspend () -> Unit) {

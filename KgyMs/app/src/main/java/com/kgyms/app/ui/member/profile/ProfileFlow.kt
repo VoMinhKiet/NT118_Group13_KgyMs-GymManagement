@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.member.profile
 
+import com.kgyms.app.ui.member.trainer.TrainerScheduleScreen
+import com.kgyms.app.viewmodel.trainer.TrainerScheduleViewModel
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -32,7 +34,7 @@ import com.kgyms.app.viewmodel.membership.MembershipValidity
 import com.kgyms.app.viewmodel.profile.EmailChangeError
 
 internal enum class ProfileDestination {
-    Profile, Membership, MembershipCards, Edit, Goals, Notifications, Settings, Password, Appearance, Privacy, Help, Contact, Complaint,
+    Profile, Membership, MembershipCards, Edit, Goals, Notifications, Settings, Password, Appearance, Privacy, Help, Contact, Complaint, TrainerSchedule,
 }
 
 /**
@@ -161,11 +163,17 @@ private fun ProfileFlowContent(
             }
             profileViewModel?.consumeSaveEvent()
         }
+        val trainerUid = com.kgyms.app.ui.member.LocalMemberAccount.current?.uid
+        val trainerModel = trainerUid?.let {
+            androidx.lifecycle.viewmodel.compose.viewModel<TrainerScheduleViewModel>(key = "trainer:$it") { TrainerScheduleViewModel(it) }
+        }
+        val isTrainer = trainerModel?.state?.collectAsState()?.value?.isTrainer == true
         androidx.compose.foundation.layout.Box(modifier) {
             holder.SaveableStateProvider(destination.name) {
                 when (destination) {
                     ProfileDestination.Profile -> ProfileScreen(
                         profile = profile, avatarUri = avatarUri, bottomBar = bottomBar, membershipState = membershipState,
+                        isTrainer = isTrainer,
                         onAction = { action ->
                             when (action) {
                                 ProfileAction.Membership -> navigate(ProfileDestination.Membership)
@@ -174,11 +182,13 @@ private fun ProfileFlowContent(
                                 ProfileAction.NotificationSettings -> navigate(ProfileDestination.Notifications)
                                 ProfileAction.Settings -> navigate(ProfileDestination.Settings)
                                 ProfileAction.HelpAndSupport -> navigate(ProfileDestination.Help)
+                                ProfileAction.TrainerSchedule -> navigate(ProfileDestination.TrainerSchedule)
                                 ProfileAction.Logout -> if (onLogout != null) confirmLogout = true else
                                     run { message = signedOut }
                             }
                         },
                     )
+                    ProfileDestination.TrainerSchedule -> if (trainerModel != null) TrainerScheduleScreen(trainerModel, back)
                     ProfileDestination.Membership -> if (membershipScreen != null) membershipScreen(profile, back)
                     else MemberMembershipRoute(membershipModel, membershipState, back, onPackageCheckout)
                     ProfileDestination.MembershipCards -> MemberMembershipRoute(membershipModel, membershipState, back, null, ownedOnly = true)

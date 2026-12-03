@@ -45,6 +45,9 @@ class PtBookingRepository(
 
     suspend fun cancel(bookingId: String) = serverService.cancelBooking(bookingId)
 
-    suspend fun decide(uid: String, bookingId: String, confirm: Boolean, reason: String) =
-        serverService.decideBooking(uid, bookingId, if (confirm) "confirm" else "reject", reason.trim())
+    suspend fun respond(bookingId: String, accept: Boolean) = serverService.respondBooking(bookingId, accept)
+
+    /** Admin: confirm | reject | complete | absent | revert. */
+    suspend fun decide(uid: String, bookingId: String, action: String, reason: String) =
+        serverService.decideBooking(uid, bookingId, action, reason.trim())
 }

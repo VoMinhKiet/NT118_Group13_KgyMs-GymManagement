@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminSheetActions
+import com.kgyms.app.ui.admin.components.AdminSheet
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.text.style.TextAlign
@@ -134,6 +136,26 @@ fun MemberDetailScreen(
                     DetailFields(detail.currentPlan)
                 }
 
+                if (detail.ptPlans.isNotEmpty()) {
+                    AdminSection("Huấn luyện viên")
+                    detail.ptPlans.forEach { plan ->
+                        AdminListRow(
+                            title = plan.packageName,
+                            subtitle = plan.trainerLabel,
+                            tone = if (plan.needsTrainer) AdminTone.Warning else AdminTone.Positive,
+                            icon = AdminIcons.Badge,
+                            actions = {
+                                AdminOutlinedButton(
+                                    if (plan.needsTrainer) "Gán PT" else "Đổi PT",
+                                    onClick = { viewModel.openTrainerPicker(memberId, plan.membershipId) },
+                                    tag = "member_assign_trainer_${plan.membershipId}"
+                                )
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                }
+
                 AdminSection("Thông tin")
                 DetailFields(detail.profile)
 
@@ -179,6 +201,31 @@ fun MemberDetailScreen(
                     tag = "member_lock_toggle"
                 )
             }
+        }
+    }
+
+    state.trainerPicker?.let { picker ->
+        AdminSheet(viewModel::closeTrainerPicker) {
+            Text("Chọn huấn luyện viên", color = AdminColors.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text("${picker.memberName} • ${picker.packageName}", color = AdminColors.TextSecondary, fontSize = 13.sp)
+            when {
+                picker.isLoading -> AdminLoading()
+                picker.trainers.isEmpty() -> AdminMessage("Chưa có tài khoản PT. Thêm ở mục Nhân sự & PT.")
+                else -> picker.trainers.forEach { trainer ->
+                    AdminListRow(
+                        title = trainer.label,
+                        avatarName = trainer.label,
+                        tone = if (trainer.key == picker.selected) AdminTone.Positive else null,
+                        trailingText = if (trainer.key == picker.selected) "Đang chọn" else null,
+                        showChevron = false,
+                        modifier = Modifier.testTag("trainer_option_${trainer.key}"),
+                        onClick = { viewModel.onTrainerPicked(trainer.key) }
+                    )
+                }
+            }
+            picker.error?.let { Text(it, color = AdminTone.Critical.color, fontSize = 12.sp) }
+            AdminSheetActions("Đóng", viewModel::closeTrainerPicker, if (picker.isSaving) "Đang lưu…" else "Lưu",
+                viewModel::confirmTrainer, enabled = !picker.isSaving, confirmTag = "trainer_save")
         }
     }
 

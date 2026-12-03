@@ -74,6 +74,13 @@ class MemberService(
         return code
     }
 
+    /** Gán (hoặc đổi) PT cho một gói đã mua. */
+    suspend fun setMembershipTrainer(membershipId: String, trainerUid: String) {
+        require(membershipId.isNotBlank() && trainerUid.isNotBlank()) { "Thiếu gói hoặc huấn luyện viên." }
+        FirebaseDatabase.getInstance("https://kgyms-72c74-default-rtdb.asia-southeast1.firebasedatabase.app/")
+            .getReference("memberships").child(membershipId).child("trainerUid").setValue(trainerUid).await()
+    }
+
     suspend fun setStatus(uid: String, status: String) {
         require(uid.isNotBlank()) { "Thiếu người dùng." }
         users.child(uid).child("status").setValue(status).await()

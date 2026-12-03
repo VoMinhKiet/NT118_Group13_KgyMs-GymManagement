@@ -1,6 +1,8 @@
 
 package com.kgyms.app
 
+import com.kgyms.app.viewmodel.push.PaymentDeepLink
+import android.content.Intent
 import com.kgyms.app.viewmodel.settings.ThemeViewModel
 import com.kgyms.app.ui.theme.LocalSetDarkTheme
 import com.kgyms.app.ui.admin.components.AdminColors
@@ -30,6 +32,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         enableEdgeToEdge()
+
+        // Chỉ khi app được bật mới từ thông báo (không phải dựng lại hay mở từ danh sách gần đây).
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+            intent.getStringExtra(PaymentDeepLink.EXTRA_PAYMENT_ID)?.let(PaymentDeepLink::open)
+        }
 
         setContent {
             val themeViewModel: ThemeViewModel = viewModel()
