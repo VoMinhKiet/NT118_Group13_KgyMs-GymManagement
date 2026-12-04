@@ -139,12 +139,12 @@ fun BobChatScreen(
                 ) {
                     Column(
                         modifier = Modifier.widthIn(max = 280.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
                     ) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = if (isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.fillMaxWidth()
+                            color = if (isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
                         ) {
                             Text(
                                 text = parseMarkdown(message.text),
