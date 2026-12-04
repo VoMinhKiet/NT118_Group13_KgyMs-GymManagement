@@ -60,14 +60,13 @@ import com.kgyms.app.ui.member.plan.PersonalPlanSetupScreen
 import com.kgyms.app.ui.member.progress.LocalWorkoutHistory
 import com.kgyms.app.ui.member.progress.rememberWorkoutHistoryState
 
-private enum class MemberTab { Home, Plan, QR, Bob, Progress, Profile }
+private enum class MemberTab { Home, Plan, QR, Progress, Profile }
 
 @Composable
 private fun MemberTab.title(): String = when (this) {
     MemberTab.Home -> tr("Trang chủ", "Home")
     MemberTab.Plan -> tr("Kế hoạch", "Plan")
     MemberTab.QR -> tr("Quét mã", "Scan")
-    MemberTab.Bob -> "Bob AI"
     MemberTab.Progress -> tr("Tiến độ", "Progress")
     MemberTab.Profile -> tr("Hồ sơ", "Profile")
 }
@@ -101,6 +100,7 @@ fun MemberApp(
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 private fun MemberShell(
     modifier: Modifier,
     profileContent: @Composable (@Composable () -> Unit) -> Unit,
@@ -112,7 +112,11 @@ private fun MemberShell(
     val workoutState = rememberSaveableStateHolder()
     var planSection by rememberSaveable { mutableStateOf(MemberPlanSection.Overview.name) }
     var selectedName by rememberSaveable { mutableStateOf(MemberTab.Home.name) }
-    val selected = MemberTab.valueOf(selectedName)
+    val selected = MemberTab.entries.firstOrNull { it.name == selectedName } ?: MemberTab.Home
+    LaunchedEffect(selectedName) {
+        if (MemberTab.entries.none { it.name == selectedName }) selectedName = MemberTab.Home.name
+    }
+    var bobChatOpen by rememberSaveable { mutableStateOf(false) }
     val stateHolder = rememberSaveableStateHolder()
     val homeState = rememberSaveableStateHolder()
     var homePackages by rememberSaveable { mutableStateOf<String?>(null) }
@@ -163,6 +167,16 @@ private fun MemberShell(
         bottomBar = {
             // Profile's existing Scaffold owns this slot on its root screen.
             if (selected != MemberTab.Profile && homePackages == null && !((homeInbox || homeBooking) && selected == MemberTab.Home)) bar()
+        },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { bobChatOpen = true },
+                modifier = Modifier.testTag("bob_chat_bubble"),
+                containerColor = LocalProfilePalette.current.accent,
+                contentColor = Color.White
+            ) {
+                Icon(bobChatIcon(), contentDescription = "Mở chat với Bob AI")
+            }
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
@@ -258,8 +272,6 @@ private fun MemberShell(
                 } else if (selected == MemberTab.QR) {
                     MemberQrScreen(onHome = { select(MemberTab.Home) }, openPackageId = qrPackage, onPackageOpened = { qrPackage = null },
                         openTicketId = paidFromPush, onTicketOpened = PaymentDeepLink::consume)
-                } else if (selected == MemberTab.Bob) {
-                    BobChatScreen(onHome = { select(MemberTab.Home) })
                 } else {
                     MemberProgressScreen(
                         uid = LocalMemberAccount.current?.uid,
@@ -280,6 +292,19 @@ private fun MemberShell(
                         },
                     )
                 }
+            }
+        }
+    }
+    if (bobChatOpen) {
+        ModalBottomSheet(
+            onDismissRequest = { bobChatOpen = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            stateHolder.SaveableStateProvider("bob-chat") {
+                BobChatScreen(
+                    onHome = { bobChatOpen = false },
+                    modifier = Modifier.fillMaxWidth().fillMaxHeight()
+                )
             }
         }
     }
@@ -375,9 +400,6 @@ private fun MemberTab.icon(): ImageVector =
                     moveTo(16f, 8f); lineTo(16f, 16f)
                     moveTo(18.5f, 10f); lineTo(18.5f, 14f)
                 }
-                MemberTab.Bob -> {
-                    moveTo(3f, 5f); lineTo(21f, 5f); lineTo(21f, 17f); lineTo(15f, 17f); lineTo(11f, 21f); lineTo(11f, 17f); lineTo(3f, 17f); close()
-                }
                 MemberTab.Progress -> {
                     moveTo(3f, 3f); lineTo(3f, 21f); lineTo(22f, 21f)
                     moveTo(6f, 17f); lineTo(11f, 11f); lineTo(15f, 14f); lineTo(21f, 5f)
@@ -389,5 +411,29 @@ private fun MemberTab.icon(): ImageVector =
                     curveTo(4f, 12f, 20f, 12f, 20f, 19f); lineTo(20f, 22f)
                 }
             }
+        }
+    }.build()
+
+private fun bobChatIcon(): ImageVector =
+    ImageVector.Builder(
+        name = "BobChatBubble",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = null, stroke = SolidColor(Color.White), strokeLineWidth = 2f) {
+            moveTo(20f, 11.5f)
+            curveTo(20f, 15.1f, 16.4f, 18f, 12f, 18f)
+            curveTo(10.8f, 18f, 9.7f, 17.8f, 8.7f, 17.4f)
+            lineTo(4f, 19f)
+            lineTo(5.3f, 15.5f)
+            curveTo(4.5f, 14.4f, 4f, 13f, 4f, 11.5f)
+            curveTo(4f, 7.9f, 7.6f, 5f, 12f, 5f)
+            curveTo(16.4f, 5f, 20f, 7.9f, 20f, 11.5f)
+            close()
+            moveTo(8.5f, 11.5f); lineTo(8.6f, 11.5f)
+            moveTo(11.95f, 11.5f); lineTo(12.05f, 11.5f)
+            moveTo(15.4f, 11.5f); lineTo(15.5f, 11.5f)
         }
     }.build()

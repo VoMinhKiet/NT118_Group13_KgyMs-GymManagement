@@ -1,6 +1,11 @@
 package com.kgyms.app.ui.member.bot
 
+import android.content.Intent
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,12 +23,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kgyms.app.ui.member.LocalMemberAccount
 import com.kgyms.app.viewmodel.member.ChatViewModel
@@ -31,6 +38,7 @@ import com.kgyms.app.viewmodel.member.ChatViewModel
 @Composable
 fun BobChatScreen(
     onHome: () -> Unit = {},
+    modifier: Modifier = Modifier,
     viewModel: ChatViewModel = viewModel(
         key = LocalMemberAccount.current?.uid?.let { "bob-$it" } ?: "bob-guest"
     )
@@ -51,7 +59,7 @@ fun BobChatScreen(
     }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .navigationBarsPadding()
@@ -124,21 +132,59 @@ fun BobChatScreen(
         ) {
             items(messages, key = { it.id }) { message ->
                 val isUser = message.isMessageFromUser
+                val uriHandler = LocalUriHandler.current
                 Box(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = if (isUser) Alignment.CenterEnd else Alignment.CenterStart
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.widthIn(max = 280.dp)
+                    Column(
+                        modifier = Modifier.widthIn(max = 280.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = parseMarkdown(message.text),
-                            modifier = Modifier.padding(12.dp),
-                            color = if (isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                            fontSize = 14.sp
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = parseMarkdown(message.text),
+                                modifier = Modifier.padding(12.dp),
+                                color = if (isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                fontSize = 14.sp
+                            )
+                        }
+
+                        if (!isUser) {
+                            message.searchEntryPointHtml
+                                ?.takeIf(String::isNotBlank)
+                                ?.let { SearchSuggestions(it) }
+
+                            val sources = message.groundingSources.distinctBy { it.uri }
+                                .filter { it.uri.startsWith("https://") || it.uri.startsWith("http://") }
+                            if (sources.isNotEmpty()) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = "Nguồn tham khảo",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    sources.forEach { source ->
+                                        Text(
+                                            text = source.title.ifBlank { source.uri },
+                                            color = MaterialTheme.colorScheme.primary,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.clickable {
+                                                runCatching { uriHandler.openUri(source.uri) }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -241,6 +287,43 @@ fun BobChatScreen(
             }
         )
     }
+}
+
+@Composable
+private fun SearchSuggestions(renderedHtml: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    AndroidView(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(88.dp)
+            .clip(RoundedCornerShape(12.dp)),
+        factory = { viewContext ->
+            WebView(viewContext).apply {
+                settings.javaScriptEnabled = false
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                        val uri = request?.url ?: return true
+                        if (uri.scheme == "https" || uri.scheme == "http") {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                            }
+                        }
+                        return true
+                    }
+                }
+                tag = renderedHtml
+                loadDataWithBaseURL("https://www.google.com", renderedHtml, "text/html", "UTF-8", null)
+            }
+        },
+        update = { webView ->
+            if (webView.tag != renderedHtml) {
+                webView.tag = renderedHtml
+                webView.loadDataWithBaseURL("https://www.google.com", renderedHtml, "text/html", "UTF-8", null)
+            }
+        }
+    )
 }
 
 fun parseMarkdown(text: String): AnnotatedString {

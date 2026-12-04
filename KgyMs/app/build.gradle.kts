@@ -63,6 +63,12 @@ android {
         else -> "debug"
     }
 
+    // Both emulator build types use the debug App Check provider implementation.
+    sourceSets {
+        getByName("personalPlanEmulator").kotlin.directories.add("src/debug/java")
+        getByName("memberIntegrationEmulator").kotlin.directories.add("src/debug/java")
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -96,6 +102,10 @@ dependencies {
 
     // Firebase App Check - chỉ dùng để debug
     debugImplementation("com.google.firebase:firebase-appcheck-debug")
+    add("personalPlanEmulatorImplementation", "com.google.firebase:firebase-appcheck-debug")
+    add("memberIntegrationEmulatorImplementation", "com.google.firebase:firebase-appcheck-debug")
+    // Release requests need a production App Check token for Firebase AI Logic.
+    implementation("com.google.firebase:firebase-appcheck-playintegrity")
 
     // Android Core
     implementation(libs.androidx.core.ktx)

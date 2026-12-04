@@ -17,7 +17,9 @@ data class ChatMessageDto(
     val sender: String? = null,
     val isUser: Boolean? = null,
     val senderIsUser: Boolean? = null,
-    val timestamp: Long = 0L
+    val timestamp: Long = 0L,
+    val groundingSources: List<ChatGroundingSource> = emptyList(),
+    val searchEntryPointHtml: String? = null
 ) {
     @get:Exclude
     val isMessageFromUser: Boolean
@@ -29,6 +31,11 @@ data class ChatMessageDto(
             else -> true
         }
 }
+
+data class ChatGroundingSource(
+    val title: String = "",
+    val uri: String = ""
+)
 
 class BobChatRepository(
     private val database: FirebaseDatabase = try {
@@ -47,7 +54,13 @@ class BobChatRepository(
 
     private fun historyRef(uid: String) = database.getReference("bob_chat_history").child(uid)
 
-    suspend fun saveMessage(uid: String, text: String, isUser: Boolean): ChatMessageDto? {
+    suspend fun saveMessage(
+        uid: String,
+        text: String,
+        isUser: Boolean,
+        groundingSources: List<ChatGroundingSource> = emptyList(),
+        searchEntryPointHtml: String? = null
+    ): ChatMessageDto? {
         return try {
             val ref = historyRef(uid).push()
             val messageId = ref.key ?: System.currentTimeMillis().toString()
@@ -57,7 +70,9 @@ class BobChatRepository(
                 sender = if (isUser) "user" else "bot",
                 isUser = isUser,
                 senderIsUser = isUser,
-                timestamp = System.currentTimeMillis()
+                timestamp = System.currentTimeMillis(),
+                groundingSources = groundingSources,
+                searchEntryPointHtml = searchEntryPointHtml
             )
             ref.setValue(message).await()
             message
