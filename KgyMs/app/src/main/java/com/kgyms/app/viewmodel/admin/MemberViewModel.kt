@@ -1,5 +1,7 @@
 package com.kgyms.app.viewmodel.admin
 
+import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.Dispatchers
 import com.kgyms.app.data.model.TrainerOption
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -33,7 +35,11 @@ data class MemberRowUi(
     val name: String,
     val subtitle: String,
     val statusLabel: String,
-    val tone: AdminTone
+    val tone: AdminTone,
+    /** Link ảnh đại diện; rỗng thì hiện chữ cái đầu. */
+    val avatarUrl: String = "",
+    /** Đang ở gym (chấm xanh nhấp nháy trên danh sách). */
+    val inGym: Boolean = false
 )
 
 /** Một dòng gói/hoá đơn trong lịch sử của hội viên. */
@@ -70,6 +76,7 @@ data class TrainerPickerUi(
 data class MemberDetailUi(
     val uid: String,
     val name: String,
+    val avatarUrl: String = "",
     val codeLine: String,
     val hasCode: Boolean,
     val statusLabel: String,
@@ -117,14 +124,14 @@ class MemberViewModel(
     private val _state = MutableStateFlow(MemberUiState())
     val state: StateFlow<MemberUiState> = _state.asStateFlow()
 
-    private var directory = MemberDirectory()
+    @Volatile private var directory = MemberDirectory()
     /** uid → (trạng thái, dòng danh sách, chuỗi tìm kiếm). */
-    private var summaries: List<Summary> = emptyList()
+    @Volatile private var summaries: List<Summary> = emptyList()
 
     private data class Summary(val profile: MemberProfile, val state: MemberState, val row: MemberRowUi, val search: String)
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) { // tính toán ở luồng nền, không chặn giao diện
             repository.observeDirectory()
                 .catch { e -> _state.update { it.copy(isLoading = false, errorMessage = e.toUserMessage()) } }
                 .collect { dir ->
@@ -148,6 +155,16 @@ class MemberViewModel(
     fun onFilterSelected(filter: String) = _state.update { it.copy(filter = filter).recompute() }
 
     fun onMessageShown() = _state.update { it.copy(message = null) }
+
+    /* ---------- Ảnh đại diện ---------- */
+
+    private val avatarLoader = AdminAvatarLoader(repository::downloadAvatar)
+
+    /** Ảnh đã có sẵn trong bộ nhớ (để hiện ngay, không nháy chữ cái đầu). */
+    fun cachedAvatar(url: String, maxSide: Int = 256): ImageBitmap? = avatarLoader.cached(url, maxSide)
+
+    /** Tải ảnh đại diện ở luồng nền; null khi không có ảnh hoặc tải lỗi. */
+    suspend fun loadAvatar(url: String, maxSide: Int = 256): ImageBitmap? = avatarLoader.load(url, maxSide)
 
     /* ---------- Cấp mã hội viên ---------- */
 
@@ -309,7 +326,7 @@ class MemberViewModel(
         return Summary(
             profile = m,
             state = state,
-            row = MemberRowUi(m.uid, m.displayName, subtitle, stateLabel(state), stateTone(state)),
+            row = MemberRowUi(m.uid, m.displayName, subtitle, stateLabel(state), stateTone(state), m.avatarUrl, isInGym(m.uid)),
             search = "${m.displayName} ${m.email} ${m.phone} ${m.memberCode}"
         )
     }
@@ -331,6 +348,7 @@ class MemberViewModel(
         }.timeInMillis
 
         return MemberDetailUi(
+            avatarUrl = m.avatarUrl,
             freezePlans = memberships.mapNotNull { ms ->
                 val allowance = directory.packages[ms.packageId]?.freezeDays ?: 0
                 val frozen = ms.status == MembershipStatus.FROZEN

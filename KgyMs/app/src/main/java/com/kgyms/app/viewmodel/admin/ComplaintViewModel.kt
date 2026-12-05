@@ -1,5 +1,6 @@
 package com.kgyms.app.viewmodel.admin
 
+import kotlinx.coroutines.Dispatchers
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kgyms.app.data.model.Complaint
@@ -65,7 +66,7 @@ class ComplaintViewModel(
     val state: StateFlow<ComplaintUiState> = _state.asStateFlow()
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) { // tính toán ở luồng nền, không chặn giao diện
             repository.observeAll()
                 .catch { _state.update { it.copy(isLoading = false, errorMessage = "Không tải được khiếu nại (cần tài khoản admin).") } }
                 .collect { list -> show(list) }

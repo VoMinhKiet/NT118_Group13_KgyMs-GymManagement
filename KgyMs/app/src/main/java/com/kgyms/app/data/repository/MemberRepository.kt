@@ -1,5 +1,6 @@
 package com.kgyms.app.data.repository
 
+import com.kgyms.app.data.cloudinary.CloudinaryService
 import com.kgyms.app.data.server.KgyMsServerService
 import com.kgyms.app.data.model.TrainerOption
 import com.kgyms.app.data.firebase.MemberService
@@ -23,8 +24,12 @@ class MemberRepository(
     private val paymentService: PaymentService = PaymentService(),
     private val packageService: PackageService = PackageService(),
     private val staffService: StaffService = StaffService(),
-    private val activityLogRepository: ActivityLogRepository = ActivityLogRepository()
+    private val activityLogRepository: ActivityLogRepository = ActivityLogRepository(),
+    private val cloudinary: CloudinaryService = CloudinaryService()
 ) {
+    /** Tải ảnh đại diện của hội viên (link https trên Cloudinary). */
+    suspend fun downloadAvatar(url: String): ByteArray = cloudinary.download(url)
+
     fun observeDirectory(): Flow<MemberDirectory> {
         val memberships = paymentService.observeAllMemberships().orEmpty()
         val payments = paymentService.observeAllPayments().orEmpty()

@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.admin.screens
 
+import androidx.compose.foundation.lazy.items
+import com.kgyms.app.ui.admin.components.AdminLazyPage
 import com.kgyms.app.ui.admin.components.AdminIcons
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -25,7 +27,7 @@ fun ActivityLogsScreen(
 ) {
     val state by viewModel.state.collectAsState()
 
-    AdminPage {
+    AdminLazyPage(header = {
         AdminInsight("Ghi lại ai đã làm gì và lúc nào, để tra cứu khi cần.", tone = AdminTone.Info)
         Spacer(modifier = Modifier.height(10.dp))
         AdminSearchBox(state.query, viewModel::onQueryChange, "Người dùng, hành động, ngày", "admin_log_search")
@@ -42,11 +44,13 @@ fun ActivityLogsScreen(
         when {
             state.isLoading -> AdminLoading()
             state.errorMessage != null -> AdminMessage(state.errorMessage.orEmpty(), AdminTone.Critical)
-            state.emptyMessage != null -> AdminMessage(state.emptyMessage.orEmpty())
-            else -> state.rows.forEach { row ->
-                AdminListRow(title = row.title, subtitle = row.subtitle, tone = row.tone, icon = AdminIcons.Clock)
-                Spacer(modifier = Modifier.height(6.dp))
-            }
+            state.emptyMessage != null -> AdminMessage(state.emptyMessage.orEmpty(), icon = AdminIcons.Clock)
+        }
+    }) {
+        if (state.isLoading || state.errorMessage != null || state.emptyMessage != null) return@AdminLazyPage
+        items(state.rows, key = { it.id }, contentType = { "log" }) { row ->
+            AdminListRow(title = row.title, subtitle = row.subtitle, tone = row.tone, icon = AdminIcons.Clock, accent = row.tone, highlight = state.query)
+            Spacer(modifier = Modifier.height(6.dp))
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.kgyms.app.viewmodel.admin
 
+import kotlinx.coroutines.Dispatchers
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kgyms.app.data.model.ActivityLog
@@ -59,7 +60,7 @@ class ActivityLogViewModel(
     private var allLogs: List<Pair<ActivityLog, String>> = emptyList()
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) { // tính toán ở luồng nền, không chặn giao diện
             repository.observeLogs()
                 .catch { error ->
                     val raw = error.message.orEmpty()
@@ -145,13 +146,16 @@ class ActivityLogViewModel(
         else -> "Khác"
     }
 
-    private fun actionTone(action: String) = when (action) {
-        ActivityLogAction.ACCOUNT, ActivityLogAction.STAFF -> AdminTone.Info
-        ActivityLogAction.ASSET -> AdminTone.Warning
-        ActivityLogAction.MEMBERSHIP, ActivityLogAction.PACKAGE, ActivityLogAction.BOOKING -> AdminTone.Brand
-        ActivityLogAction.COMPLAINT -> AdminTone.Warning
-        ActivityLogAction.PAYMENT, ActivityLogAction.NOTIFICATION -> AdminTone.Positive
-        ActivityLogAction.CHECK_IN, ActivityLogAction.WORKOUT -> AdminTone.Critical
-        else -> AdminTone.Neutral
-    }
+    private fun actionTone(action: String) = activityLogTone(action)
+}
+
+/** Màu theo loại hành động, dùng chung cho Nhật ký và "Hoạt động gần đây" ở Tổng quan. */
+internal fun activityLogTone(action: String) = when (action) {
+    ActivityLogAction.ACCOUNT, ActivityLogAction.STAFF -> AdminTone.Info
+    ActivityLogAction.ASSET -> AdminTone.Warning
+    ActivityLogAction.MEMBERSHIP, ActivityLogAction.PACKAGE, ActivityLogAction.BOOKING -> AdminTone.Brand
+    ActivityLogAction.COMPLAINT -> AdminTone.Warning
+    ActivityLogAction.PAYMENT, ActivityLogAction.NOTIFICATION -> AdminTone.Positive
+    ActivityLogAction.CHECK_IN, ActivityLogAction.WORKOUT -> AdminTone.Critical
+    else -> AdminTone.Neutral
 }

@@ -1,5 +1,15 @@
 package com.kgyms.app.ui.admin.screens
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Color
+import com.kgyms.app.ui.admin.components.AdminType
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import com.kgyms.app.ui.admin.components.AdminIcons
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.padding
@@ -7,8 +17,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
-import com.kgyms.app.ui.member.profile.packageTypeColor
-import com.kgyms.app.ui.member.profile.PackageBand
 import com.kgyms.app.ui.admin.components.AdminCardShape
 import com.kgyms.app.ui.admin.components.AdminBadge
 import com.kgyms.app.ui.admin.components.AdminSheetActions
@@ -78,7 +86,8 @@ fun PackageScreen(
         when {
             state.isLoading -> AdminLoading()
             state.errorMessage != null -> AdminMessage(state.errorMessage.orEmpty(), AdminTone.Critical)
-            state.rows.isEmpty() -> AdminMessage("Chưa có gói tập nào. Bấm \"Thêm gói tập\" để tạo mới.")
+            state.rows.isEmpty() -> AdminMessage("Chưa có gói tập nào", hint = "Tạo gói đầu tiên để hội viên có thể đăng ký và thanh toán.",
+                icon = AdminIcons.Card, actionText = "Thêm gói tập", onAction = viewModel::openAdd)
             else -> state.rows.forEach { row ->
                 PackageRow(
                     row = row,
@@ -107,7 +116,7 @@ fun PackageScreen(
     }
 }
 
-/** Bấm: xem chi tiết. Nhấn giữ: menu Sửa / Ngừng bán (Mở bán lại) / Xóa. */
+/** Bấm: xem chi tiết. Nút ⋮ hoặc nhấn giữ: menu Sửa / Ngừng bán (Mở bán lại) / Xóa. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PackageRow(
@@ -133,40 +142,63 @@ private fun PackageRow(
                 })
                 .testTag("package_row_${row.id}")
         ) {
-            PackageBand(row.name, row.isPt)
+            AdminPackageBand(row.name, row.isPt)
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(row.priceLabel, color = packageTypeColor(row.isPt), fontSize = 24.sp, fontWeight = FontWeight.Bold,
+                    Text(row.priceLabel, style = AdminType.score(28.sp, AdminColors.TextPrimary),
                         modifier = Modifier.weight(1f))
                     AdminBadge(row.statusLabel, row.tone)
+                    Spacer(Modifier.width(4.dp))
+                    Box {
+                        IconButton(
+                            onClick = { menuOpen = true },
+                            modifier = Modifier.size(36.dp).testTag("package_more_${row.id}")
+                        ) {
+                            Icon(AdminIcons.More, contentDescription = "Thao tác với gói ${row.name}",
+                                tint = AdminColors.TextSecondary, modifier = Modifier.size(22.dp))
+                        }
+                        PackageMenu(row, menuOpen, { menuOpen = false }, onEdit, onToggleActive, onDelete)
+                    }
                 }
                 Text(row.facts, color = AdminColors.TextSecondary, fontSize = 13.sp)
                 Text(row.usageLabel, color = AdminColors.TextSecondary, fontSize = 12.sp)
                 AdminSheetActions("Chi tiết", onClick, "Sửa", onEdit)
             }
         }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = AdminColors.Surface) {
-            DropdownMenuItem(
-                text = { Text("Sửa", color = AdminColors.TextPrimary) },
-                onClick = { menuOpen = false; onEdit() },
-                modifier = Modifier.testTag("package_edit_${row.id}")
-            )
-            DropdownMenuItem(
-                text = { Text(if (row.isActive) "Ngừng bán" else "Mở bán lại", color = AdminColors.TextPrimary) },
-                onClick = { menuOpen = false; onToggleActive() },
-                modifier = Modifier.testTag("package_toggle_${row.id}")
-            )
-            DropdownMenuItem(
-                text = {
-                    Column {
-                        Text("Xóa", color = if (row.inUse) AdminColors.TextSecondary else AdminTone.Critical.color)
-                        if (row.inUse) Text("Đang có hội viên dùng", color = AdminColors.TextSecondary, fontSize = 11.sp)
-                    }
-                },
-                onClick = { menuOpen = false; onDelete() },
-                modifier = Modifier.testTag("package_delete_${row.id}")
-            )
-        }
+    }
+}
+
+/** Menu Sửa / Ngừng bán (Mở bán lại) / Xóa: mở từ nút ⋮ hoặc nhấn giữ thẻ. */
+@Composable
+private fun PackageMenu(
+    row: PackageRowUi,
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit,
+    onToggleActive: () -> Unit,
+    onDelete: () -> Unit
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, containerColor = AdminColors.Surface) {
+        DropdownMenuItem(
+            text = { Text("Sửa", color = AdminColors.TextPrimary) },
+            onClick = { onDismiss(); onEdit() },
+            modifier = Modifier.testTag("package_edit_${row.id}")
+        )
+        DropdownMenuItem(
+            text = { Text(if (row.isActive) "Ngừng bán" else "Mở bán lại", color = AdminColors.TextPrimary) },
+            onClick = { onDismiss(); onToggleActive() },
+            modifier = Modifier.testTag("package_toggle_${row.id}")
+        )
+        DropdownMenuItem(
+            text = {
+                Column {
+                    Text("Xóa", color = if (row.inUse) AdminColors.TextSecondary else AdminTone.Critical.color)
+                    if (row.inUse) Text("Đang có hội viên dùng", color = AdminColors.TextSecondary, fontSize = 11.sp)
+                }
+            },
+            onClick = { onDismiss(); onDelete() },
+            modifier = Modifier.testTag("package_delete_${row.id}")
+        )
     }
 }
 
@@ -243,9 +275,9 @@ private fun PackageFormSheet(state: PackageUiState, form: PackageFormUi, viewMod
 @Composable
 private fun PackageDetailSheet(detail: PackageDetailUi, onEdit: () -> Unit, onDismiss: () -> Unit) {
     AdminSheet(onDismiss) {
-        PackageBand(detail.name, detail.isPt, Modifier.clip(AdminCardShape))
+        AdminPackageBand(detail.name, detail.isPt, Modifier.clip(AdminCardShape))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(detail.priceLabel, color = packageTypeColor(detail.isPt), fontSize = 28.sp, fontWeight = FontWeight.Bold,
+            Text(detail.priceLabel, style = AdminType.score(32.sp, AdminColors.TextPrimary),
                 modifier = Modifier.weight(1f))
             AdminBadge(detail.statusLabel, detail.tone)
         }
@@ -262,7 +294,45 @@ private fun PackageDetailSheet(detail: PackageDetailUi, onEdit: () -> Unit, onDi
 @Composable
 private fun Benefit(text: String, isPt: Boolean) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("✓", color = packageTypeColor(isPt), fontWeight = FontWeight.Bold)
+        Text("✓", color = packageColor(isPt), fontWeight = FontWeight.Bold)
         Text(text, color = AdminColors.TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+    }
+}
+
+/* ============================ MÀU LOẠI GÓI ============================ */
+
+/** Hội viên: xanh than; Có PT: xanh ngọc. Giao diện sáng dùng sắc đậm hơn để đủ tương phản trên nền trắng. */
+private fun packageColor(isPt: Boolean): Color = when {
+    AdminColors.isDarkTheme && isPt -> Color(0xFF4FA3A5)
+    AdminColors.isDarkTheme -> Color(0xFF6F8FB8)
+    isPt -> Color(0xFF2B7A7C)
+    else -> Color(0xFF3F5F8A)
+}
+
+/** Dải màu đầu thẻ gói (bố cục giống Member): nhãn loại gói + tên gói, nền chuyển màu xanh than / xanh ngọc. */
+@Composable
+private fun AdminPackageBand(name: String, isPt: Boolean, modifier: Modifier = Modifier) {
+    val colors = when {
+        AdminColors.isDarkTheme && isPt -> listOf(Color(0xFF3F9294), Color(0xFF285F61))
+        AdminColors.isDarkTheme -> listOf(Color(0xFF5E7FAA), Color(0xFF3B5578))
+        isPt -> listOf(Color(0xFF2B7A7C), Color(0xFF4FA3A5))
+        else -> listOf(Color(0xFF3F5F8A), Color(0xFF6F8FB8))
+    }
+    Column(
+        modifier.fillMaxWidth().background(Brush.horizontalGradient(colors)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = if (isPt) "CÓ PT" else "HỘI VIÊN",
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.2f))
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+        )
+        Text(name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

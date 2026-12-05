@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.admin.screens
 
+import androidx.compose.foundation.lazy.items
+import com.kgyms.app.ui.admin.components.AdminLazyPage
 import com.kgyms.app.ui.admin.components.AdminIcons
 import com.kgyms.app.ui.admin.components.AdminConfirmSheet
 import com.kgyms.app.ui.admin.components.AdminInsight
@@ -92,7 +94,8 @@ fun InvoiceScreen(
         when {
             state.isLoading -> AdminLoading()
             state.errorMessage != null -> AdminMessage(state.errorMessage.orEmpty(), AdminTone.Critical)
-            state.pendingRows.isEmpty() -> AdminMessage("Không có hoá đơn nào đang chờ xác nhận.")
+            state.pendingRows.isEmpty() -> AdminMessage("Không có hoá đơn nào đang chờ", hint = "Mọi hoá đơn đã được xử lý xong.", icon = AdminIcons.Receipt,
+                tone = AdminTone.Positive)
             else -> state.pendingRows.forEach { row ->
                 TransactionCard(
                     row = row,
@@ -117,7 +120,7 @@ fun TransactionsScreen(
     val state by viewModel.state.collectAsState()
     AdminMessageEffect(state.message, viewModel::onMessageShown)
 
-    AdminPage {
+    AdminLazyPage(header = {
         AdminSearchBox(state.query, viewModel::onQueryChange, "Mã hoá đơn, tên hội viên, gói", "admin_transaction_search")
         Spacer(modifier = Modifier.height(10.dp))
         AdminChipGroup(state.filters, { it == state.filter }, viewModel::onFilterSelected, tagPrefix = "admin_transaction_filter")
@@ -130,11 +133,13 @@ fun TransactionsScreen(
         when {
             state.isLoading -> AdminLoading()
             state.errorMessage != null -> AdminMessage(state.errorMessage.orEmpty(), AdminTone.Critical)
-            state.rows.isEmpty() -> AdminMessage("Không có giao dịch phù hợp.")
-            else -> state.rows.forEach { row ->
-                TransactionCard(row = row, onOpen = { onReceiptClick(row.invoice) }, onConfirm = null)
-                Spacer(modifier = Modifier.height(8.dp))
-            }
+            state.rows.isEmpty() -> AdminMessage("Không có giao dịch phù hợp", hint = "Thử đổi bộ lọc hoặc từ khoá tìm kiếm.", icon = AdminIcons.Receipt)
+        }
+    }) {
+        if (state.isLoading || state.errorMessage != null) return@AdminLazyPage
+        items(state.rows, contentType = { "transaction" }) { row ->
+            TransactionCard(row = row, onOpen = { onReceiptClick(row.invoice) }, onConfirm = null, highlight = state.query)
+            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 
@@ -143,9 +148,10 @@ fun TransactionsScreen(
 
 /** Thẻ hoá đơn: bấm để xem biên lai; [onConfirm] != null thì có nút xác nhận nhanh. */
 @Composable
-private fun TransactionCard(row: TransactionRowUi, onOpen: () -> Unit, onConfirm: (() -> Unit)?) {
+private fun TransactionCard(row: TransactionRowUi, onOpen: () -> Unit, onConfirm: (() -> Unit)?, highlight: String = "") {
     AdminListRow(
         title = row.title,
+        highlight = highlight,
         subtitle = row.subtitle,
         meta = row.meta,
         tone = row.tone,

@@ -1,5 +1,9 @@
 package com.kgyms.app.data.firebase
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
@@ -44,7 +48,8 @@ class MemberService(
                 status = user.text("status").ifBlank { "active" },
                 createdAt = user.text("createdAt"),
                 memberCode = user.text("memberCode"),
-                isStaff = user.child("isStaff").value == true
+                isStaff = user.child("isStaff").value == true,
+                avatarUrl = user.text("avatarUrl")
             )
         }
     }
@@ -106,10 +111,10 @@ class MemberService(
 
     private fun DataSnapshot.text(name: String) = child(name).value?.toString().orEmpty()
 
-    private fun <T> Query.observe(map: (DataSnapshot) -> T): Flow<T> = callbackFlow {
+    private fun <T> Query.observe(map: (DataSnapshot) -> T): Flow<T> = callbackFlow<DataSnapshot> {
         val listener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
-                trySend(map(snapshot))
+                trySend(snapshot)
             }
 
             override fun onCancelled(error: DatabaseError) {
@@ -119,4 +124,6 @@ class MemberService(
         addValueEventListener(listener)
         awaitClose { removeEventListener(listener) }
     }
+        // Chuyển snapshot thành model ở luồng nền để không chặn giao diện; chỉ giữ bản mới nhất.
+        .conflate().map(map).flowOn(Dispatchers.Default)
 }

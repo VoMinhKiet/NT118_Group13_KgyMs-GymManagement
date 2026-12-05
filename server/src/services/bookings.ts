@@ -110,6 +110,10 @@ export async function createBooking(ctx: Ctx, uid: string, body: unknown): Promi
     throw badRequest('no_pt_package', 'Bạn cần gói PT đang hoạt động để đặt lịch.');
   }
   if (!KEY.test(membership.trainerUid)) throw badRequest('no_trainer', 'Gói chưa được phân công PT. Vui lòng liên hệ quầy.');
+  // PT đã nghỉ (hoặc không còn là PT) thì không nhận lịch mới, kể cả khi gói chưa kịp gỡ PT.
+  if ((await ctx.db.get(`users/${membership.trainerUid}/isStaff`)) !== true) {
+    throw badRequest('no_trainer', 'Huấn luyện viên của gói hiện không còn nhận lịch. Vui lòng chờ phòng tập phân công PT mới.');
+  }
   const at = checkTime(ctx, scheduledAt, membership.startDate, membership.endDate);
   const day = vnDay(at);
 

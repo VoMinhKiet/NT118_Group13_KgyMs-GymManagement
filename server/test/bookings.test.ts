@@ -158,4 +158,13 @@ describe('lịch hẹn PT', () => {
     expect(logs.every((l) => l.action === 'booking')).toBe(true);
     expect(second).toBeTruthy();
   });
+
+  it('không cho đặt lịch với PT đã nghỉ', async () => {
+    const db = seed();
+    await db.update({ 'users/pt1/isStaff': false });
+    const { app } = makeApp(db);
+    const res = await book(app);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('no_trainer');
+  });
 });

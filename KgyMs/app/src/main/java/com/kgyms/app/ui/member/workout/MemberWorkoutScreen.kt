@@ -100,10 +100,12 @@ private fun MemberWorkoutContent(entry: String, request: Int, onOverview: () -> 
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     val videos = LocalExerciseVideos.current?.videos?.collectAsState()?.value.orEmpty()
+    // Admin thêm/sửa/ẩn bài thì đọc lại catalog.
+    val library = LocalExerciseVideos.current?.library?.collectAsState()?.value
     val scrollHolder = rememberSaveableStateHolder()
     LaunchedEffect(request) { if (handled != request) { stack = listOf(entry); handled = request; dialog = null } }
     val clock by produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); delay(60_000) } }
-    val snapshot = remember(clock, dataSource, catalog, retry) { runCatching { catalog ?: dataSource.snapshot(clock) } }
+    val snapshot = remember(clock, dataSource, catalog, retry, library) { runCatching { catalog ?: dataSource.snapshot(clock) } }
     val base = remember(snapshot) { snapshot.getOrNull()?.safeCatalog() ?: WorkoutCatalog(emptyList(), emptyList(), emptyList(), null, null, emptyList()) }
     val personalPlans = com.kgyms.app.ui.member.plan.LocalPersonalPlans.current
     val history = com.kgyms.app.ui.member.progress.LocalWorkoutHistory.current
@@ -302,7 +304,7 @@ private fun MemberWorkoutContent(entry: String, request: Int, onOverview: () -> 
                         item {
                             OutlinedTextField(query, { query = it }, singleLine = true, label = { Text(tr("Tìm bài tập", "Search exercises")) }, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("workout_search"))
                             FilterStrip(tr("Trình độ", "Level"), filterLevel, WorkoutLevel.entries.map { it.name to it.label.localized() }) { filterLevel = it }
-                            FilterStrip(tr("Nhóm cơ", "Muscle"), muscle, data.exercises.map { it.muscleGroup }.distinctBy { it.en }.map { it.en to it.localized() }) { muscle = it }
+                            FilterStrip(tr("Nhóm cơ", "Muscle"), muscle, data.exercises.filterNot { it.hiddenFromLibrary }.map { it.muscleGroup }.distinctBy { it.en }.map { it.en to it.localized() }) { muscle = it }
                             FilterStrip(tr("Loại bài", "Type"), category, WorkoutCategory.entries.map { it.name to it.label.localized() }) { category = it }
                             TextButton(onClick = { query = ""; filterLevel = ""; muscle = ""; category = "" }, modifier = Modifier.heightIn(min = 48.dp).testTag("workout_clear_filters")) { Text(tr("Xóa bộ lọc", "Clear filters")) }
                         }

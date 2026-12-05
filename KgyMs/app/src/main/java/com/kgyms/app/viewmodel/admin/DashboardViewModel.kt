@@ -1,5 +1,6 @@
 package com.kgyms.app.viewmodel.admin
 
+import kotlinx.coroutines.Dispatchers
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kgyms.app.data.repository.DashboardRepository
@@ -20,7 +21,9 @@ import kotlinx.coroutines.launch
 
 /** Nơi một mục trên Dashboard dẫn tới (UI tự đổi sang route điều hướng). */
 enum class AdminDestination {
-    Revenue, Members, Traffic, Staff, Assets, Packages, Invoice, Complaints, Notifications, ActivityLogs, Exercises, Bookings
+    Revenue, Members, Traffic, Staff, Assets, Packages, Invoice, Complaints, Notifications, ActivityLogs, Exercises, Bookings,
+    /** Danh sách hội viên, lọc sẵn "Chờ gán PT". */
+    MembersAwaitingTrainer
 }
 
 data class AlertUi(val text: String, val action: String, val tone: AdminTone, val target: AdminDestination)
@@ -33,11 +36,15 @@ data class ModuleUi(
     val target: AdminDestination
 )
 
-data class RecentLogUi(val title: String, val time: String)
+data class RecentLogUi(val title: String, val time: String, val tone: AdminTone = AdminTone.Neutral)
 
 data class DashboardUiState(
     val isLoading: Boolean = true,
     val monthLabel: String = "",
+    /** Lời chào theo giờ trong ngày. */
+    val greeting: String = DashboardViewModel.greeting(),
+    /** Số việc cần xử lý trên menu "Thêm": khiếu nại mới, lịch hẹn PT. */
+    val moreBadges: Map<AdminDestination, Int> = emptyMap(),
     /** Cảnh báo khi có node không đọc được. */
     val warning: String? = null,
     // Phòng tập hôm nay
@@ -72,7 +79,7 @@ class DashboardViewModel(
     val state: StateFlow<DashboardUiState> = _state.asStateFlow()
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) { // tính toán ở luồng nền, không chặn giao diện
             // Lịch hẹn cần admin đọc riêng; lỗi (vd chưa deploy rules) không làm hỏng Tổng quan.
             val pendingBookings = bookings.observeAll()
                 .map { list ->
@@ -89,6 +96,7 @@ class DashboardViewModel(
     }
 
     private fun DashboardUiState.withBookings(pending: Int) = copy(
+        moreBadges = moreBadges + (AdminDestination.Bookings to pending),
         alerts = if (pending == 0) alerts else
             listOf(AlertUi("$pending lịch hẹn PT cần admin xử lý", "Xem", AdminTone.Warning, AdminDestination.Bookings)) + alerts,
         modules = modules + ModuleUi("Lịch hẹn PT", "$pending cần xử lý", "PT duyệt, admin hỗ trợ",
@@ -102,6 +110,7 @@ class DashboardViewModel(
         return DashboardUiState(
         isLoading = false,
         monthLabel = monthLabel,
+        moreBadges = mapOf(AdminDestination.Complaints to openComplaints),
         warning = failedNodes.takeIf { it.isNotEmpty() }?.let { "Không đọc được dữ liệu: ${it.joinToString(", ")}" },
         inGymNow = inGymNow.toString(),
         checkInsToday = checkInsToday.toString(),
@@ -117,7 +126,7 @@ class DashboardViewModel(
         revenueBars = AdminFormat.bars(revenueLast7Days.map { it.label }, revenueLast7Days.map { it.amount }, AdminFormat::compact),
         alerts = buildList {
             if (ptUnassigned > 0) add(AlertUi(
-                "$ptUnassigned gói PT chưa phân công huấn luyện viên", "Gán PT", AdminTone.Warning, AdminDestination.Members))
+                "$ptUnassigned gói PT chưa phân công huấn luyện viên", "Gán PT", AdminTone.Warning, AdminDestination.MembersAwaitingTrainer))
             if (openComplaints + inProgressComplaints > 0) add(AlertUi(
                 "$openComplaints khiếu nại mới, $inProgressComplaints đang xử lý", "Xử lý", AdminTone.Critical, AdminDestination.Complaints))
             if (pendingPayments > 0) add(AlertUi(
@@ -143,7 +152,17 @@ class DashboardViewModel(
             ModuleUi("Nhật ký", "$logsToday hôm nay", "Xem toàn bộ hoạt động", AdminTone.Neutral, AdminDestination.ActivityLogs),
             ModuleUi("Bài tập", "Video hướng dẫn", "Tải lên, thay hoặc gỡ", AdminTone.Brand, AdminDestination.Exercises)
         ),
-        recentLogs = recentLogs.map { RecentLogUi(it.title, it.createdAt) }
+        recentLogs = recentLogs.map { RecentLogUi(it.title, it.createdAt, activityLogTone(it.action)) }
     )
+    }
+
+    companion object {
+        /** "Chào buổi sáng/chiều/tối" theo giờ hiện tại. */
+        fun greeting(hour: Int = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)): String = when (hour) {
+            in 5..10 -> "Chào buổi sáng"
+            in 11..12 -> "Chào buổi trưa"
+            in 13..17 -> "Chào buổi chiều"
+            else -> "Chào buổi tối"
+        }
     }
 }

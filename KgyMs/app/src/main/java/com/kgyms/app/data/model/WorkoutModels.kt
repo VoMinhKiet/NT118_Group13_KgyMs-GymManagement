@@ -11,7 +11,11 @@ internal data class VideoSourceUiModel(val id: String, val title: WorkoutText, v
 internal data class ExerciseUiModel(val id: String, val title: WorkoutText, val muscleGroup: WorkoutText,
     val level: WorkoutLevel, val category: WorkoutCategory, val thumbnailRes: Int, val equipment: WorkoutText,
     val sets: Int, val reps: String, val restSeconds: Int, val instructions: List<WorkoutText>, val safety: WorkoutText,
-    val video: VideoSourceUiModel, val thumbnailUrl: String? = null)
+    val video: VideoSourceUiModel, val thumbnailUrl: String? = null,
+    /** Bài có sẵn bị admin ẩn: không hiện trong thư viện, nhưng kế hoạch/lịch sử cũ vẫn đọc được. */
+    val hiddenFromLibrary: Boolean = false,
+    /** Bài do admin thêm trên Firebase. */
+    val isCustom: Boolean = false)
 internal data class WorkoutSummaryUiModel(val id: String, val title: WorkoutText, val durationMinutes: Int,
     val calories: Int, val level: WorkoutLevel, val category: WorkoutCategory, val thumbnailRes: Int,
     val exerciseIds: List<String>, val tags: List<WorkoutText>, val thumbnailUrl: String? = null) {

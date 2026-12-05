@@ -1,5 +1,6 @@
 package com.kgyms.app.viewmodel.admin
 
+import kotlinx.coroutines.Dispatchers
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kgyms.app.data.model.PackageType
@@ -79,12 +80,12 @@ class ReportViewModel(
     val traffic: StateFlow<TrafficUiState> = _traffic.asStateFlow()
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) { // tính toán ở luồng nền, không chặn giao diện
             repository.observeRevenue()
                 .catch { e -> _revenue.update { it.copy(isLoading = false, errorMessage = e.toUserMessage()) } }
                 .collect { data -> _revenue.value = data.toRevenueUi() }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             repository.observeTraffic()
                 .catch { e -> _traffic.update { it.copy(isLoading = false, errorMessage = e.toUserMessage()) } }
                 .collect { data -> _traffic.value = data.toTrafficUi() }

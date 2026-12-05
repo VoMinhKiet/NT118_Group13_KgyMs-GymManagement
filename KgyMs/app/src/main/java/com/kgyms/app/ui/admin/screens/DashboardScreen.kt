@@ -1,12 +1,21 @@
 package com.kgyms.app.ui.admin.screens
 
+import androidx.compose.ui.Alignment
+import com.kgyms.app.ui.admin.components.AdminCountUpText
+import com.kgyms.app.ui.admin.components.AdminLiveDot
+import androidx.compose.foundation.layout.width
+import com.kgyms.app.ui.admin.components.adminStripesOverlay
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.geometry.Offset
+import com.kgyms.app.ui.admin.components.AdminBrandBrush
+import com.kgyms.app.ui.admin.components.AdminType
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
-import com.kgyms.app.ui.member.memberAccentBrush
 import com.kgyms.app.ui.admin.components.AdminCardShape
 import com.kgyms.app.ui.admin.components.AdminIconCircle
 import com.kgyms.app.ui.admin.components.AdminIcons
@@ -49,7 +58,7 @@ import com.kgyms.app.viewmodel.admin.ModuleUi
 /** Đổi đích đến ngữ nghĩa của ViewModel thành route điều hướng. */
 internal fun AdminDestination.toRoute(): AdminRoute = when (this) {
     AdminDestination.Revenue -> AdminRoute.Revenue
-    AdminDestination.Members -> AdminRoute.Members
+    AdminDestination.Members, AdminDestination.MembersAwaitingTrainer -> AdminRoute.Members
     AdminDestination.Traffic -> AdminRoute.Traffic
     AdminDestination.Staff -> AdminRoute.Staff
     AdminDestination.Assets -> AdminRoute.Assets
@@ -65,12 +74,14 @@ internal fun AdminDestination.toRoute(): AdminRoute = when (this) {
 @Composable
 fun DashboardScreen(
     onNavigate: (AdminRoute) -> Unit,
+    /** Mở danh sách hội viên đã lọc sẵn "Chờ gán PT". */
+    onAwaitingTrainer: () -> Unit = { onNavigate(AdminRoute.Members) },
     viewModel: DashboardViewModel = viewModel()
 ) {
     val state by viewModel.state.collectAsState()
 
     AdminPage {
-        DashboardHero(state.monthLabel, state.inGymNow, state.checkInsToday, loading = state.isLoading) {
+        DashboardHero(state.greeting, state.monthLabel, state.inGymNow, state.checkInsToday, loading = state.isLoading) {
             onNavigate(AdminRoute.Traffic)
         }
 
@@ -96,7 +107,10 @@ fun DashboardScreen(
                 tone = alert.tone,
                 icon = AdminIcons.Alert,
                 trailingText = alert.action,
-                onClick = { onNavigate(alert.target.toRoute()) }
+                onClick = {
+                    if (alert.target == AdminDestination.MembersAwaitingTrainer) onAwaitingTrainer()
+                    else onNavigate(alert.target.toRoute())
+                }
             )
             Spacer(modifier = Modifier.height(6.dp))
         }
@@ -132,7 +146,7 @@ fun DashboardScreen(
         AdminSection("Tiền thu")
         AdminCard(onClick = { onNavigate(AdminRoute.Revenue) }) {
             Text("Doanh thu", color = AdminColors.TextSecondary, fontSize = 13.sp)
-            Text(state.revenueMonth, color = AdminColors.TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            AdminCountUpText(state.revenueMonth, AdminType.score(34.sp, AdminColors.TextPrimary))
             Spacer(modifier = Modifier.height(8.dp))
             AdminInsight(state.revenueInsight, tone = state.revenueTone)
         }
@@ -147,13 +161,15 @@ fun DashboardScreen(
 
         AdminSection("Hoạt động gần đây")
         if (state.recentLogs.isEmpty()) {
-            AdminMessage("Chưa có hoạt động nào được ghi lại.")
+            AdminMessage("Chưa có hoạt động nào được ghi lại.", icon = AdminIcons.Clock)
         } else {
             state.recentLogs.forEach { log ->
                 AdminListRow(
                     title = log.title,
                     meta = log.time,
                     icon = AdminIcons.Clock,
+                    tone = log.tone,
+                    accent = log.tone,
                     onClick = { onNavigate(AdminRoute.ActivityLogs) }
                 )
                 Spacer(modifier = Modifier.height(6.dp))
@@ -164,26 +180,38 @@ fun DashboardScreen(
 
 /** Thẻ chào có dải màu: số người đang tập và lượt check-in hôm nay. */
 @Composable
-private fun DashboardHero(month: String, inGym: String, checkIns: String, loading: Boolean, onClick: () -> Unit) {
+private fun DashboardHero(greeting: String, month: String, inGym: String, checkIns: String, loading: Boolean, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
             .clip(AdminCardShape)
-            .background(memberAccentBrush())
+            .background(AdminBrandBrush)
+            .drawBehind { heroStripes() }
             .clickable(onClick = onClick)
+            .testTag("dashboard_hero")
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Column {
-            Text("Chào Admin", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("KGYMS · PHÒNG ĐIỀU HÀNH", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+            Spacer(Modifier.height(4.dp))
+            Text("$greeting, Admin", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Text("Tình hình phòng tập • $month", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
         }
         if (!loading) {
             Row(Modifier.fillMaxWidth()) {
-                listOf(inGym to "người đang tập", checkIns to "lượt check-in hôm nay").forEach { (value, label) ->
+                listOf(inGym to "người đang tập", checkIns to "lượt check-in hôm nay").forEachIndexed { index, (value, label) ->
                     Column(Modifier.weight(1f)) {
-                        Text(value, color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-                        Text(label, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                        AdminCountUpText(value, AdminType.score(44.sp, Color.White))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            // Chấm nhấp nháy: số người đang tập là dữ liệu trực tiếp.
+                            if (index == 0) {
+                                AdminLiveDot(size = 7.dp, color = Color.White)
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(label, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                        }
                     }
                 }
             }
@@ -191,8 +219,19 @@ private fun DashboardHero(month: String, inGym: String, checkIns: String, loadin
     }
 }
 
+/** Vạch chéo mờ trên thẻ đầu trang, gợi cảm giác thể thao. */
+private fun DrawScope.heroStripes() {
+    val gap = 22.dp.toPx()
+    val stroke = 10.dp.toPx()
+    var x = size.width * 0.45f
+    while (x < size.width + size.height) {
+        drawLine(Color.White.copy(alpha = 0.07f), Offset(x, 0f), Offset(x - size.height, size.height), strokeWidth = stroke)
+        x += gap + stroke
+    }
+}
+
 private fun AdminDestination.icon() = when (this) {
-    AdminDestination.Members -> AdminIcons.Person
+    AdminDestination.Members, AdminDestination.MembersAwaitingTrainer -> AdminIcons.Person
     AdminDestination.Staff -> AdminIcons.Badge
     AdminDestination.Assets -> AdminIcons.Dumbbell
     AdminDestination.Packages -> AdminIcons.Card
@@ -209,6 +248,7 @@ private fun ModuleCard(module: ModuleUi, modifier: Modifier, onClick: () -> Unit
     AdminCard(
         modifier = modifier
             .heightIn(min = 128.dp)
+            .adminStripesOverlay(module.tone.color, alpha = 0.06f, from = 0.55f, stroke = 5.dp, gap = 11.dp, radius = 20.dp)
             .testTag("dashboard_module_${module.target.name}"),
         onClick = onClick
     ) {

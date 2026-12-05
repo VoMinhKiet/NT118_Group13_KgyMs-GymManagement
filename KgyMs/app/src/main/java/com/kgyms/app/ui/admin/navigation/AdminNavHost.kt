@@ -1,5 +1,16 @@
 package com.kgyms.app.ui.admin.navigation
 
+import com.kgyms.app.viewmodel.admin.DashboardViewModel
+import com.kgyms.app.ui.admin.components.AdminToastState
+import com.kgyms.app.ui.admin.components.ProvideAdminToast
+import com.kgyms.app.ui.admin.components.AdminToastHost
+import com.kgyms.app.ui.admin.screens.toRoute
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import com.kgyms.app.ui.admin.components.AdminLoading
+import com.kgyms.app.ui.admin.components.AdminPage
+import com.kgyms.app.viewmodel.admin.MemberViewModel
 import com.kgyms.app.ui.components.ScreenMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.runtime.remember
@@ -130,14 +141,18 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
     var notificationReturn by rememberSaveable { mutableStateOf("") }
 
     val billingViewModel: BillingViewModel = viewModel()
+    // Cùng instance với màn Hội viên, để Tổng quan mở sẵn bộ lọc "Chờ gán PT".
+    val memberViewModel: MemberViewModel = viewModel()
+    // Cùng instance với Tổng quan: lấy số việc chờ xử lý cho menu "Thêm".
+    val dashboardViewModel: DashboardViewModel = viewModel()
+    val dashboard by dashboardViewModel.state.collectAsState()
+    val toast = remember { AdminToastState() }
     val accountViewModel: AdminAccountViewModel = viewModel()
     val account by accountViewModel.state.collectAsState()
     var showAccount by rememberSaveable { mutableStateOf(false) }
     // Hướng chuyển màn gần nhất, để hiệu ứng trượt đúng chiều.
-    var navigatingBack by remember { mutableStateOf(false) }
 
     fun navigate(target: AdminRoute) {
-        navigatingBack = false
         if (target in primaryRoutes) primaryParent = target
         else if (currentRoute in primaryRoutes) primaryParent = currentRoute
         when (target) {
@@ -160,7 +175,6 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
     }
 
     fun goBack() {
-        navigatingBack = true
         val override = when (currentRoute) {
             AdminRoute.Receipt -> adminRouteOf(receiptReturn) ?: AdminRoute.Transactions
             AdminRoute.Invoice -> adminRouteOf(invoiceReturn)
@@ -178,10 +192,10 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
     val showBottomBar = currentRoute in primaryRoutes
 
     CompositionLocalProvider(LocalAdminFeedback provides { feedback = it }) {
+      ProvideAdminToast(toast) { Box(Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().background(AdminColors.Background)) {
             AdminTopBar(
                 title = currentRoute.title(),
-                subtitle = if (currentRoute == AdminRoute.Dashboard) "Tổng quan hệ thống" else null,
                 showBackButton = currentRoute != AdminRoute.Dashboard,
                 onBack = ::goBack,
                 onProfileClick = { accountViewModel.load(); showAccount = true },
@@ -195,13 +209,15 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
                     .then(if (showBottomBar) Modifier else Modifier.navigationBarsPadding())
                     .testTag("admin_route_${currentRoute.route}")
             ) {
-                // Tab chính đổi qua lại thì mờ chéo; mở màn chi tiết thì trượt vào, back thì trượt ra.
-                AnimatedContent(currentRoute, transitionSpec = {
-                    when {
-                        targetState in primaryRoutes && initialState in primaryRoutes -> ScreenMotion.fade()
-                        else -> ScreenMotion.forward(!navigatingBack)
-                    }
-                }, label = "admin-route") { route ->
+                // Mọi màn Admin chỉ mờ chéo nhanh (nhẹ hơn trượt, đỡ giật khi màn nhiều dữ liệu).
+                AnimatedContent(currentRoute, transitionSpec = { ScreenMotion.fade() }, label = "admin-route") { route ->
+                // Hiện khung chờ trong lúc hiệu ứng chạy, xong mới vẽ nội dung thật để bấm là chuyển ngay.
+                var ready by remember { mutableStateOf(!transition.isRunning) }
+                LaunchedEffect(transition.isRunning) { if (!transition.isRunning) ready = true }
+                if (!ready) {
+                    AdminPage { AdminLoading(rows = 5) }
+                    return@AnimatedContent
+                }
                 val recordKey = when (route) {
                     AdminRoute.MemberDetail -> memberId
                     AdminRoute.StaffDetail -> staffId
@@ -212,7 +228,10 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
                 }
                 screenState.SaveableStateProvider("${route.route}:$recordKey") {
                     when (route) {
-                        AdminRoute.Dashboard -> DashboardScreen(onNavigate = ::navigate)
+                        AdminRoute.Dashboard -> DashboardScreen(onNavigate = ::navigate, onAwaitingTrainer = {
+                            memberViewModel.onFilterSelected(MemberViewModel.FILTER_NO_TRAINER)
+                            navigate(AdminRoute.Members)
+                        })
                         AdminRoute.Members -> MemberScreen(onMemberClick = { memberId = it; navigate(AdminRoute.MemberDetail) })
                         AdminRoute.MemberDetail -> MemberDetailScreen(
                             memberId = memberId,
@@ -257,9 +276,19 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
             }
 
             if (showBottomBar) {
-                AdminBottomBar(currentRoute = currentRoute, onNavigate = ::navigate)
+                AdminBottomBar(
+                    currentRoute = currentRoute,
+                    onNavigate = ::navigate,
+                    moreBadges = dashboard.moreBadges.filterValues { it > 0 }.mapKeys { it.key.toRoute() }
+                )
             }
         }
+        // Thông báo kết quả (đã lưu / lỗi) nổi phía trên thanh điều hướng.
+        Box(Modifier.fillMaxSize().padding(bottom = if (showBottomBar) 100.dp else 24.dp).navigationBarsPadding(),
+            contentAlignment = Alignment.BottomCenter) {
+            AdminToastHost(toast)
+        }
+      } }
     }
 
     if (showAccount) {

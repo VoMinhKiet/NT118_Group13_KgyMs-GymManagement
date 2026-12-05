@@ -1,5 +1,20 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminLiveDot
+import com.kgyms.app.ui.admin.components.AdminAvatarViewer
+import com.kgyms.app.ui.admin.components.rememberAdminAvatar
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.ImageBitmap
+import com.kgyms.app.ui.admin.components.AdminCardShape
+import com.kgyms.app.ui.admin.components.AdminRowShape
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.items
+import com.kgyms.app.ui.admin.components.AdminLazyPage
 import com.kgyms.app.ui.admin.components.AdminSheetActions
 import com.kgyms.app.ui.admin.components.AdminSheet
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,13 +71,13 @@ fun MemberScreen(
     val state by viewModel.state.collectAsState()
     AdminMessageEffect(state.message, viewModel::onMessageShown)
 
-    AdminPage {
+    AdminLazyPage(header = {
         Row {
             AdminStatCard("Hội viên", state.totalCount, modifier = Modifier.weight(1f), tone = AdminTone.Info)
             Spacer(modifier = Modifier.width(8.dp))
             AdminStatCard("Có gói", state.activeCount, modifier = Modifier.weight(1f), tone = AdminTone.Positive)
             Spacer(modifier = Modifier.width(8.dp))
-            AdminStatCard("Đang ở gym", state.inGymCount, modifier = Modifier.weight(1f), tone = AdminTone.Brand)
+            AdminStatCard("Đang ở gym", state.inGymCount, modifier = Modifier.weight(1f), tone = AdminTone.Brand, live = true)
         }
         Spacer(modifier = Modifier.height(12.dp))
         val total = state.totalCount.toIntOrNull()
@@ -79,22 +94,32 @@ fun MemberScreen(
         when {
             state.isLoading -> AdminLoading()
             state.errorMessage != null -> AdminMessage(state.errorMessage.orEmpty(), AdminTone.Critical)
-            state.emptyMessage != null -> AdminMessage(state.emptyMessage.orEmpty())
-            else -> state.rows.forEach { row ->
-                AdminListRow(
-                    title = row.name,
-                    avatarName = row.name,
-                    subtitle = row.subtitle,
-                    tone = row.tone,
-                    trailingText = row.statusLabel,
-                    modifier = Modifier.testTag("member_row_${row.uid}"),
-                    onClick = { onMemberClick(row.uid) }
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-            }
+            state.emptyMessage != null -> AdminMessage(state.emptyMessage.orEmpty(), hint = "Thử đổi bộ lọc hoặc từ khoá tìm kiếm.", icon = AdminIcons.Person)
+        }
+    }) {
+        if (state.isLoading || state.errorMessage != null || state.emptyMessage != null) return@AdminLazyPage
+        items(state.rows, key = { it.uid }, contentType = { "member" }) { row ->
+            AdminListRow(
+                title = row.name,
+                avatarName = row.name,
+                avatarImage = rememberMemberAvatar(row.avatarUrl, viewModel),
+                subtitle = row.subtitle,
+                tone = row.tone,
+                trailingText = row.statusLabel,
+                highlight = state.query,
+                live = row.inGym,
+                modifier = Modifier.testTag("member_row_${row.uid}"),
+                onClick = { onMemberClick(row.uid) }
+            )
+            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 }
+
+/** Ảnh đại diện hội viên; null = hiện chữ cái đầu. */
+@Composable
+private fun rememberMemberAvatar(url: String, viewModel: MemberViewModel, maxSide: Int = 256): ImageBitmap? =
+    rememberAdminAvatar(url, maxSide, viewModel::cachedAvatar, viewModel::loadAvatar)
 
 /* ============================ CHI TIẾT ============================ */
 
@@ -109,15 +134,23 @@ fun MemberDetailScreen(
     val state by viewModel.state.collectAsState()
     val detail = state.details[memberId]
     AdminMessageEffect(state.message, viewModel::onMessageShown)
+    var viewingAvatar by remember { mutableStateOf(false) }
 
     AdminPage {
         when {
             state.isLoading -> AdminLoading()
             detail == null -> AdminMessage(state.errorMessage ?: "Không tìm thấy hội viên.")
             else -> {
-                AdminProfileHeader(detail.name, detail.codeLine, detail.statusLabel, detail.statusTone) {
+                val avatar = rememberMemberAvatar(detail.avatarUrl, viewModel, maxSide = 720)
+                if (viewingAvatar && avatar != null) AdminAvatarViewer(avatar, detail.name) { viewingAvatar = false }
+                AdminProfileHeader(detail.name, detail.codeLine, detail.statusLabel, detail.statusTone,
+                    avatar = avatar, onAvatarClick = { viewingAvatar = true }) {
                     if (detail.inGym) {
-                        Text("● Đang ở gym", color = AdminTone.Positive.color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AdminLiveDot(size = 8.dp, color = AdminTone.Positive.color)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Đang ở gym", color = AdminTone.Positive.color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                     if (!detail.hasCode) {
                         AdminOutlinedButton(

@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.AdminCountUpText
+import com.kgyms.app.ui.admin.components.AdminType
 import com.kgyms.app.ui.admin.components.AdminIcons
 import com.kgyms.app.ui.admin.components.AdminHorizontalBarsCard
 import com.kgyms.app.ui.admin.components.AdminDonutCard
@@ -53,7 +55,7 @@ fun RevenueScreen(
                 AdminCard {
                     AdminLabel(state.monthLabel)
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(state.monthTotal, color = AdminColors.TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    AdminCountUpText(state.monthTotal, AdminType.score(34.sp, AdminColors.TextPrimary))
                     Spacer(modifier = Modifier.height(8.dp))
                     AdminInsight(state.growth, tone = state.growthTone)
                 }
@@ -128,14 +130,14 @@ fun TrafficScreen(
                 AdminInsight(state.busiestInsight)
 
                 AdminSection("Đang ở gym (${state.inGym.size})")
-                if (state.inGym.isEmpty()) AdminMessage("Hiện không có ai trong phòng tập.")
+                if (state.inGym.isEmpty()) AdminMessage("Hiện không có ai trong phòng tập.", icon = AdminIcons.Person)
                 state.inGym.forEach { person ->
                     AdminListRow(title = person.name, subtitle = person.since, tone = AdminTone.Positive, avatarName = person.name)
                     Spacer(modifier = Modifier.height(6.dp))
                 }
 
                 AdminSection("Lượt vào hôm nay (${state.todayVisits.size})")
-                if (state.todayVisits.isEmpty()) AdminMessage("Hôm nay chưa có lượt check-in nào.")
+                if (state.todayVisits.isEmpty()) AdminMessage("Hôm nay chưa có lượt check-in nào.", icon = AdminIcons.Clock)
                 ShareRows(state.todayVisits)
             }
         }

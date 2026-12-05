@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.admin.screens
 
+import androidx.compose.foundation.lazy.items
+import com.kgyms.app.ui.admin.components.AdminLazyPage
 import com.kgyms.app.ui.admin.components.AdminIcons
 import androidx.compose.ui.platform.testTag
 import com.kgyms.app.ui.admin.components.color
@@ -44,7 +46,7 @@ fun ComplaintScreen(
 ) {
     val state by viewModel.state.collectAsState()
 
-    AdminPage {
+    AdminLazyPage(header = {
         AdminStatRow { cell ->
             AdminStatCard("Mới", state.newCount, modifier = cell, tone = AdminTone.Critical)
             AdminStatCard("Đang xử lý", state.inProgressCount, modifier = cell, tone = AdminTone.Warning)
@@ -56,10 +58,11 @@ fun ComplaintScreen(
         when {
             state.isLoading -> AdminLoading()
             state.errorMessage != null -> AdminMessage(state.errorMessage.orEmpty(), AdminTone.Critical)
-            state.rows.isEmpty() -> AdminMessage("Chưa có hội viên nào gửi khiếu nại.")
+            state.rows.isEmpty() -> AdminMessage("Chưa có khiếu nại nào", hint = "Khiếu nại hội viên gửi từ ứng dụng sẽ hiện ở đây để bạn phản hồi.",
+                icon = AdminIcons.Chat)
         }
-
-        state.rows.forEach { row ->
+    }) {
+        items(state.rows, key = { it.id }, contentType = { "complaint" }) { row ->
             AdminListRow(
                 title = row.title,
                 subtitle = row.subtitle,

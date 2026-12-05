@@ -1,5 +1,6 @@
 package com.kgyms.app.viewmodel.admin
 
+import kotlinx.coroutines.Dispatchers
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kgyms.app.data.model.PtBookingStatus
@@ -49,7 +50,7 @@ class PtBookingAdminViewModel(
     private var records: List<PtBookingRecord> = emptyList()
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) { // tính toán ở luồng nền, không chặn giao diện
             repository.observeRecords()
                 .catch { e -> _state.update { it.copy(isLoading = false, errorMessage = e.message ?: "Không đọc được lịch hẹn.") } }
                 .collect { list ->

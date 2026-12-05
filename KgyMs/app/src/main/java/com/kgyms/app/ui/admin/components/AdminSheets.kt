@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.admin.components
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -23,6 +24,10 @@ import com.kgyms.app.viewmodel.admin.AdminTone
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    DisposableEffect(Unit) {
+        AdminOverlayTracker.openSheets++
+        onDispose { AdminOverlayTracker.openSheets-- }
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -51,20 +56,26 @@ fun AdminSheetActions(
     dismissTone: AdminTone = AdminTone.Neutral
 ) {
     val dismissColor = if (dismissTone == AdminTone.Neutral) AdminColors.TextPrimary else dismissTone.color
+    val haptic = rememberConfirmHaptic()
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedButton(
             onClick = onDismiss, enabled = enabled, shape = AdminRowShape,
             border = BorderStroke(1.dp, if (dismissTone == AdminTone.Neutral) AdminColors.Border else dismissColor),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = dismissColor),
-            modifier = Modifier.weight(1f).heightIn(min = 50.dp).then(if (dismissTag != null) Modifier.testTag(dismissTag) else Modifier)
+            modifier = Modifier.weight(1f).heightIn(min = 50.dp)
+                .then(if (enabled) Modifier.adminStripesOverlay(dismissColor) else Modifier)
+                .then(if (dismissTag != null) Modifier.testTag(dismissTag) else Modifier)
         ) { Text(dismissText) }
         Button(
-            onClick = onConfirm, enabled = enabled, shape = AdminRowShape,
+            // Rung nhẹ khi xác nhận (lưu, xoá, khoá, ghi nhận buổi…).
+            onClick = { haptic(); onConfirm() }, enabled = enabled, shape = AdminRowShape,
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (tone == AdminTone.Brand) AdminColors.Primary else tone.color,
                 contentColor = if (tone != AdminTone.Brand && AdminColors.isDarkTheme) Color.Black else AdminColors.OnPrimary
             ),
-            modifier = Modifier.weight(1f).heightIn(min = 50.dp).then(if (confirmTag != null) Modifier.testTag(confirmTag) else Modifier)
+            modifier = Modifier.weight(1f).heightIn(min = 50.dp)
+                .then(if (enabled) Modifier.adminStripesOverlay(Color.White, alpha = 0.10f) else Modifier)
+                .then(if (confirmTag != null) Modifier.testTag(confirmTag) else Modifier)
         ) { Text(confirmText, fontWeight = FontWeight.SemiBold) }
     }
 }

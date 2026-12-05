@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.admin.components
 
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +44,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kgyms.app.ui.admin.navigation.AdminRoute
-import com.kgyms.app.ui.member.MemberDashboardAppearance
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 
 data class AdminBottomItem(
@@ -64,8 +65,11 @@ data class AdminBottomItem(
 @Composable
 fun AdminBottomBar(
     currentRoute: AdminRoute,
-    onNavigate: (AdminRoute) -> Unit
+    onNavigate: (AdminRoute) -> Unit,
+    /** Số việc cần xử lý theo màn trong menu "Thêm" (khiếu nại mới, lịch hẹn PT). */
+    moreBadges: Map<AdminRoute, Int> = emptyMap()
 ) {
+    val moreTotal = moreBadges.values.sum()
 
     var moreExpanded by remember {
         mutableStateOf(false)
@@ -94,9 +98,9 @@ fun AdminBottomBar(
         )
     )
 
-    MemberDashboardAppearance {
+    run {
 
-        val p = LocalProfilePalette.current
+        val p = AdminColors.palette
 
         Box(
             modifier = Modifier
@@ -151,12 +155,14 @@ fun AdminBottomBar(
                             active = moreExpanded,
                             tag = "admin_more",
                             modifier = Modifier.fillMaxWidth(),
+                            badge = moreTotal,
                             onClick = {
                                 moreExpanded = !moreExpanded
                             }
                         )
 
                         AdminMoreMenu(
+                            badges = moreBadges,
                             expanded = moreExpanded,
                             onDismiss = { moreExpanded = false },
                             onNavigate = { route ->
@@ -185,6 +191,7 @@ private fun AdminBarItem(
     active: Boolean,
     tag: String,
     modifier: Modifier,
+    badge: Int = 0,
     onClick: () -> Unit
 ) {
 
@@ -218,6 +225,7 @@ private fun AdminBarItem(
                     modifier = Modifier.size(22.dp),
                     tint = tint
                 )
+                if (badge > 0) AdminCountBadge(badge, Modifier.align(Alignment.TopEnd).testTag("${tag}_badge"))
             }
         }
 
@@ -249,14 +257,17 @@ private data class AdminMoreEntry(
 private val moreEntries = listOf(
     AdminMoreEntry("Quản lý gói tập", "Tạo và quản lý các gói tập", AdminRoute.Packages),
     AdminMoreEntry("Nhân sự & PT", "Hồ sơ, ca làm, phân công PT", AdminRoute.Staff),
+    AdminMoreEntry("Lịch hẹn PT", "Duyệt thay PT, ghi nhận buổi tập", AdminRoute.Bookings),
     AdminMoreEntry("Tài sản", "Máy móc và phiếu bảo trì", AdminRoute.Assets),
     AdminMoreEntry("Quản lý khiếu nại", "Theo dõi và xử lý khiếu nại", AdminRoute.Complaints),
     AdminMoreEntry("Quản lý thông báo", "Gửi ưu đãi, nhắc hết hạn gói", AdminRoute.Notifications),
     AdminMoreEntry("Nhật ký hoạt động", "Theo dõi hoạt động hệ thống", AdminRoute.ActivityLogs),
+    AdminMoreEntry("Video bài tập", "Tải lên, thay hoặc gỡ video hướng dẫn", AdminRoute.Exercises),
 )
 
 @Composable
 private fun AdminMoreMenu(
+    badges: Map<AdminRoute, Int>,
     expanded: Boolean,
     onDismiss: () -> Unit,
     onNavigate: (AdminRoute) -> Unit
@@ -298,12 +309,19 @@ private fun AdminMoreMenu(
                     }
                 },
                 trailingIcon = {
-                    Icon(
-                        imageVector = AdminIcons.ChevronRight,
-                        contentDescription = null,
-                        tint = AdminColors.TextSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val count = badges[entry.route] ?: 0
+                        if (count > 0) {
+                            AdminCountBadge(count)
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        Icon(
+                            imageVector = AdminIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = AdminColors.TextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 },
                 onClick = { onNavigate(entry.route) }
             )
@@ -368,3 +386,25 @@ private fun adminBarIcon(name: String): ImageVector =
             }
         }
     }.build()
+
+/** Chấm đỏ có số: số việc đang chờ xử lý. */
+@Composable
+private fun AdminCountBadge(count: Int, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+            .clip(RoundedCornerShape(50))
+            .background(AdminColors.Pink)
+            .padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = if (count > 99) "99+" else count.toString(),
+            color = Color.White,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = 12.sp
+        )
+    }
+}
+

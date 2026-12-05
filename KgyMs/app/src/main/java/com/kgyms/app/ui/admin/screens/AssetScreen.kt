@@ -100,7 +100,8 @@ fun AssetScreen(
         when {
             state.isLoading -> AdminLoading()
             state.errorMessage != null -> AdminMessage(state.errorMessage.orEmpty(), AdminTone.Critical)
-            state.groups.isEmpty() -> AdminMessage("Chưa có tài sản nào. Bấm \"Thêm tài sản\" để tạo mới.")
+            state.groups.isEmpty() -> AdminMessage("Chưa có tài sản nào", hint = "Thêm máy móc, dụng cụ để theo dõi số lượng và bảo trì.",
+                icon = AdminIcons.Dumbbell, actionText = "Thêm tài sản", onAction = viewModel::openAddForm)
             else -> state.groups.forEach { group ->
                 AdminSection(group.title)
                 group.rows.forEach { row ->
