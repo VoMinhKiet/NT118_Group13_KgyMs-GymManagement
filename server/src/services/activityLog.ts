@@ -20,6 +20,18 @@ export async function writeLog(ctx: Ctx, actorUid: string, action: LogAction, de
   }
 }
 
+/** Tên một người để đưa vào nội dung log (vd "của Nguyễn Văn A"), không có tiền tố "Admin". */
+export async function personName(ctx: Ctx, uid: string): Promise<string> {
+  try {
+    const user = (await ctx.db.get(`users/${uid}`)) as Record<string, unknown> | null;
+    const fullName = typeof user?.fullName === 'string' ? user.fullName.trim() : '';
+    const email = typeof user?.email === 'string' ? user.email : '';
+    return fullName || email.split('@')[0] || 'hội viên';
+  } catch {
+    return 'hội viên';
+  }
+}
+
 export const systemLog = (ctx: Ctx, action: LogAction, description: string) =>
   writeLog(ctx, SYSTEM_ACTOR_UID, action, description);
 

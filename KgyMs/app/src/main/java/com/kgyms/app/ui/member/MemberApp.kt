@@ -1,6 +1,14 @@
 package com.kgyms.app.ui.member
 
 import androidx.compose.runtime.collectAsState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import com.kgyms.app.ui.components.ScreenMotion
+import com.kgyms.app.ui.member.bot.BobChatButton
 import androidx.compose.runtime.LaunchedEffect
 import com.kgyms.app.viewmodel.push.PaymentDeepLink
 import androidx.activity.compose.BackHandler
@@ -61,6 +69,13 @@ import com.kgyms.app.ui.member.progress.LocalWorkoutHistory
 import com.kgyms.app.ui.member.progress.rememberWorkoutHistoryState
 
 private enum class MemberTab { Home, Plan, QR, Progress, Profile }
+
+/** Độ sâu màn con của Trang chủ, để biết chuyển màn là "mở" hay "quay lại". */
+private fun homeDepth(key: String): Int = when {
+    key == "dashboard" -> 0
+    key == "packages:trainer" -> 2
+    else -> 1
+}
 
 @Composable
 private fun MemberTab.title(): String = when (this) {
@@ -169,35 +184,54 @@ private fun MemberShell(
             if (selected != MemberTab.Profile && homePackages == null && !((homeInbox || homeBooking) && selected == MemberTab.Home)) bar()
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = { bobChatOpen = true },
-                modifier = Modifier.testTag("bob_chat_bubble"),
-                containerColor = LocalProfilePalette.current.accent,
-                contentColor = Color.White
+            // Bob chỉ hiện ở Trang chủ, để không che nút ở màn quét QR, thanh toán, đặt lịch hay lúc đang tập.
+            AnimatedVisibility(
+                visible = selected == MemberTab.Home && homePackages == null && !homeInbox && !homeBooking,
+                enter = fadeIn() + scaleIn(initialScale = 0.8f),
+                exit = fadeOut() + scaleOut(targetScale = 0.8f),
             ) {
-                Icon(bobChatIcon(), contentDescription = "Mở chat với Bob AI")
+                BobChatButton(
+                    label = tr("Hỏi Bob", "Ask Bob"),
+                    description = tr("Mở trò chuyện với Bob", "Chat with Bob"),
+                    container = LocalProfilePalette.current.accent,
+                    content = Color.White,
+                    onClick = { bobChatOpen = true },
+                    modifier = Modifier.testTag("bob_chat_bubble"),
+                )
             }
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            stateHolder.SaveableStateProvider(selected.name) {
-                if (selected == MemberTab.Home) {
-                    if (homeInbox) {
+            AnimatedContent(selected, transitionSpec = { ScreenMotion.fade() }, label = "member-tab") { tab ->
+            stateHolder.SaveableStateProvider(tab.name) {
+                if (tab == MemberTab.Home) {
+                    // Màn con của Trang chủ: trượt vào khi mở, trượt ra khi quay lại.
+                    val homeKey = when {
+                        homeInbox -> "inbox"
+                        homeBooking && homePackages == null -> "booking"
+                        homePackages != null -> "packages:$homePackages"
+                        else -> "dashboard"
+                    }
+                    AnimatedContent(homeKey, transitionSpec = {
+                        ScreenMotion.forward(homeDepth(targetState) > homeDepth(initialState))
+                    }, label = "member-home") { screen ->
+                    if (screen == "inbox") {
                         val preferences = checkNotNull(LocalMemberPreferences.current)
                         val uid = LocalMemberAccount.current?.uid
                         ProfileAppearance(preferences.dark, preferences.language) {
                             NotificationSettingsScreen({ homeInbox = false }, uid) { ProfileNotificationInbox(uid) }
                         }
-                    } else if (homeBooking && homePackages == null) {
+                    } else if (screen == "booking") {
                         val preferences = checkNotNull(LocalMemberPreferences.current)
                         ProfileAppearance(preferences.dark, preferences.language) {
                             PtBookingScreen(onBack = { homeBooking = false }, onViewPackages = { homePackages = "trainer" })
                         }
-                    } else if (homePackages != null) {
+                    } else if (screen.startsWith("packages:")) {
+                        val packages = screen.removePrefix("packages:")
                         MemberDashboardAppearance {
                             MemberMembershipRoute(model, membershipState(model), { homePackages = null },
-                                onCheckout, openCatalog = homePackages != "owned",
-                                openTrainerOnly = homePackages == "trainer")
+                                onCheckout, openCatalog = packages != "owned",
+                                openTrainerOnly = packages == "trainer")
                         }
                     } else homeState.SaveableStateProvider("dashboard") {
                         MemberHomeScreen(onAction = { action ->
@@ -225,11 +259,10 @@ private fun MemberShell(
                                     planSection = MemberPlanSection.Workout.name; MemberTab.Plan
                                 }
                                 MemberHomeAction.Workouts, MemberHomeAction.WorkoutLibrary,
-                                is MemberHomeAction.RecommendedWorkout, MemberHomeAction.AssignedWorkout -> {
+                                is MemberHomeAction.RecommendedWorkout -> {
                                     workoutEntry = when (action) {
                                         MemberHomeAction.WorkoutLibrary -> "library"
                                         is MemberHomeAction.RecommendedWorkout -> "workout:${action.workoutId}"
-                                        MemberHomeAction.AssignedWorkout -> "assigned"
                                         else -> "hub"
                                     }
                                     workoutRequest++
@@ -242,11 +275,20 @@ private fun MemberShell(
                             })
                         })
                     }
-                } else if (selected == MemberTab.Profile) {
+                    }
+                } else if (tab == MemberTab.Profile) {
                     profileContent(bar)
-                } else if (selected == MemberTab.Plan) {
-                    if (planSection != MemberPlanSection.Nutrition.name) {
-                        if (planSetup) workoutState.SaveableStateProvider("personal-setup") {
+                } else if (tab == MemberTab.Plan) {
+                    val planKey = when {
+                        planSection == MemberPlanSection.Nutrition.name -> "nutrition"
+                        planSetup -> "setup"
+                        else -> "workout"
+                    }
+                    AnimatedContent(planKey, transitionSpec = {
+                        ScreenMotion.forward(targetState != "workout")
+                    }, label = "member-plan") { planScreen ->
+                    if (planScreen != "nutrition") {
+                        if (planScreen == "setup") workoutState.SaveableStateProvider("personal-setup") {
                             PersonalPlanSetupScreen(onBack = { planSetup = false }, onSaved = {
                                 planSetup = false; workoutEntry = "plan"; workoutRequest++
                             })
@@ -256,6 +298,7 @@ private fun MemberShell(
                                 onHome = { select(MemberTab.Home) },
                                 onNutrition = { planSection = MemberPlanSection.Nutrition.name },
                                 onCreatePersonalPlan = { planSetup = true },
+                                onTrainer = { homePackages = null; homeInbox = false; homeBooking = true; select(MemberTab.Home) },
                                 dataSource = com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource)
                         }
                     } else workoutState.SaveableStateProvider("nutrition") {
@@ -269,7 +312,8 @@ private fun MemberShell(
                             onHome = { select(MemberTab.Home) },
                         )
                     }
-                } else if (selected == MemberTab.QR) {
+                    }
+                } else if (tab == MemberTab.QR) {
                     MemberQrScreen(onHome = { select(MemberTab.Home) }, openPackageId = qrPackage, onPackageOpened = { qrPackage = null },
                         openTicketId = paidFromPush, onTicketOpened = PaymentDeepLink::consume)
                 } else {
@@ -292,6 +336,7 @@ private fun MemberShell(
                         },
                     )
                 }
+            }
             }
         }
     }
@@ -414,26 +459,3 @@ private fun MemberTab.icon(): ImageVector =
         }
     }.build()
 
-private fun bobChatIcon(): ImageVector =
-    ImageVector.Builder(
-        name = "BobChatBubble",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).apply {
-        path(fill = null, stroke = SolidColor(Color.White), strokeLineWidth = 2f) {
-            moveTo(20f, 11.5f)
-            curveTo(20f, 15.1f, 16.4f, 18f, 12f, 18f)
-            curveTo(10.8f, 18f, 9.7f, 17.8f, 8.7f, 17.4f)
-            lineTo(4f, 19f)
-            lineTo(5.3f, 15.5f)
-            curveTo(4.5f, 14.4f, 4f, 13f, 4f, 11.5f)
-            curveTo(4f, 7.9f, 7.6f, 5f, 12f, 5f)
-            curveTo(16.4f, 5f, 20f, 7.9f, 20f, 11.5f)
-            close()
-            moveTo(8.5f, 11.5f); lineTo(8.6f, 11.5f)
-            moveTo(11.95f, 11.5f); lineTo(12.05f, 11.5f)
-            moveTo(15.4f, 11.5f); lineTo(15.5f, 11.5f)
-        }
-    }.build()

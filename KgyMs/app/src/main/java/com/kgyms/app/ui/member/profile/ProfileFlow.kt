@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.member.profile
 
+import com.kgyms.app.ui.components.ScreenMotion
+import androidx.compose.animation.AnimatedContent
 import com.kgyms.app.ui.member.benefit.MyInBodyDialog
 import com.kgyms.app.ui.member.trainer.TrainerScheduleScreen
 import com.kgyms.app.viewmodel.trainer.TrainerScheduleViewModel
@@ -172,8 +174,14 @@ private fun ProfileFlowContent(
         var showInBody by rememberSaveable { mutableStateOf(false) }
         if (showInBody && trainerUid != null) MyInBodyDialog(trainerUid) { showInBody = false }
         androidx.compose.foundation.layout.Box(modifier) {
-            holder.SaveableStateProvider(destination.name) {
-                when (destination) {
+            // Mở màn sâu hơn thì trượt vào, quay lại thì trượt ra (so độ sâu của ngăn xếp).
+            AnimatedContent(stack, transitionSpec = {
+                ScreenMotion.forward(targetState.count { it == '|' } >= initialState.count { it == '|' })
+            }, label = "profile-flow") { shownStack ->
+            val shown = ProfileDestination.entries.firstOrNull { it.name == shownStack.substringAfterLast('|') }
+                ?: ProfileDestination.Profile
+            holder.SaveableStateProvider(shown.name) {
+                when (shown) {
                     ProfileDestination.Profile -> ProfileScreen(
                         profile = profile, avatarUri = avatarUri, bottomBar = bottomBar, membershipState = membershipState,
                         isTrainer = isTrainer,
@@ -301,6 +309,7 @@ private fun ProfileFlowContent(
                         onContact = { openSupportTab(ProfileDestination.Contact) },
                     )
                 }
+            }
             }
         }
         if (showDeleteAccount) {

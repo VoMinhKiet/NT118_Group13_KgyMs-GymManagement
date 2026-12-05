@@ -37,11 +37,9 @@ class MemberWorkoutTest {
         compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("library_row"))
         compose.onNodeWithTag("library_row").performClick()
         compose.onNodeWithTag("workout_back").performClick()
-        compose.onNodeWithTag("member_tab_home").performClick()
-        compose.onNodeWithTag("member_screen_home").performScrollToNode(hasTestTag("home_action_pt"))
-        compose.onNodeWithTag("home_action_pt").performClick()
-        val session = com.kgyms.app.data.mock.MockMemberWorkoutDataSource.snapshot(System.currentTimeMillis()).sessions.first { it.workoutId == "pt-lower" }
-        compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("scheduled_${session.id}"))
-        compose.onNodeWithTag("scheduled_${session.id}").assertIsDisplayed()
+        // Chip "PT của tôi" mở màn PT thật ở Trang chủ (chưa đăng nhập thì báo cần đăng nhập).
+        compose.onNodeWithTag("workout_trainer").performClick()
+        compose.onNodeWithTag("member_tab_home").assertIsSelected()
+        compose.onNodeWithTag("booking_signed_out").assertIsDisplayed()
     }
 }

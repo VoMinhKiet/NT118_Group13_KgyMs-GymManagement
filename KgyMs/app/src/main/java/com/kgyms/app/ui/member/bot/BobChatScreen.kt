@@ -83,25 +83,17 @@ fun BobChatScreen(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("🤖", fontSize = 20.sp)
-                }
+                BobAvatar(40.dp, MaterialTheme.colorScheme.primary, ink = MaterialTheme.colorScheme.onPrimary)
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "Bob AI",
+                        text = "Bob",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Trợ lý AI đa dụng · KgyMs",
+                        text = "Bạn đồng hành tập luyện · KgyMs",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
                     )
@@ -269,7 +261,7 @@ fun BobChatScreen(
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
             title = { Text("Xóa lịch sử trò chuyện") },
-            text = { Text("Bạn có chắc chắn muốn xóa toàn bộ lịch sử trò chuyện với Bob AI không?") },
+            text = { Text("Bạn có chắc chắn muốn xóa toàn bộ lịch sử trò chuyện với Bob không?") },
             confirmButton = {
                 TextButton(
                     onClick = {

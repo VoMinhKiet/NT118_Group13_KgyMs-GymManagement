@@ -112,18 +112,17 @@ class MemberPreferencesIntegrationTest {
         compose.onNodeWithTag("member_tab_home").assertIsSelected()
     }
 
-    @Test fun unassignedTrainerHasAnHonestEmptyState() {
+    @Test fun trainerChipOpensTheRealTrainerScreen() {
+        var opened = 0
         compose.setContent {
             ProfileAppearance(false, "en") {
-                MemberWorkoutScreen("assigned", 0, {}, {},
-                    dataSource = MemberWorkoutDataSource { now ->
-                        MockMemberWorkoutDataSource.snapshot(now).copy(trainer = null, trainerPlan = null)
-                    })
+                MemberWorkoutScreen("plan", 0, {}, {},
+                    dataSource = MemberWorkoutDataSource { now -> MockMemberWorkoutDataSource.snapshot(now) },
+                    onTrainer = { opened++ })
             }
         }
-        compose.onNodeWithText("No trainer assigned yet", substring = true).assertExists()
+        compose.onNodeWithTag("workout_trainer").performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals(1, opened) }
         compose.onNodeWithTag("pt_chat").assertDoesNotExist()
-        compose.onNodeWithText("Learn more").performClick()
-        compose.onNodeWithText("Reception can help", substring = true).assertExists()
     }
 }

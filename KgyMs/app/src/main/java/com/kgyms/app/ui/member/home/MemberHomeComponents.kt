@@ -112,22 +112,21 @@ internal fun WeeklyGoalCard(goal: HomeWeeklyGoal, days: List<HomeActivityDay> = 
     }
 }
 
-private data class HomeShortcut(val id: String, val label: String, val icon: Int, val action: MemberHomeAction?)
+private data class HomeShortcut(val id: String, val label: String, val icon: Int, val action: MemberHomeAction)
 
 @Composable
-internal fun HomeQuickActions(onAction: (MemberHomeAction) -> Unit, onPT: () -> Unit) {
+internal fun HomeQuickActions(onAction: (MemberHomeAction) -> Unit) {
     val p = LocalProfilePalette.current
     val colors = MaterialTheme.colorScheme
     val shortcuts = listOf(
         HomeShortcut("workouts", tr("Tập luyện", "Workouts"), R.drawable.home_icon_workout, MemberHomeAction.Workouts),
         HomeShortcut("nutrition", tr("Dinh dưỡng", "Nutrition"), R.drawable.home_icon_nutrition, MemberHomeAction.Nutrition),
-        HomeShortcut("progress", tr("Tiến độ", "Progress"), R.drawable.home_icon_progress, MemberHomeAction.Progress),
-        HomeShortcut("pt", tr("HLV của tôi", "My PT"), R.drawable.home_icon_pt, null),
+        // Tiến độ đã có tab riêng dưới cùng; PT nằm ở thẻ "PT của tôi" phía trên.
     )
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         shortcuts.forEachIndexed { index, shortcut ->
             val tint = when (index) { 0 -> colors.primary; 1 -> colors.tertiary; else -> colors.secondary }
-            Surface(onClick = { shortcut.action?.let(onAction) ?: onPT() },
+            Surface(onClick = { onAction(shortcut.action) },
                 modifier = Modifier.weight(1f).fillMaxHeight().testTag("home_action_${shortcut.id}"),
                 color = p.card, shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.heightIn(min = 92.dp).padding(horizontal = 3.dp, vertical = 12.dp),
@@ -203,25 +202,6 @@ internal fun MealRecommendationCard(meal: HomeMeal, onClick: () -> Unit) {
                 Text("${meal.calories} kcal · ${meal.proteinGrams} g ${tr("đạm", "protein")}",
                     color = p.muted, style = MaterialTheme.typography.bodySmall)
             }
-        }
-    }
-}
-
-@Composable
-internal fun HomeMembershipCard(packageName: String, status: String, onClick: () -> Unit) {
-    val p = LocalProfilePalette.current
-    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = p.card,
-        border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth().testTag("home_membership")) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(tr("THẺ HỘI VIÊN", "MEMBERSHIP"), color = p.muted, style = MaterialTheme.typography.labelSmall)
-                    Text(packageName, color = p.text, style = MaterialTheme.typography.titleMedium)
-                }
-                Icon(painterResource(R.drawable.home_icon_arrow), null, tint = p.muted, modifier = Modifier.size(20.dp))
-            }
-            Text(status,
-                color = p.muted, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

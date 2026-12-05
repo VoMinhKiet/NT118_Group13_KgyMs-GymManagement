@@ -8,7 +8,6 @@ sealed interface MemberHomeAction {
     data object Workouts : MemberHomeAction
     data object WorkoutLibrary : MemberHomeAction
     data class RecommendedWorkout(val workoutId: String) : MemberHomeAction
-    data object AssignedWorkout : MemberHomeAction
     data object Nutrition : MemberHomeAction
     data object Progress : MemberHomeAction
     data object CreatePersonalPlan : MemberHomeAction

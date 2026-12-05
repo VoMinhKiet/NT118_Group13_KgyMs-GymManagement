@@ -124,7 +124,8 @@ class ComplaintViewModel(
             ?: ComplaintStatus.IN_PROGRESS
         _state.update { it.copy(isSaving = true) }
         viewModelScope.launch {
-            val result = runCatching { withTimeoutOrNull(10_000) { repository.respond(id, response, status) } != null }
+            val result = runCatching { withTimeoutOrNull(10_000) { repository.respond(id, response, status,
+                "${detail.code} \"${detail.title}\" của ${detail.reporter.substringBefore(" • ")}") } != null }
             _state.update {
                 it.copy(
                     isSaving = false,

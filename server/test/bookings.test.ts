@@ -139,4 +139,23 @@ describe('lịch hẹn PT', () => {
     expect(db.read(`ptBookings/u1/${id}/status`)).toBe('cancelled');
     expect(used(db)).toBe(0);
   });
+
+  it('ghi nhật ký có tên học viên: đặt, đề xuất giờ, trả lời, hết hạn', async () => {
+    const db = seed();
+    const { app, ctx } = makeApp(db);
+    const id = (await book(app)).body.bookingId;
+    expect((await trainer(app, id, { action: 'propose', reason: 'Bận', proposedAt: SLOT + HOUR })).status).toBe(200);
+    expect((await request(app).post(`/bookings/${id}/respond`).set(as('u1')).send({ accept: true })).status).toBe(200);
+    const second = (await book(app, 'u2', 'm2', SLOT + 3 * HOUR)).body.bookingId;
+    ctx.setNow(SLOT + 4 * HOUR);
+    await request(app).post('/trainer/overview').set(as('pt1'));
+    const logs = Object.values(db.read('activityLogs') as object) as Array<{ title: string; action: string }>;
+    const titles = logs.map((l) => l.title);
+    expect(titles).toContain('A đặt lịch PT với PT lúc 15:00 20/11/2026');
+    expect(titles.some((t) => t.startsWith('PT đề xuất đổi lịch PT của A từ 15:00 20/11/2026 sang 16:00 20/11/2026'))).toBe(true);
+    expect(titles).toContain('A đồng ý giờ PT PT đề xuất lúc 16:00 20/11/2026');
+    expect(titles).toContain('Hệ thống huỷ yêu cầu lịch PT lúc 18:00 20/11/2026 của B vì PT chưa trả lời trước giờ hẹn');
+    expect(logs.every((l) => l.action === 'booking')).toBe(true);
+    expect(second).toBeTruthy();
+  });
 });

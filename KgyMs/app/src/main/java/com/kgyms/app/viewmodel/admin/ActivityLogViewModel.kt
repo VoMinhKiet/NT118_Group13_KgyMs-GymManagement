@@ -140,13 +140,16 @@ class ActivityLogViewModel(
         ActivityLogAction.WORKOUT -> "Buổi tập"
         ActivityLogAction.NOTIFICATION -> "Thông báo"
         ActivityLogAction.STAFF -> "Nhân sự"
+        ActivityLogAction.BOOKING -> "Lịch PT"
+        ActivityLogAction.COMPLAINT -> "Khiếu nại"
         else -> "Khác"
     }
 
     private fun actionTone(action: String) = when (action) {
         ActivityLogAction.ACCOUNT, ActivityLogAction.STAFF -> AdminTone.Info
         ActivityLogAction.ASSET -> AdminTone.Warning
-        ActivityLogAction.MEMBERSHIP, ActivityLogAction.PACKAGE -> AdminTone.Brand
+        ActivityLogAction.MEMBERSHIP, ActivityLogAction.PACKAGE, ActivityLogAction.BOOKING -> AdminTone.Brand
+        ActivityLogAction.COMPLAINT -> AdminTone.Warning
         ActivityLogAction.PAYMENT, ActivityLogAction.NOTIFICATION -> AdminTone.Positive
         ActivityLogAction.CHECK_IN, ActivityLogAction.WORKOUT -> AdminTone.Critical
         else -> AdminTone.Neutral

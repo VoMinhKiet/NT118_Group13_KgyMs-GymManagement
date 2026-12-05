@@ -1,5 +1,8 @@
 package com.kgyms.app.ui.admin.navigation
 
+import com.kgyms.app.ui.components.ScreenMotion
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.runtime.remember
 import androidx.compose.material3.MaterialTheme
 import com.kgyms.app.ui.admin.components.AdminPrimaryButton
 import com.kgyms.app.ui.admin.components.AdminKeyValueRow
@@ -130,8 +133,11 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
     val accountViewModel: AdminAccountViewModel = viewModel()
     val account by accountViewModel.state.collectAsState()
     var showAccount by rememberSaveable { mutableStateOf(false) }
+    // Hướng chuyển màn gần nhất, để hiệu ứng trượt đúng chiều.
+    var navigatingBack by remember { mutableStateOf(false) }
 
     fun navigate(target: AdminRoute) {
+        navigatingBack = false
         if (target in primaryRoutes) primaryParent = target
         else if (currentRoute in primaryRoutes) primaryParent = currentRoute
         when (target) {
@@ -154,6 +160,7 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
     }
 
     fun goBack() {
+        navigatingBack = true
         val override = when (currentRoute) {
             AdminRoute.Receipt -> adminRouteOf(receiptReturn) ?: AdminRoute.Transactions
             AdminRoute.Invoice -> adminRouteOf(invoiceReturn)
@@ -188,7 +195,14 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
                     .then(if (showBottomBar) Modifier else Modifier.navigationBarsPadding())
                     .testTag("admin_route_${currentRoute.route}")
             ) {
-                val recordKey = when (currentRoute) {
+                // Tab chính đổi qua lại thì mờ chéo; mở màn chi tiết thì trượt vào, back thì trượt ra.
+                AnimatedContent(currentRoute, transitionSpec = {
+                    when {
+                        targetState in primaryRoutes && initialState in primaryRoutes -> ScreenMotion.fade()
+                        else -> ScreenMotion.forward(!navigatingBack)
+                    }
+                }, label = "admin-route") { route ->
+                val recordKey = when (route) {
                     AdminRoute.MemberDetail -> memberId
                     AdminRoute.StaffDetail -> staffId
                     AdminRoute.AssetDetail -> assetId
@@ -196,8 +210,8 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
                     AdminRoute.ComplaintDetail -> complaintId
                     else -> ""
                 }
-                screenState.SaveableStateProvider("${currentRoute.route}:$recordKey") {
-                    when (currentRoute) {
+                screenState.SaveableStateProvider("${route.route}:$recordKey") {
+                    when (route) {
                         AdminRoute.Dashboard -> DashboardScreen(onNavigate = ::navigate)
                         AdminRoute.Members -> MemberScreen(onMemberClick = { memberId = it; navigate(AdminRoute.MemberDetail) })
                         AdminRoute.MemberDetail -> MemberDetailScreen(
@@ -238,6 +252,7 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
                         AdminRoute.Exercises -> ExerciseVideoScreen()
                         AdminRoute.Bookings -> PtBookingAdminScreen()
                     }
+                }
                 }
             }
 

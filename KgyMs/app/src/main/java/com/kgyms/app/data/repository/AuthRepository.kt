@@ -59,7 +59,8 @@ class AuthRepository(
             throw AuthFailureException(AuthFailureException.Reason.AccountInactive)
         }
 
-        if (profile.isAdmin) {
+        // Chỉ ghi đăng nhập của admin và PT: của hội viên quá nhiều và không cần cho quản lý.
+        if (profile.isAdmin || userService.isStaff(firebaseUser.uid)) {
             activityLogRepository.log(ActivityLogAction.ACCOUNT, "đăng nhập bằng email")
         }
 
@@ -141,7 +142,7 @@ class AuthRepository(
             throw AuthFailureException(AuthFailureException.Reason.AccountInactive)
         }
 
-        if (existingProfile != null && profile.isAdmin) {
+        if (existingProfile != null && (profile.isAdmin || userService.isStaff(profile.uid.ifBlank { authService.getCurrentUid().orEmpty() }))) {
             activityLogRepository.log(ActivityLogAction.ACCOUNT, "đăng nhập bằng Google")
         }
 
@@ -348,6 +349,7 @@ class AuthRepository(
             isCurrentOwner = { authService.getCurrentUid() == uid },
         )
         check(authService.getCurrentUid() == uid) { "Account changed" }
+        activityLogRepository.log(ActivityLogAction.ACCOUNT, "hoàn tất hồ sơ đăng ký ($age tuổi, $height cm, $weight ${weightUnit.lowercase()})")
     }
 
     suspend fun sendPasswordResetEmail(email: String) {
@@ -371,7 +373,9 @@ class AuthRepository(
             null
         }
 
-        if (profile?.isAdmin == true) {
+        val staff = profile != null && !profile.isAdmin &&
+            runCatching { userService.isStaff(profile.uid.ifBlank { authService.getCurrentUid().orEmpty() }) }.getOrDefault(false)
+        if (profile?.isAdmin == true || staff) {
             activityLogRepository.log(ActivityLogAction.ACCOUNT, "đăng xuất")
         }
 

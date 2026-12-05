@@ -57,14 +57,16 @@ import com.kgyms.app.utils.workoutMonday
 internal fun MemberWorkoutScreen(entry: String, request: Int, onOverview: () -> Unit, onHome: () -> Unit,
     onNutrition: () -> Unit = {}, dataSource: MemberWorkoutDataSource? = null,
     catalog: WorkoutCatalog? = null, onPlayVideo: ((VideoSourceUiModel) -> Unit)? = null,
-    onCreatePersonalPlan: () -> Unit = {}) {
+    onCreatePersonalPlan: () -> Unit = {},
+    /** Mở màn "PT của tôi" thật (HLV được gán, chat, giáo án, đặt lịch). */
+    onTrainer: () -> Unit = {}) {
     val owner = com.kgyms.app.ui.member.LocalMemberAccount.current?.uid?.let { "uid:$it" } ?: "demo"
     key(owner) {
         MemberDashboardAppearance {
             CompositionLocalProvider(LocalContentColor provides LocalProfilePalette.current.text) {
                 MemberWorkoutContent(entry, request, onOverview, onHome, onNutrition,
                     dataSource ?: com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource,
-                    catalog, onPlayVideo, owner, onCreatePersonalPlan)
+                    catalog, onPlayVideo, owner, onCreatePersonalPlan, onTrainer)
             }
         }
     }
@@ -73,7 +75,8 @@ internal fun MemberWorkoutScreen(entry: String, request: Int, onOverview: () -> 
 @Composable
 private fun MemberWorkoutContent(entry: String, request: Int, onOverview: () -> Unit, onHome: () -> Unit,
     onNutrition: () -> Unit, dataSource: MemberWorkoutDataSource,
-    catalog: WorkoutCatalog?, onPlayVideo: ((VideoSourceUiModel) -> Unit)?, owner: String, onCreatePersonalPlan: () -> Unit) {
+    catalog: WorkoutCatalog?, onPlayVideo: ((VideoSourceUiModel) -> Unit)?, owner: String, onCreatePersonalPlan: () -> Unit,
+    onTrainer: () -> Unit) {
     var stack by rememberSaveable { mutableStateOf(listOf(entry)) }
     var handled by rememberSaveable { mutableIntStateOf(request) }
     val rehearsalSaver = remember(owner) {
@@ -119,15 +122,13 @@ private fun MemberWorkoutContent(entry: String, request: Int, onOverview: () -> 
     val destination = data.destination(route)
     val workout = destination.workout
     val exercise = data.exercises.firstOrNull { route == "exercise:${it.id}" }
-    val invalidRoute = workout == null && exercise == null && route !in listOf("plan", "hub", "library", "assigned", "chat")
+    val invalidRoute = workout == null && exercise == null && route !in listOf("plan", "hub", "library")
     val locale = if (language == "vi") Locale.forLanguageTag("vi-VN") else Locale.ENGLISH
     fun date(time: Long) = SimpleDateFormat("EEE, dd/MM", locale).format(Date(time))
     val title = when {
         workout != null -> tr("Buổi tập", "Your workout")
         exercise != null -> tr("Hướng dẫn", "Exercise guide")
         route == "library" -> tr("Thư viện", "Exercise Library")
-        route == "assigned" -> tr("HLV của tôi", "My PT")
-        route == "chat" -> tr("Trao đổi với HLV", "Trainer conversation")
         route == "hub" -> tr("Khám phá bài tập", "Find Your Workout")
         else -> tr("Kế hoạch của tôi", "My Plan")
     }
@@ -145,11 +146,13 @@ private fun MemberWorkoutContent(entry: String, request: Int, onOverview: () -> 
                     if (route == "plan") TextButton(onClick = { navigate("hub") }, modifier = Modifier.testTag("plan_explore")) {
                         Text(tr("Khám phá bài tập", "Explore workouts"))
                     }
-                    if (workout == null && exercise == null && route != "chat") {
+                    if (workout == null && exercise == null) {
                         Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("plan" to tr("Lịch của tôi", "My schedule"), "hub" to tr("Tập luyện", "Workouts"), "assigned" to tr("HLV của tôi", "My PT")).forEach { (id, label) ->
+                            listOf("plan" to tr("Lịch của tôi", "My schedule"), "hub" to tr("Tập luyện", "Workouts")).forEach { (id, label) ->
                                 FilterChip(route == id, { stack = listOf(id) }, label = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp).testTag("workout_$id"))
                             }
+                            // HLV thật (gán bởi admin) nằm ở màn "PT của tôi", không dùng dữ liệu mẫu ở đây.
+                            FilterChip(false, onTrainer, label = { Text(tr("PT của tôi", "My trainer")) }, modifier = Modifier.heightIn(min = 48.dp).testTag("workout_trainer"))
                         }
                     }
                 }
@@ -307,44 +310,6 @@ private fun MemberWorkoutContent(entry: String, request: Int, onOverview: () -> 
                         if (results.isEmpty()) item { WorkoutPanel { Text(tr("Chưa tìm thấy bài phù hợp", "No matching exercises")); Text(tr("Thử từ khóa khác hoặc bỏ bớt bộ lọc.", "Try another search or remove a filter."), color = p.muted) } }
                         items(results, key = { it.id }) { ex -> ExerciseTile(ex, "library_${ex.id}") { navigate("exercise:${ex.id}") } }
                     }
-                    route == "assigned" -> {
-                        val trainer = data.trainer
-                        if (trainer == null) {
-                            item { WorkoutPanel {
-                                Icon(painterResource(R.drawable.home_icon_pt), null, Modifier.size(48.dp), tint = p.accent)
-                                Text(tr("Một người đồng hành phù hợp", "Find your training partner"), style = MaterialTheme.typography.titleLarge)
-                                Text(tr("Chưa có HLV phụ trách. Liên hệ quầy lễ tân để được tư vấn.", "No trainer assigned yet. Ask reception to find your match."), color = p.muted)
-                                Button(onClick = { dialog = "trainer" }) { Text(tr("Tìm hiểu thêm", "Learn more")) }
-                            } }
-                        } else {
-                            item { WorkoutPanel {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                    Box(Modifier.size(64.dp).background(p.tint, CircleShape), contentAlignment = Alignment.Center) { Text(trainer.initials, color = p.accent, style = MaterialTheme.typography.titleLarge) }
-                                    Column(Modifier.weight(1f)) { Text(trainer.name, style = MaterialTheme.typography.titleLarge); Text(trainer.specialty.localized(), color = p.muted, style = MaterialTheme.typography.bodySmall) }
-                                }
-                                OutlinedButton(onClick = { navigate("chat") }, modifier = Modifier.fillMaxWidth().testTag("pt_chat")) { Text(tr("Trao đổi với HLV", "Message trainer")) }
-                            } }
-                            val plan = data.trainerPlan
-                            if (plan == null) item { Text(tr("Giáo án của bạn sẽ xuất hiện tại đây.", "Your assigned plan will appear here."), color = p.muted) }
-                            else {
-                                item { Text(plan.title.localized(), style = MaterialTheme.typography.titleLarge); Text("${tr("Ngày giao", "Assigned")} ${date(plan.assignedAt)}", color = p.muted, style = MaterialTheme.typography.bodySmall) }
-                                items(data.sessions.filter { it.id in plan.sessionIds }, key = { it.id }) { s ->
-                                    data.workouts.firstOrNull { it.id == s.workoutId }?.let { w -> WorkoutTile(w, date(s.scheduledAt), tag = "scheduled_${s.id}", status = s.status) { navigate("session:${s.id}") } }
-                                }
-                            }
-                        }
-                    }
-                    route == "chat" -> {
-                        item { Text(data.trainer?.name ?: tr("HLV của bạn", "Your trainer"), style = MaterialTheme.typography.titleLarge) }
-                        items(data.messages, key = { it.id }) { message ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.fromTrainer) Arrangement.Start else Arrangement.End) {
-                                Surface(Modifier.fillMaxWidth(.88f), color = if (message.fromTrainer) p.card else p.tint, shape = RoundedCornerShape(20.dp)) {
-                                    Text(message.text.localized(), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
-                                }
-                            }
-                        }
-                        item { OutlinedTextField(value = "", onValueChange = {}, enabled = false, modifier = Modifier.fillMaxWidth(), label = { Text(tr("Nhắn tin sẽ sớm có mặt", "Messaging is coming soon")) }) }
-                    }
                     else -> {
                         item { com.kgyms.app.ui.member.plan.PersonalPlanOverview(onCreatePersonalPlan) { navigate("session:$it") } }
                         item { WorkoutPanel {
@@ -382,7 +347,7 @@ private fun MemberWorkoutContent(entry: String, request: Int, onOverview: () -> 
     }
     dialog?.let { selected ->
         AlertDialog(onDismissRequest = { dialog = null }, title = { Text(when { selected.startsWith("video:") -> tr("Video hướng dẫn", "Video guide"); selected == "finish" -> tr("Bạn đã tập rất tốt!", "Great effort!"); else -> tr("Sẵn sàng cho buổi tập", "Ready to train") }) },
-            text = { Text(when { selected.startsWith("video:") -> tr("Video hướng dẫn đang được cập nhật. Bạn có thể tập theo hướng dẫn bằng chữ bên dưới.", "Video guide is being updated. Follow the written steps below for now."); selected == "finish" && history!=null -> tr("Bạn đã hoàn thành buổi tập. Kết quả đã được lưu vào tiến độ cá nhân.","Workout completed. Your result has been saved to your personal progress."); selected == "finish" -> tr("Bạn đã kết thúc buổi tập. Đăng nhập để lưu kết quả vào tiến độ cá nhân.", "Workout finished. Sign in to save results to your personal progress."); selected == "trainer" -> tr("Lễ tân sẽ giúp bạn chọn HLV phù hợp với mục tiêu và lịch tập.", "Reception can help match a trainer to your goals and schedule."); else -> tr("Khởi động nhẹ và chọn mức tạ phù hợp trước khi bắt đầu.", "Warm up gently and choose a comfortable weight before starting.") }) },
+            text = { Text(when { selected.startsWith("video:") -> tr("Video hướng dẫn đang được cập nhật. Bạn có thể tập theo hướng dẫn bằng chữ bên dưới.", "Video guide is being updated. Follow the written steps below for now."); selected == "finish" && history!=null -> tr("Bạn đã hoàn thành buổi tập. Kết quả đã được lưu vào tiến độ cá nhân.","Workout completed. Your result has been saved to your personal progress."); selected == "finish" -> tr("Bạn đã kết thúc buổi tập. Đăng nhập để lưu kết quả vào tiến độ cá nhân.", "Workout finished. Sign in to save results to your personal progress."); else -> tr("Khởi động nhẹ và chọn mức tạ phù hợp trước khi bắt đầu.", "Warm up gently and choose a comfortable weight before starting.") }) },
             confirmButton = { TextButton(onClick = { dialog = null }) { Text(tr("Đã hiểu", "Got it")) } })
     }
 }
