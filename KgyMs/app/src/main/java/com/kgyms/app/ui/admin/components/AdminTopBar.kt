@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.admin.components
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -96,9 +98,11 @@ fun AdminTopBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (showBackButton) {
+                    val (backSource, backMuscle) = rememberAdminMuscle(CircleShape)
                     IconButton(
                         onClick = { onBack?.invoke() },
-                        modifier = Modifier
+                        interactionSource = backSource,
+                        modifier = backMuscle
                             .size(44.dp)
                             .testTag("admin_back")
                     ) {
@@ -137,13 +141,14 @@ fun AdminTopBar(
             }
 
             Box {
+                val (logoPress, logoFlex) = rememberPressScale()
                 Image(
                     painter = painterResource(id = R.drawable.profile_kgyms_logo),
                     contentDescription = "Menu tài khoản Admin",
-                    modifier = Modifier
+                    modifier = logoFlex
                         .size(width = 44.dp, height = 32.dp)
                         .testTag("admin_account_menu")
-                        .clickable { menuExpanded = true }
+                        .clickable(logoPress, LocalIndication.current) { menuExpanded = true }
                 )
 
                 DropdownMenu(

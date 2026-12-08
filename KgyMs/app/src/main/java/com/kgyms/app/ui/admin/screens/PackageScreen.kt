@@ -1,5 +1,9 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.rememberPressScale
+import androidx.compose.foundation.LocalIndication
+import com.kgyms.app.ui.admin.components.rememberAdminMuscle
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.style.TextOverflow
@@ -129,14 +133,16 @@ private fun PackageRow(
     var menuOpen by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
 
+    val (press, flex) = rememberPressScale()
     Box {
         Column(
             Modifier
                 .fillMaxWidth()
+                .then(flex)
                 .clip(AdminCardShape)
                 .background(AdminColors.Surface)
                 .border(1.dp, AdminColors.Border, AdminCardShape)
-                .combinedClickable(onClick = onClick, onLongClick = {
+                .combinedClickable(press, LocalIndication.current, onClick = onClick, onLongClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     menuOpen = true
                 })
@@ -150,9 +156,11 @@ private fun PackageRow(
                     AdminBadge(row.statusLabel, row.tone)
                     Spacer(Modifier.width(4.dp))
                     Box {
+                        val (moreSource, moreMuscle) = rememberAdminMuscle(CircleShape)
                         IconButton(
                             onClick = { menuOpen = true },
-                            modifier = Modifier.size(36.dp).testTag("package_more_${row.id}")
+                            interactionSource = moreSource,
+                            modifier = moreMuscle.size(36.dp).testTag("package_more_${row.id}")
                         ) {
                             Icon(AdminIcons.More, contentDescription = "Thao tác với gói ${row.name}",
                                 tint = AdminColors.TextSecondary, modifier = Modifier.size(22.dp))

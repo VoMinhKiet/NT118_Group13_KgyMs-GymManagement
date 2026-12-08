@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.admin.components
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.BorderStroke
@@ -198,11 +199,13 @@ private fun AdminBarItem(
     val p = LocalProfilePalette.current
     val tint = if (active) p.accent else p.muted
 
+    val (press, flex) = rememberPressScale()
     Column(
         modifier = modifier
             .heightIn(min = 64.dp)
+            .then(flex)
             .clip(RoundedCornerShape(16.dp))
-            .selectable(active, role = Role.Tab, onClick = onClick)
+            .selectable(active, press, LocalIndication.current, role = Role.Tab, onClick = onClick)
             .testTag(tag)
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

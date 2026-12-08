@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.rememberPressScale
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.padding
@@ -159,12 +161,14 @@ fun AssetDetailScreen(
 /** Ô một máy trong lưới: số máy và ký hiệu trạng thái. */
 @Composable
 private fun UnitTile(unit: AssetUnitUi, modifier: Modifier, onClick: () -> Unit) {
+    val (press, flex) = rememberPressScale()
     Column(
         modifier
+            .then(flex)
             .clip(AdminRowShape)
             .background(unit.tone.color.copy(alpha = 0.16f))
             .border(1.dp, unit.tone.color, AdminRowShape)
-            .clickable(onClick = onClick)
+            .clickable(press, LocalIndication.current, onClick = onClick)
             .testTag("asset_unit_${unit.number}")
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally

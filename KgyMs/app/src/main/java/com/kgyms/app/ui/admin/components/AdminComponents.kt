@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.admin.components
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.runtime.SideEffect
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -187,7 +188,11 @@ fun AdminAppearance(content: @Composable () -> Unit) {
     // Giữ typography của Member. Giao diện sáng dùng nguyên màu trắng hồng của Member;
     // giao diện tối thay bằng bảng màu riêng của Admin.
     ProfileAppearance(dark = dark, language = "vi") {
-        if (!dark) content() else AdminDarkTheme(content)
+        // Nhấn vào bất cứ thứ gì trong Admin: quả tạ rơi đập vỡ nút thay cho ripple (AdminMuscleIndication).
+        val muscleContent: @Composable () -> Unit = {
+            CompositionLocalProvider(LocalIndication provides AdminMuscleIndication.Default, content = content)
+        }
+        if (!dark) muscleContent() else AdminDarkTheme(muscleContent)
     }
 }
 

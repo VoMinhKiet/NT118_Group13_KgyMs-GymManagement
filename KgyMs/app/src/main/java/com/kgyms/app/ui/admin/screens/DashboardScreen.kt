@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.rememberPressScale
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.ui.Alignment
 import com.kgyms.app.ui.admin.components.AdminCountUpText
 import com.kgyms.app.ui.admin.components.AdminLiveDot
@@ -181,13 +183,15 @@ fun DashboardScreen(
 /** Thẻ chào có dải màu: số người đang tập và lượt check-in hôm nay. */
 @Composable
 private fun DashboardHero(greeting: String, month: String, inGym: String, checkIns: String, loading: Boolean, onClick: () -> Unit) {
+    val (press, flex) = rememberPressScale()
     Column(
         Modifier
             .fillMaxWidth()
+            .then(flex)
             .clip(AdminCardShape)
             .background(AdminBrandBrush)
             .drawBehind { heroStripes() }
-            .clickable(onClick = onClick)
+            .clickable(press, LocalIndication.current, onClick = onClick)
             .testTag("dashboard_hero")
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)

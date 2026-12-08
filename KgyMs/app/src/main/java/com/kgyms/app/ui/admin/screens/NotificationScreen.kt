@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.rememberPressScale
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.lazy.items
 import com.kgyms.app.ui.admin.components.AdminLazyPage
 import com.kgyms.app.ui.admin.components.AdminIcons
@@ -174,13 +176,15 @@ private fun ComposeSheet(state: NotificationAdminUiState, form: ComposeFormUi, v
                         }
                         state.recipientChoices.forEach { user ->
                             val selected = user.uid == form.targetUid
+                            val (press, flex) = rememberPressScale()
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .then(flex)
                                     .clip(AdminRowShape)
                                     .background(AdminColors.Surface)
                                     .border(1.dp, if (selected) AdminColors.Primary else AdminColors.Border, AdminRowShape)
-                                    .clickable { change(form.copy(targetUid = user.uid)) }
+                                    .clickable(press, LocalIndication.current) { change(form.copy(targetUid = user.uid)) }
                                     .testTag("compose_user_${user.uid}")
                                     .padding(horizontal = 4.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically

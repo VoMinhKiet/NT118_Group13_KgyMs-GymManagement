@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.admin.components
 
+import androidx.compose.ui.draw.shadow
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -206,14 +208,21 @@ private fun AdminPageFrame(
         CompositionLocalProvider(LocalAdminAppear provides appearOrder) { body() }
         overlay()
         if (fabText != null) {
+            // Nền + bóng do lớp hiệu ứng / shadow bên ngoài vẽ, để quả tạ, vết nứt nằm giữa nền và chữ.
+            val fabContent = if (AdminColors.isDarkTheme) Color.Black else AdminColors.OnPrimary
+            val (fabSource, fabMuscle) = rememberAdminMuscle(AdminRowShape, AdminColors.Primary, fabContent)
             ExtendedFloatingActionButton(
                 onClick = onFab,
-                containerColor = AdminColors.Primary,
-                contentColor = if (AdminColors.isDarkTheme) Color.Black else AdminColors.OnPrimary,
+                interactionSource = fabSource,
+                containerColor = Color.Transparent,
+                elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
+                contentColor = fabContent,
                 shape = AdminRowShape,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(16.dp)
+                    .then(fabMuscle)
+                    .shadow(6.dp, AdminRowShape, clip = false)
                     .adminStripesOverlay(Color.White, alpha = 0.12f, from = 0.5f)
                     .then(if (fabTag != null) Modifier.testTag(fabTag) else Modifier)
             ) {
@@ -624,14 +633,16 @@ fun AdminKeyValueRow(
     tone: AdminTone? = null,
     onClick: (() -> Unit)? = null
 ) {
+    val (press, flex) = rememberPressScale()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
+            .then(if (onClick != null) flex else Modifier)
             .clip(AdminRowShape)
             .background(AdminColors.Surface)
             .border(1.dp, AdminColors.Border, AdminRowShape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(press, LocalIndication.current, onClick = onClick) else Modifier)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -932,8 +943,10 @@ fun AdminChipGroup(
         options.forEach { option ->
             val selected = isSelected(option.key)
             val alpha = if (enabled) 1f else 0.45f
+            val (press, flex) = rememberPressScale()
             Box(
                 modifier = Modifier
+                    .then(flex)
                     .clip(RoundedCornerShape(16.dp))
                     .background((if (selected) AdminColors.SurfaceLight else AdminColors.Surface).copy(alpha = alpha))
                     .border(
@@ -941,7 +954,7 @@ fun AdminChipGroup(
                         (if (selected) AdminColors.Primary else AdminColors.Border).copy(alpha = alpha),
                         RoundedCornerShape(16.dp)
                     )
-                    .clickable(enabled = enabled) { onSelect(option.key) }
+                    .clickable(press, LocalIndication.current, enabled = enabled) { onSelect(option.key) }
                     .then(if (tagPrefix != null) Modifier.testTag("${tagPrefix}_${option.key.ifBlank { "all" }}") else Modifier)
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
@@ -975,7 +988,9 @@ fun AdminSearchBox(value: String, onValueChange: (String) -> Unit, placeholder: 
             Spacer(Modifier.width(8.dp))
             Box(Modifier.weight(1f)) { AdminSearchInput(value, onValueChange, placeholder, tag) }
             if (value.isNotEmpty()) {
-                IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(36.dp).testTag("${tag}_clear")) {
+                val (clearSource, clearMuscle) = rememberAdminMuscle(CircleShape)
+                IconButton(onClick = { onValueChange("") }, interactionSource = clearSource,
+                    modifier = clearMuscle.size(36.dp).testTag("${tag}_clear")) {
                     Icon(AdminIcons.Close, contentDescription = "Xoá từ khoá", tint = AdminColors.TextSecondary, modifier = Modifier.size(18.dp))
                 }
             } else {

@@ -57,23 +57,33 @@ fun AdminSheetActions(
 ) {
     val dismissColor = if (dismissTone == AdminTone.Neutral) AdminColors.TextPrimary else dismissTone.color
     val haptic = rememberConfirmHaptic()
+    val (dismissSource, dismissMuscle) = rememberAdminMuscle(AdminRowShape, content = dismissColor)
+    val confirmColors = ButtonDefaults.buttonColors(
+        containerColor = if (tone == AdminTone.Brand) AdminColors.Primary else tone.color,
+        contentColor = if (tone != AdminTone.Brand && AdminColors.isDarkTheme) Color.Black else AdminColors.OnPrimary
+    )
+    // Nền nút do lớp hiệu ứng vẽ (để quả tạ, vết nứt nằm giữa nền và chữ), nên nền của Button để trong suốt.
+    val (confirmSource, confirmMuscle) = rememberAdminMuscle(
+        AdminRowShape,
+        if (enabled) confirmColors.containerColor else confirmColors.disabledContainerColor,
+        if (enabled) confirmColors.contentColor else confirmColors.disabledContentColor
+    )
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedButton(
             onClick = onDismiss, enabled = enabled, shape = AdminRowShape,
             border = BorderStroke(1.dp, if (dismissTone == AdminTone.Neutral) AdminColors.Border else dismissColor),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = dismissColor),
-            modifier = Modifier.weight(1f).heightIn(min = 50.dp)
+            interactionSource = dismissSource,
+            modifier = dismissMuscle.weight(1f).heightIn(min = 50.dp)
                 .then(if (enabled) Modifier.adminStripesOverlay(dismissColor) else Modifier)
                 .then(if (dismissTag != null) Modifier.testTag(dismissTag) else Modifier)
         ) { Text(dismissText) }
         Button(
             // Rung nhẹ khi xác nhận (lưu, xoá, khoá, ghi nhận buổi…).
             onClick = { haptic(); onConfirm() }, enabled = enabled, shape = AdminRowShape,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (tone == AdminTone.Brand) AdminColors.Primary else tone.color,
-                contentColor = if (tone != AdminTone.Brand && AdminColors.isDarkTheme) Color.Black else AdminColors.OnPrimary
-            ),
-            modifier = Modifier.weight(1f).heightIn(min = 50.dp)
+            colors = confirmColors.copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent),
+            interactionSource = confirmSource,
+            modifier = confirmMuscle.weight(1f).heightIn(min = 50.dp)
                 .then(if (enabled) Modifier.adminStripesOverlay(Color.White, alpha = 0.10f) else Modifier)
                 .then(if (confirmTag != null) Modifier.testTag(confirmTag) else Modifier)
         ) { Text(confirmText, fontWeight = FontWeight.SemiBold) }

@@ -1,5 +1,11 @@
 package com.kgyms.app.ui.admin.components
 
+import androidx.compose.foundation.LocalIndication
+import kotlin.math.sin
+import kotlin.math.PI
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.animation.core.LinearEasing
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.scaleOut
@@ -80,13 +86,42 @@ import java.util.Locale
 
 /* ============================ NHẤN LÚN ============================ */
 
-/** Nguồn tương tác + modifier thu nhỏ ~3% khi đang nhấn. Truyền [source] vào clickable. */
+/**
+ * Nguồn tương tác + modifier "giật": đúng lúc quả tạ rơi chạm nút (sau khi thả tay
+ * [ADMIN_DUMBBELL_FALL_MS]), cả khối phồng lên ~4% và giật ngang 1 cái (~0,15s) rồi
+ * đứng yên — như nút trong game Crash lúc nứt. Huỷ nhấn (cuộn danh sách) thì không giật.
+ * Truyền [source] vào clickable và đặt modifier trước clip/background để cả nền cùng giật.
+ */
 @Composable
 internal fun rememberPressScale(): Pair<MutableInteractionSource, Modifier> {
     val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, tween(120), label = "admin_press")
-    return source to Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+    val kick = remember { Animatable(1f) }
+    LaunchedEffect(source) {
+        var pending: Job? = null
+        source.interactions.collect { interaction ->
+            when (interaction) {
+                is PressInteraction.Press, is PressInteraction.Cancel -> {
+                    pending?.cancel()
+                    pending = launch { kick.snapTo(1f) }
+                }
+                is PressInteraction.Release -> {
+                    pending?.cancel()
+                    pending = launch {
+                        delay(ADMIN_DUMBBELL_FALL_MS.toLong())
+                        kick.snapTo(0f)
+                        kick.animateTo(1f, tween(150, easing = LinearEasing))
+                    }
+                }
+            }
+        }
+    }
+    return source to Modifier.graphicsLayer {
+        val t = kick.value
+        val bump = sin(PI.toFloat() * t)
+        scaleX = 1f + 0.04f * bump
+        scaleY = 1f + 0.04f * bump
+        translationX = 1.5.dp.toPx() * sin(t * 2f * PI.toFloat() * 2f) * (1f - t)
+    }
 }
 
 /* ============================ BÓNG ĐỔ ============================ */
@@ -354,14 +389,16 @@ internal fun AdminScrollToTop(state: LazyListState, modifier: Modifier = Modifie
         exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.7f),
         modifier = modifier
     ) {
+        val (press, flex) = rememberPressScale()
         Box(
             Modifier
                 .size(44.dp)
+                .then(flex)
                 .shadow(6.dp, CircleShape, clip = false)
                 .clip(CircleShape)
                 .background(AdminColors.Surface)
                 .border(1.dp, AdminColors.Border, CircleShape)
-                .clickable { scope.launch { state.animateScrollToItem(0) } }
+                .clickable(press, LocalIndication.current) { scope.launch { state.animateScrollToItem(0) } }
                 .testTag("admin_scroll_top"),
             contentAlignment = Alignment.Center
         ) {
