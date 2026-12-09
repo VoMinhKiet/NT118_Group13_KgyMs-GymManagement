@@ -2,6 +2,7 @@ package com.kgyms.app.ui.member.plan
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -9,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -18,7 +20,10 @@ import com.kgyms.app.data.local.LocalPersonalPlanRepository
 import com.kgyms.app.data.model.*
 import com.kgyms.app.data.reference.WorkoutReferenceCatalog
 import com.kgyms.app.ui.member.MemberDashboardAppearance
+import com.kgyms.app.data.repository.MemoryPersonalPlanRepository
+import com.kgyms.app.ui.member.workout.MemberWorkoutScreen
 import com.kgyms.app.ui.member.profile.ProfileAppearance
+import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.utils.ExerciseEditScope
 import com.kgyms.app.utils.PersonalPlanGenerator as Generator
 import kotlinx.coroutines.runBlocking
@@ -48,6 +53,104 @@ class PersonalPlanPresentationUiTest {
         File(context.getExternalFilesDir(null), name).outputStream().use {
             compose.onNodeWithTag(tag).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
+    }
+
+    @Test fun phaseOnePlanDayRestNavigationAndSnapshots() {
+        val start = "2026-11-16"
+        val workoutDate = "2026-12-09"
+        val restDate = "2026-12-10"
+        val nextDate = "2026-12-12"
+        val workout = catalog.workouts.first { it.id == "upper-body" }
+        val sessions = listOf("2026-12-07", workoutDate, nextDate).map {
+            PersonalPlanSession(it, it, workout.id, workout.exerciseIds)
+        }
+        val plan = PersonalPlan("phase1", "phase1", PersonalPlanConfig(WorkoutLevel.Intermediate, 3, start, zone, listOf(0, 2, 5)),
+            sessions, repeated = true)
+        val previous = sessions.first()
+        val checkedAt = PlanDates.millis(previous.date, zone) + 43_200_000L
+        val history = WorkoutHistoryArchive(attempts = listOf(WorkoutAttempt("fixture-done", plan.uid, previous.id, plan.id,
+            workout.id, workout.title.vi, workout.title.en, checkedAt - 1_800_000L, checkedAt, emptyList())))
+        var dark by mutableStateOf(false)
+        var day by mutableStateOf(workoutDate)
+        var opened: String? = null
+        var started: String? = null
+        var shortcut: String? = null
+        compose.setContent {
+            ProfileAppearance(dark, "vi") {
+                PlanAppearance {
+                    Column(Modifier.fillMaxSize().background(LocalProfilePalette.current.background)
+                        .testTag("phase1_capture").verticalScroll(rememberScrollState()).padding(20.dp)) {
+                        key(day) {
+                            PlanBoard(plan, 5, catalog, PlanDates.millis(day, zone) + 43_200_000L, true,
+                                onOpen = { opened = it }, onStartToday = { started = it }, onEdit = {}, historyPreview = history) {
+                                PlanShortcuts({ shortcut = "workouts" }, { shortcut = "trainer" }, { shortcut = "nutrition" })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("personal_selected_session").assertIsDisplayed()
+        capture("phase1_capture", "phase1-training-light.png")
+        compose.onNodeWithTag("personal_session_$workoutDate").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(plan.runtimeSessionId(sessions[1]), started) }
+        compose.onNodeWithTag("plan_nutrition").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("nutrition", shortcut); day = restDate }
+        compose.onNodeWithTag("workout_plan").performScrollTo()
+        compose.onNodeWithTag("personal_selected_rest").performScrollTo().assertIsDisplayed()
+        capture("phase1_capture", "phase1-rest-light.png")
+        compose.onNodeWithTag("personal_next_session").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(plan.runtimeSessionId(sessions[2]), opened); day = workoutDate; dark = true }
+        compose.onNodeWithTag("workout_plan").performScrollTo()
+        compose.onNodeWithTag("personal_selected_session").performScrollTo().assertIsDisplayed()
+        capture("phase1_capture", "phase1-training-dark.png")
+        compose.onNodeWithTag("personal_week_picker").performScrollTo().performClick()
+        compose.onNodeWithTag("personal_week_1").performClick()
+        compose.onNodeWithTag("personal_selected_rest").assertExists()
+    }
+
+    @Test fun planExerciseAndLibraryBackKeepTheSelectedDay() = runBlocking<Unit> {
+        val original = plan(count = 3)
+        val repository = MemoryPersonalPlanRepository(original.uid)
+        repository.save(original, null)
+        val state = PersonalPlanState(repository)
+        state.load()
+        val session = original.sessions.first { it.date != today }
+        val exercise = session.exerciseIds.first()
+        val week = (0..3).first { session.date in PlanDates.weekDates(original, it) }
+
+        compose.setContent {
+            ProfileAppearance(false, "en") {
+                CompositionLocalProvider(LocalPersonalPlans provides state) {
+                    MemberWorkoutScreen("plan", 0, {}, {}, catalog = catalog)
+                }
+            }
+        }
+        fun scroll(tag: String) = compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag(tag))
+        scroll("personal_week_picker")
+        compose.onNodeWithTag("personal_week_picker").performClick()
+        compose.onNodeWithTag("personal_week_$week").performClick()
+        compose.onNodeWithTag("personal_calendar_${session.date}").performClick()
+        scroll("personal_session_exercises")
+        compose.onNodeWithTag("personal_session_exercise_$exercise").assertIsDisplayed().performClick()
+        scroll("workout_exercise_instructions")
+        compose.onNodeWithTag("workout_exercise_instructions").assertIsDisplayed()
+        compose.onNodeWithTag("workout_back").performClick()
+        scroll("personal_session_${session.id}")
+        compose.onNodeWithTag("personal_session_${session.id}").assertIsDisplayed()
+
+        scroll("plan_explore")
+        compose.onNodeWithTag("plan_explore").performClick()
+        scroll("workout_library")
+        compose.onNodeWithTag("workout_library").performClick()
+        scroll("workout_search")
+        compose.onNodeWithTag("workout_search").assertIsDisplayed()
+        repeat(2) { compose.onNodeWithTag("workout_back").performClick() }
+        scroll("personal_session_${session.id}")
+        compose.onNodeWithTag("personal_session_${session.id}").assertIsDisplayed()
+        scroll("personal_versions")
+        compose.onNodeWithTag("personal_versions").performClick()
+        compose.onNodeWithTag("personal_version_0").assertIsDisplayed()
     }
 
     @Test fun calendarCirclesFit390AndScrollAt320WithCenteredTextAndDistinctToday() {

@@ -30,7 +30,6 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kgyms.app.ui.member.profile.MemberShellAppearance
-import com.kgyms.app.ui.member.profile.ProfileAppearance
 import com.kgyms.app.ui.member.profile.profileText as tr
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -50,12 +49,14 @@ import com.kgyms.app.ui.member.home.MemberHomeAction
 import com.kgyms.app.ui.member.home.MemberHomeScreen
 import com.kgyms.app.ui.member.qr.MemberQrScreen
 import com.kgyms.app.ui.member.nutrition.NutritionScreen
+import com.kgyms.app.ui.member.nutrition.NutritionRecipeScreen
 import com.kgyms.app.ui.member.nutrition.LocalNutritionRepository
 import com.kgyms.app.ui.member.nutrition.rememberNutritionRepository
 import com.kgyms.app.ui.member.progress.MemberProgressScreen
 import com.kgyms.app.ui.member.plan.LocalPersonalPlans
 import com.kgyms.app.ui.member.plan.rememberPersonalPlanState
 import com.kgyms.app.ui.member.plan.PersonalPlanSetupScreen
+import com.kgyms.app.ui.member.plan.PlanAppearance
 import com.kgyms.app.ui.member.progress.LocalWorkoutHistory
 import com.kgyms.app.ui.member.progress.rememberWorkoutHistoryState
 
@@ -109,10 +110,13 @@ private fun MemberShell(
     var planSetup by rememberSaveable { mutableStateOf(false) }
     val workoutState = rememberSaveableStateHolder()
     var planSection by rememberSaveable { mutableStateOf(MemberPlanSection.Overview.name) }
+    var nutritionFromPlan by rememberSaveable { mutableStateOf(false) }
     var selectedName by rememberSaveable { mutableStateOf(MemberTab.Home.name) }
     val selected = MemberTab.valueOf(selectedName)
     val stateHolder = rememberSaveableStateHolder()
     val homeState = rememberSaveableStateHolder()
+    var homeDiscovery by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val closeDiscovery: () -> Unit = { homeDiscovery = homeDiscovery.dropLast(1) }
     var homePackages by rememberSaveable { mutableStateOf<String?>(null) }
     /** Màn Thông báo (cùng màn với Hồ sơ → Thông báo) mở từ chuông ở Trang chủ; quay lại về Trang chủ. */
     var homeInbox by rememberSaveable { mutableStateOf(false) }
@@ -137,8 +141,12 @@ private fun MemberShell(
         }
     }
     // ProfileFlow registers its deeper BackHandler after this parent handler.
-    BackHandler(enabled = selected != MemberTab.Home || homePackages != null || homeInbox || homeBooking) {
+    BackHandler(enabled = selected != MemberTab.Home || homePackages != null || homeInbox || homeBooking || homeDiscovery.isNotEmpty()) {
         if (selected == MemberTab.Home) {
+            if (homeDiscovery.isNotEmpty()) {
+                closeDiscovery()
+                return@BackHandler
+            }
             // Đang xem gói mở từ màn đặt lịch thì quay lại màn đặt lịch.
             if (homePackages == null) homeBooking = false
             homePackages = null
@@ -146,11 +154,19 @@ private fun MemberShell(
             return@BackHandler
         }
         if (selected == MemberTab.Plan && planSection != MemberPlanSection.Overview.name) {
-            workoutEntry = "plan"; workoutRequest++
+            if (planSection != MemberPlanSection.Nutrition.name || !nutritionFromPlan) {
+                workoutEntry = "plan"
+                workoutRequest++
+            }
             planSection = MemberPlanSection.Overview.name
         } else select(MemberTab.Home)
     }
-    val bar: @Composable () -> Unit = { MemberBottomBar(selected, select) }
+    val bar: @Composable () -> Unit = {
+        MemberBottomBar(selected) { tab ->
+            if (tab == MemberTab.Home) homeDiscovery = emptyList()
+            select(tab)
+        }
+    }
 
     CompositionLocalProvider(LocalPackageCheckout provides checkout) {
     Scaffold(
@@ -169,19 +185,39 @@ private fun MemberShell(
                     if (homeInbox) {
                         val preferences = checkNotNull(LocalMemberPreferences.current)
                         val uid = LocalMemberAccount.current?.uid
-                        ProfileAppearance(preferences.dark, preferences.language) {
+                        MemberShellAppearance(preferences.dark, preferences.language) {
                             NotificationSettingsScreen({ homeInbox = false }, uid) { ProfileNotificationInbox(uid) }
                         }
                     } else if (homeBooking && homePackages == null) {
                         val preferences = checkNotNull(LocalMemberPreferences.current)
-                        ProfileAppearance(preferences.dark, preferences.language) {
-                            PtBookingScreen(onBack = { homeBooking = false }, onViewPackages = { homePackages = "trainer" })
+                        MemberShellAppearance(preferences.dark, preferences.language) {
+                            PreserveMemberServiceAppearance {
+                                PtBookingScreen(onBack = { homeBooking = false }, onViewPackages = { homePackages = "trainer" })
+                            }
                         }
                     } else if (homePackages != null) {
-                        MemberDashboardAppearance {
+                        PreserveMemberServiceAppearance {
                             MemberMembershipRoute(model, membershipState(model), { homePackages = null },
                                 onCheckout, openCatalog = homePackages != "owned",
                                 openTrainerOnly = homePackages == "trainer")
+                        }
+                    } else if (homeDiscovery.isNotEmpty()) {
+                        val entry = homeDiscovery.last()
+                        homeState.SaveableStateProvider("discovery:$entry") {
+                            when {
+                                entry == "nutrition" -> NutritionScreen(
+                                    uid = LocalMemberAccount.current?.uid, onBack = closeDiscovery, onHome = closeDiscovery,
+                                )
+                                entry.startsWith("recipe:") -> NutritionRecipeScreen(
+                                    mealId = entry.substringAfter("recipe:"),
+                                    onBack = closeDiscovery,
+                                    onOpenMenu = { homeDiscovery = homeDiscovery + "nutrition" },
+                                )
+                                else -> MemberWorkoutScreen(
+                                    entry = entry, request = 0, onOverview = closeDiscovery, onHome = closeDiscovery,
+                                    onEntryBack = closeDiscovery,
+                                )
+                            }
                         }
                     } else homeState.SaveableStateProvider("dashboard") {
                         MemberHomeScreen(onAction = { action ->
@@ -208,10 +244,8 @@ private fun MemberShell(
                                     planSetup = false; workoutEntry = "session:${action.sessionId}"; workoutRequest++
                                     planSection = MemberPlanSection.Workout.name; MemberTab.Plan
                                 }
-                                MemberHomeAction.Workouts, MemberHomeAction.WorkoutLibrary,
-                                is MemberHomeAction.RecommendedWorkout, MemberHomeAction.AssignedWorkout -> {
+                                MemberHomeAction.Workouts, is MemberHomeAction.RecommendedWorkout, MemberHomeAction.AssignedWorkout -> {
                                     workoutEntry = when (action) {
-                                        MemberHomeAction.WorkoutLibrary -> "library"
                                         is MemberHomeAction.RecommendedWorkout -> "workout:${action.workoutId}"
                                         MemberHomeAction.AssignedWorkout -> "assigned"
                                         else -> "hub"
@@ -219,9 +253,10 @@ private fun MemberShell(
                                     workoutRequest++
                                     planSection = MemberPlanSection.Workout.name; MemberTab.Plan
                                 }
-                                MemberHomeAction.Nutrition -> {
-                                    planSection = MemberPlanSection.Nutrition.name; MemberTab.Plan
-                                }
+                                MemberHomeAction.WorkoutLibrary -> { homeDiscovery = listOf("library"); MemberTab.Home }
+                                MemberHomeAction.Nutrition -> { homeDiscovery = listOf("nutrition"); MemberTab.Home }
+                                is MemberHomeAction.OpenExerciseGuide -> { homeDiscovery = listOf("exercise:${action.exerciseId}"); MemberTab.Home }
+                                is MemberHomeAction.OpenMealRecipe -> { homeDiscovery = listOf("recipe:${action.mealId}"); MemberTab.Home }
                                 MemberHomeAction.Progress -> MemberTab.Progress
                             })
                         })
@@ -232,22 +267,29 @@ private fun MemberShell(
                     if (planSection != MemberPlanSection.Nutrition.name) {
                         if (planSetup) workoutState.SaveableStateProvider("personal-setup") {
                             PersonalPlanSetupScreen(onBack = { planSetup = false }, onSaved = {
+                                workoutState.removeState("personal-setup")
                                 planSetup = false; workoutEntry = "plan"; workoutRequest++
                             })
                         } else workoutState.SaveableStateProvider("workout") {
                             MemberWorkoutScreen(workoutEntry, workoutRequest,
                                 onOverview = { select(MemberTab.Home) },
                                 onHome = { select(MemberTab.Home) },
-                                onNutrition = { planSection = MemberPlanSection.Nutrition.name },
+                                onNutrition = {
+                                    nutritionFromPlan = true
+                                    planSection = MemberPlanSection.Nutrition.name
+                                },
                                 onCreatePersonalPlan = { planSetup = true },
+                                onProgress = { select(MemberTab.Progress) },
                                 dataSource = com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource)
                         }
                     } else workoutState.SaveableStateProvider("nutrition") {
                         NutritionScreen(
                             uid = LocalMemberAccount.current?.uid,
                             onBack = {
-                                workoutEntry = "plan"
-                                workoutRequest++
+                                if (!nutritionFromPlan) {
+                                    workoutEntry = "plan"
+                                    workoutRequest++
+                                }
                                 planSection = MemberPlanSection.Overview.name
                             },
                             onHome = { select(MemberTab.Home) },
@@ -284,13 +326,13 @@ private fun MemberShell(
 
 @Composable
 private fun MemberBottomBar(selected: MemberTab, onSelect: (MemberTab) -> Unit) {
-    MemberDashboardAppearance {
+    PlanAppearance {
         val p = LocalProfilePalette.current
         val colors = MaterialTheme.colorScheme
         Box(Modifier.fillMaxWidth().background(p.background).navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Surface(shape = RoundedCornerShape(28.dp), color = p.card,
-                border = BorderStroke(1.dp, p.border), shadowElevation = 2.dp) {
+            .padding(horizontal = 10.dp, vertical = 4.dp)) {
+            Surface(shape = RoundedCornerShape(20.dp), color = p.card,
+                border = BorderStroke(1.dp, p.border), shadowElevation = 1.dp) {
                 Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 4.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     MemberTab.entries.forEach { tab ->
@@ -330,13 +372,13 @@ private fun MemberBottomBar(selected: MemberTab, onSelect: (MemberTab) -> Unit) 
 @Preview(name = "Member navigation dark", widthDp = 390, showBackground = true)
 @Composable
 private fun MemberNavigationDarkPreview() {
-    ProfileAppearance(true, "vi") { MemberBottomBar(MemberTab.Home) {} }
+    MemberShellAppearance(true, "vi") { MemberBottomBar(MemberTab.Home) {} }
 }
 
 @Preview(name = "Member navigation compact light", widthDp = 320, fontScale = 1.5f, showBackground = true)
 @Composable
 private fun MemberNavigationLightPreview() {
-    ProfileAppearance(false, "en") { MemberBottomBar(MemberTab.QR) {} }
+    MemberShellAppearance(false, "en") { MemberBottomBar(MemberTab.QR) {} }
 }
 
 /** Local vector paths: no icon dependency or downloaded assets. */

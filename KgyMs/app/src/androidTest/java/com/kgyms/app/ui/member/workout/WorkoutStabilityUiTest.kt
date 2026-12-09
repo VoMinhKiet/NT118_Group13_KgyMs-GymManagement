@@ -3,6 +3,7 @@ package com.kgyms.app.ui.member.workout
 import android.content.Context
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -57,14 +58,53 @@ class WorkoutStabilityUiTest {
     private fun scroll(tag: String) = compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag(tag))
     private fun click(tag: String) { scroll(tag); compose.onNodeWithTag(tag).performClick() }
 
+    @Test fun guidedWorkoutAdvancesAndLetsMembersChooseAnyExerciseBeforeFinishing() {
+        compose.setContent {
+            ProfileAppearance(false, "en") { MemberWorkoutScreen("workout:upper-body", 0, {}, {}) }
+        }
+        click("workout_start")
+        scroll("workout_focused_press")
+        click("workout_next_exercise")
+        scroll("workout_focused_row")
+        click("workout_previous_exercise")
+        scroll("workout_focused_press")
+        scroll("mark_press")
+        compose.onNodeWithTag("mark_press").assertIsOff()
+        click("workout_complete_exercise")
+        scroll("workout_focused_row")
+        click("exercise_curl")
+        scroll("workout_focused_curl")
+        click("workout_exercise_guide")
+        compose.onNodeWithTag("workout_back").performClick()
+        scroll("workout_focused_curl")
+        click("workout_complete_exercise")
+        scroll("workout_focused_row")
+        click("workout_complete_exercise")
+        scroll("workout_all_done")
+        compose.onNodeWithTag("workout_finished").assertDoesNotExist()
+        click("workout_start")
+        compose.onNodeWithTag("workout_confirm_finish").assertDoesNotExist()
+        compose.onNodeWithText("Got it").performClick()
+        scroll("workout_finished")
+    }
+
     @Test fun homeWorkoutFinishRestoreRestartAndBackToPlan() {
         val restore = StateRestorationTester(compose)
         restore.setContent { MemberApp() }
-        compose.onNodeWithTag("member_screen_home").performScrollToNode(hasTestTag("home_workout_upper-body"))
-        compose.onNodeWithTag("home_workout_upper-body").performClick()
+        compose.onNodeWithTag("member_screen_home").performScrollToNode(hasTestTag("home_action_workouts"))
+        compose.onNodeWithTag("home_action_workouts").performClick()
+        compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("level_Intermediate"))
+        compose.onNodeWithTag("level_Intermediate").performClick()
+        compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("hero_upper-body"))
+        compose.onNodeWithTag("hero_upper-body").performClick()
         click("workout_start")
         click("mark_press")
         click("workout_start")
+        compose.onNodeWithTag("workout_keep_training").performClick()
+        scroll("mark_press")
+        compose.onNodeWithTag("mark_press").assertIsOn()
+        click("workout_start")
+        compose.onNodeWithTag("workout_confirm_finish").performClick()
         // Back/outside dismiss must not restore the active state.
         androidx.test.espresso.Espresso.pressBack()
         scroll("workout_finished")
@@ -80,6 +120,8 @@ class WorkoutStabilityUiTest {
         compose.onNodeWithTag("workout_finished").assertDoesNotExist()
         scroll("mark_press")
         compose.onNodeWithTag("mark_press").assertIsOff().assertIsEnabled()
+        compose.onNodeWithTag("workout_back").performClick()
+        compose.onNodeWithTag("level_Intermediate").assertExists()
         compose.onNodeWithTag("workout_back").performClick()
         compose.onNodeWithTag("workout_plan").assertIsSelected()
         compose.onNodeWithTag("member_tab_home").performClick()
@@ -136,15 +178,18 @@ class WorkoutStabilityUiTest {
     }
 
     @Test fun homeCardsEmitTheirOwnIdsIncludingSecondRecommendation() {
-        val base = createMockMemberHome("en")
-        val data = base.copy(workouts = listOf(base.workouts.first().copy(id = "full-body", name = "Full body"), base.workouts.first()))
         var last: MemberHomeAction? = null
-        compose.setContent { ProfileAppearance(false, "en") { MemberHomeScreen(onAction = { last = it }, data = data) } }
-        listOf("full-body", "upper-body").forEach { id ->
-            compose.onNodeWithTag("member_screen_home").performScrollToNode(hasTestTag("home_workout_$id"))
-            compose.onNodeWithTag("home_workout_$id").performClick()
-            compose.runOnIdle { assertEquals(MemberHomeAction.RecommendedWorkout(id), last) }
+        compose.setContent { ProfileAppearance(false, "en") { MemberHomeScreen(onAction = { last = it }) } }
+        compose.onNodeWithTag("member_screen_home").performScrollToNode(hasTestTag("home_recommendation_exercises"))
+        val cards = compose.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag("home_recommendation_exercises")))
+        val ids = (0..1).map { index ->
+            val card = cards[index]
+            val id = card.fetchSemanticsNode().config[SemanticsProperties.TestTag].removePrefix("home_recommendation_exercise_")
+            card.performClick()
+            compose.runOnIdle { assertEquals(MemberHomeAction.OpenExerciseGuide(id), last) }
+            id
         }
+        assertEquals(2, ids.distinct().size)
     }
 
     @Test fun failedSourceCanRetryWithoutCrashing() {

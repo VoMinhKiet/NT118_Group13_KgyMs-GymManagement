@@ -5,6 +5,9 @@ package com.kgyms.app.ui.member.nutrition
 import com.kgyms.app.ui.member.MemberButton as Button
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -27,7 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalDensity
@@ -37,6 +40,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +56,13 @@ import kotlinx.coroutines.launch
 import com.kgyms.app.data.model.*
 import com.kgyms.app.ui.member.profile.LocalProfileLanguage
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
+import com.kgyms.app.ui.member.MemberPhoto
+import com.kgyms.app.ui.member.memberElevatedSurface
+import com.kgyms.app.ui.member.MemberFitnessAppearance
+import com.kgyms.app.ui.member.workout.WorkoutHeader
+import com.kgyms.app.ui.member.fitnessColors
+import com.kgyms.app.ui.member.fitnessGridColumns
+import com.kgyms.app.ui.member.FitnessTone
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -71,23 +82,45 @@ private data class NutritionColors(
 @Composable
 private fun nutritionColors(): NutritionColors {
     val p = LocalProfilePalette.current
-    val dark = p.background.luminance() < .5f
-    return if (dark) NutritionColors(
+    val tones = fitnessColors()
+    return NutritionColors(
         accent = p.accent,
         accentSoft = p.tint,
-        mint = Color(0xFF173936),
-        onMint = Color(0xFFB9E8DF),
-    ) else NutritionColors(
-        accent = Color(0xFFC72D72),
-        accentSoft = Color(0xFFFCE2EE),
-        mint = Color(0xFFE7F5F1),
-        onMint = Color(0xFF28665E),
+        mint = tones.mint.surface,
+        onMint = tones.mint.ink,
     )
 }
 
 /** Drop-in Nutrition entry screen. Parent MemberShell supplies the existing bottom navigation. */
 @Composable
 internal fun NutritionScreen(uid: String?, onBack: () -> Unit, onHome: () -> Unit) {
+    MemberFitnessAppearance { NutritionContent(uid, onBack, onHome) }
+}
+
+@Composable
+internal fun NutritionRecipeScreen(mealId: String, onBack: () -> Unit, onOpenMenu: () -> Unit) {
+    MemberFitnessAppearance {
+        val en = LocalProfileLanguage.current == "en"
+        val palette = LocalProfilePalette.current
+        val meal = NutritionMealCatalog.byId(mealId)
+        Column(Modifier.fillMaxSize().background(palette.background).statusBarsPadding().testTag("nutrition_recipe_screen_$mealId")) {
+            WorkoutHeader(if (en) "Recipe" else "Công thức", onBack, "nutrition_back")
+            if (meal == null) {
+                Text(if (en) "Recipe unavailable" else "Công thức không khả dụng", Modifier.padding(20.dp))
+            } else {
+                MealRecipeContent(
+                    en = en, meal = meal, onBack = onBack, onPrimary = onOpenMenu,
+                    primaryLabel = if (en) "Open meal plan" else "Mở thực đơn",
+                    primaryTag = "nutrition_recipe_open_menu",
+                    backLabel = if (en) "Back" else "Quay lại",
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NutritionContent(uid: String?, onBack: () -> Unit, onHome: () -> Unit) {
     val en = LocalProfileLanguage.current == "en"
     val palette = LocalProfilePalette.current
     val nutrition = nutritionColors()
@@ -101,7 +134,8 @@ internal fun NutritionScreen(uid: String?, onBack: () -> Unit, onHome: () -> Uni
     }
     var choosing by remember(uid, repository) { mutableStateOf<NutritionMealTarget?>(null) }
     var openedRecipe by remember(uid, repository) { mutableStateOf<Pair<NutritionMealTarget, NutritionMeal>?>(null) }
-    var savingMeal by remember(uid, repository) { mutableStateOf(false) }
+    var pendingMeal by remember(uid, repository) { mutableStateOf<MealWrite?>(null) }
+    val savingMeal = pendingMeal != null
     var failedMeal by remember(uid, repository) { mutableStateOf<MealWrite?>(null) }
     var feedback by remember(uid, repository) { mutableStateOf<Pair<MealWrite, MealFeedback>?>(null) }
     var confirmRegenerate by remember(uid) { mutableStateOf(false) }
@@ -149,9 +183,9 @@ internal fun NutritionScreen(uid: String?, onBack: () -> Unit, onHome: () -> Uni
     }
 
     val submitMeal: (MealWrite) -> Unit = submit@{ request ->
-        if (savingMeal) return@submit
+        if (pendingMeal != null) return@submit
         val previousId = view.plan?.meals?.get(request.target.key)
-        savingMeal = true
+        pendingMeal = request
         failedMeal = null
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
@@ -173,7 +207,7 @@ internal fun NutritionScreen(uid: String?, onBack: () -> Unit, onHome: () -> Uni
             } catch (_: Exception) {
                 failedMeal = request
             } finally {
-                savingMeal = false
+                pendingMeal = null
             }
         }
     }
@@ -231,6 +265,7 @@ internal fun NutritionScreen(uid: String?, onBack: () -> Unit, onHome: () -> Uni
     } else {
         val profile = checkNotNull(saved.setup)
         val dayNutrition = remember(saved.meals, selectedDay) { saved.dayNutrition(selectedDay) }
+        val mealAnchors = remember { MealSlot.entries.associateWith { BringIntoViewRequester() } }
         val needsRegeneration = remember(saved.meals, saved.generatedFor, profile) {
             saved.generatedFor != NutritionMealCatalog.fingerprint(profile) ||
                 (profile.diet == NutritionDiet.VEGETARIAN && saved.meals.values.any {
@@ -252,12 +287,28 @@ internal fun NutritionScreen(uid: String?, onBack: () -> Unit, onHome: () -> Uni
             }
             SelectedDayHeading(dayLabel(en, weekDates[selectedDay], now))
             DayNutritionCard(en, dayNutrition)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MealSlot.entries.forEach { slot ->
+                    val tone = mealTone(slot)
+                    Surface(
+                        onClick = { scope.launch { mealAnchors.getValue(slot).bringIntoView() } },
+                        color = tone.surface, contentColor = tone.ink,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("nutrition_jump_${slot.name.lowercase(Locale.ROOT)}"),
+                    ) {
+                        Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                            Text((if (en) slot.en else slot.vi), style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+            }
             MealSlot.entries.forEach { slot ->
                 val target = NutritionMealTarget(selectedDay, slot)
                 val mealId = saved.meals[target.key]
                 val meal = mealId?.let(NutritionMealCatalog::byId)
                 MealCard(
                     en = en, slot = slot, meal = meal,
+                    modifier = Modifier.bringIntoViewRequester(mealAnchors.getValue(slot)),
                     onRecipe = { if (meal != null) openedRecipe = target to meal },
                     onChange = { openPicker(target) },
                     feedback = feedback?.takeIf { it.first.target == target && it.first.mealId == mealId }?.second,
@@ -289,6 +340,8 @@ internal fun NutritionScreen(uid: String?, onBack: () -> Unit, onHome: () -> Uni
                 day = dayLabel(en, weekDates[target.day], now),
                 setup = setup,
                 selectedId = saved.meals[target.key],
+                pendingId = pendingMeal?.takeIf { it.target == target }?.mealId,
+                failedId = failedMeal?.takeIf { it.target == target }?.mealId,
                 isSaving = savingMeal,
                 onRetry = failedMeal?.let { request -> { submitMeal(request) } },
                 onDismiss = {
@@ -306,7 +359,7 @@ internal fun NutritionScreen(uid: String?, onBack: () -> Unit, onHome: () -> Uni
         ModalBottomSheet(
             onDismissRequest = { openedRecipe = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = palette.card,
+            containerColor = memberElevatedSurface(palette.card),
             contentColor = palette.text,
         ) {
             MealRecipeContent(
@@ -363,16 +416,7 @@ internal fun NutritionScreen(uid: String?, onBack: () -> Unit, onHome: () -> Uni
 
 @Composable
 private fun NutritionHeader(en: Boolean, onBack: () -> Unit) {
-    val p = LocalProfilePalette.current
-    val colors = nutritionColors()
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp).testTag("nutrition_back"),
-            contentPadding = PaddingValues(horizontal = 4.dp)) {
-            Text(if (en) "‹ Back" else "‹ Trở lại", color = colors.accent)
-        }
-        Text(if (en) "My meal plan" else "Thực đơn của tôi",
-            style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = p.text)
-    }
+    WorkoutHeader(if (en) "My meal plan" else "Thực đơn của tôi", onBack, "nutrition_back")
 }
 
 @Composable
@@ -541,7 +585,6 @@ private fun NutritionSetupContent(
             enabled = !isSaving && goal != null && activity != null && diet != null,
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("nutrition_save_setup"),
             shape = RoundedCornerShape(18.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
         ) {
             Text(if (isSaving) {
                 if (en) "Saving on this device…" else "Đang lưu trên thiết bị…"
@@ -710,7 +753,7 @@ private fun DayPicker(
                     )
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = if (selected) colors.accent else p.card,
+                        color = if (selected) MaterialTheme.colorScheme.primary else p.card,
                         border = if (selected) null else BorderStroke(
                             if (isToday) 1.5.dp else 1.dp,
                             if (isToday) colors.accent else p.border,
@@ -743,15 +786,19 @@ private fun MealCard(
     onRecipe: () -> Unit,
     onChange: () -> Unit,
     feedback: MealFeedback?,
+    modifier: Modifier = Modifier,
 ) {
     val p = LocalProfilePalette.current
     val colors = nutritionColors()
     val tag = slot.name.lowercase(Locale.ROOT)
     Surface(shape = RoundedCornerShape(18.dp), color = p.card, contentColor = p.text,
-        border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth().testTag("nutrition_meal_$tag")) {
+        border = BorderStroke(1.dp, p.border), modifier = modifier.fillMaxWidth().testTag("nutrition_meal_$tag")) {
         Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                MealThumbnail(meal, slot, Modifier.size(56.dp))
+                val recipeLabel = if (en) "View recipe" else "Xem công thức"
+                MealThumbnail(meal, slot, Modifier.size(68.dp).then(
+                    if (meal != null) Modifier.clickable(onClickLabel = recipeLabel, onClick = onRecipe) else Modifier,
+                ))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     MealTypeChip(if (en) slot.en else slot.vi, slot)
                     val name = if (en) meal?.en ?: "No meal selected" else meal?.vi ?: "Chưa chọn món"
@@ -760,7 +807,7 @@ private fun MealCard(
                         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     meal?.nutritionPerServing?.let { nutrients ->
                         Text("≈ ${number(nutrients.kcal, 0, en)} kcal / " + if (en) "serving" else "phần",
-                            color = p.muted, style = MaterialTheme.typography.labelSmall)
+                            color = p.muted, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -797,16 +844,26 @@ private fun MealCard(
 
 @Composable
 private fun MealTypeChip(text: String, slot: MealSlot) {
-    val colors = nutritionColors()
-    val useMint = slot == MealSlot.BREAKFAST || slot == MealSlot.SNACK
+    val tone = mealTone(slot)
     Surface(
         shape = RoundedCornerShape(9.dp),
-        color = if (useMint) colors.mint else colors.accentSoft,
+        color = tone.surface,
     ) {
         Text(text, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-            color = if (useMint) colors.onMint else colors.accent,
+            color = tone.ink,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun mealTone(slot: MealSlot): FitnessTone {
+    val tones = fitnessColors()
+    return when (slot) {
+        MealSlot.BREAKFAST -> tones.peach
+        MealSlot.LUNCH -> tones.mint
+        MealSlot.DINNER -> tones.accent
+        MealSlot.SNACK -> tones.sky
     }
 }
 
@@ -815,30 +872,25 @@ private fun MealThumbnail(
     meal: NutritionMeal?,
     slot: MealSlot,
     modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
 ) {
-    val colors = nutritionColors()
-    val chickenImage = meal?.id in setOf("bf_chicken", "lu_chicken", "di_chicken")
-    if (chickenImage) {
-        Image(
-            painter = painterResource(R.drawable.home_meal_chicken_bowl),
-            contentDescription = null,
-            modifier = modifier.clip(RoundedCornerShape(18.dp)),
-            contentScale = ContentScale.Crop,
+    val tone = mealTone(slot)
+    val photo = mealPhoto(meal?.id)
+    if (photo != null) {
+        MemberPhoto(
+            resource = photo,
+            sourceWidth = 640,
+            modifier = modifier.clip(RoundedCornerShape(18.dp)).background(tone.surface),
+            scale = contentScale,
         )
     } else {
-        val useMint = slot == MealSlot.BREAKFAST || slot == MealSlot.SNACK
         Surface(
             modifier = modifier,
             shape = RoundedCornerShape(18.dp),
-            color = if (useMint) colors.mint else colors.accentSoft,
+            color = tone.surface,
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    painter = painterResource(R.drawable.home_icon_nutrition),
-                    contentDescription = null,
-                    tint = if (useMint) colors.onMint else colors.accent,
-                    modifier = Modifier.size(32.dp),
-                )
+                Text(meal?.symbol ?: slot.emoji, Modifier.clearAndSetSemantics {}, fontSize = 27.sp)
             }
         }
     }
@@ -851,6 +903,8 @@ private fun MealChooser(
     day: String,
     setup: NutritionSetup,
     selectedId: String?,
+    pendingId: String?,
+    failedId: String?,
     isSaving: Boolean,
     onRetry: (() -> Unit)?,
     onDismiss: () -> Unit,
@@ -875,12 +929,14 @@ private fun MealChooser(
         onChoose(mealId)
     }
     val options = remember(slot, setup, query, filter) { NutritionMealCatalog.search(slot, setup, query, filter) }
+    val gridColumns = fitnessGridColumns()
+    val selectedNutrition = selectedId?.let(NutritionMealCatalog::byId)?.nutritionPerServing
     ModalBottomSheet(
         onDismissRequest = { if (!isSaving) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         sheetGesturesEnabled = !isSaving,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !isSaving),
-        containerColor = p.card,
+        containerColor = memberElevatedSurface(p.card),
         contentColor = p.text,
         modifier = Modifier.testTag("nutrition_meal_chooser"),
     ) {
@@ -893,6 +949,9 @@ private fun MealChooser(
                 onPrimary = { selectMeal(recipe.id) },
                 backLabel = if (en) "Back to meals" else "Quay lại",
                 isSaving = isSaving, onRetry = onRetry,
+                comparison = selectedNutrition?.takeIf { selectedId != recipe.id }?.let { current ->
+                    recipe.nutritionPerServing?.let { next -> next.kcal - current.kcal }
+                },
             )
         } else {
             Column(Modifier.fillMaxWidth().fillMaxHeight(.91f).padding(horizontal = 16.dp),
@@ -969,38 +1028,19 @@ private fun MealChooser(
                             }
                         }
                     }
-                    items(options, key = { it.id }) { meal ->
-                        val chosen = meal.id == selectedId
-                        Surface(shape = RoundedCornerShape(16.dp),
-                            color = if (chosen) colors.accentSoft else p.background, contentColor = p.text,
-                            border = BorderStroke(1.dp, if (chosen) colors.accent else p.border),
-                            modifier = Modifier.fillMaxWidth()) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Row(Modifier.weight(1f).testTag("nutrition_choice_${meal.id}")
-                                    .clickable(enabled = !isSaving, role = Role.Button) { selectMeal(meal.id) }
-                                    .heightIn(min = 64.dp).padding(horizontal = 8.dp, vertical = 6.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    MealThumbnail(meal, meal.slot, Modifier.size(38.dp))
-                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(if (en) meal.en else meal.vi, style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold)
-                                        val choiceLabel = if (chosen) {
-                                            if (en) "Selected" else "Đang chọn"
-                                        } else if (en) "Choose" else "Chọn"
-                                        val energy = meal.nutritionPerServing?.let { " · ≈ ${number(it.kcal, 0, en)} kcal" }.orEmpty()
-                                        Text(choiceLabel + energy,
-                                            color = colors.accent, style = MaterialTheme.typography.labelSmall)
-                                    }
-                                }
-                                TextButton(onClick = {
-                                    focusManager.clearFocus()
-                                    preview = meal
-                                }, enabled = !isSaving,
-                                    modifier = Modifier.testTag("nutrition_preview_${meal.id}"),
-                                    contentPadding = PaddingValues(horizontal = 8.dp)) {
-                                    Text(if (en) "View recipe" else "Xem công thức", textAlign = TextAlign.Center)
-                                }
+                    items(options.chunked(gridColumns), key = { "meals:${it.first().id}" }) { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { meal ->
+                                MealOptionTile(
+                                    en, meal, chosen = meal.id == selectedId, enabled = !isSaving,
+                                    saving = meal.id == pendingId,
+                                    failed = meal.id == failedId,
+                                    modifier = Modifier.weight(1f),
+                                    onChoose = { selectMeal(meal.id) },
+                                    onPreview = { focusManager.clearFocus(); preview = meal },
+                                )
                             }
+                            repeat(gridColumns - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
@@ -1020,6 +1060,44 @@ private fun MealChooser(
             Text(if (en) "Cancel" else "Hủy", color = colors.accent)
         } },
     )
+}
+
+@Composable
+private fun MealOptionTile(en: Boolean, meal: NutritionMeal, chosen: Boolean, enabled: Boolean, saving: Boolean, failed: Boolean,
+    modifier: Modifier, onChoose: () -> Unit, onPreview: () -> Unit) {
+    val palette = LocalProfilePalette.current
+    val tone = mealTone(meal.slot)
+    Surface(modifier, shape = RoundedCornerShape(16.dp),
+        color = if (chosen) tone.surface else palette.background,
+        border = BorderStroke(if (chosen) 2.dp else 1.dp, if (chosen) tone.ink else palette.border),
+    ) {
+        Column(Modifier.padding(8.dp)) {
+            Column(
+                Modifier.fillMaxWidth().testTag("nutrition_choice_${meal.id}")
+                    .clickable(enabled = enabled, role = Role.Button, onClick = onChoose),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                MealThumbnail(meal, meal.slot, Modifier.fillMaxWidth().height(94.dp))
+                Text(if (en) meal.en else meal.vi, style = MaterialTheme.typography.titleSmall, color = palette.text)
+                meal.nutritionPerServing?.let {
+                    Text("≈ ${number(it.kcal, 0, en)} kcal", style = MaterialTheme.typography.labelMedium, color = tone.ink)
+                }
+                val status = when {
+                    saving -> if (en) "Saving…" else "Đang lưu…"
+                    failed -> if (en) "Could not save" else "Chưa lưu được"
+                    chosen -> if (en) "✓ Current meal" else "✓ Món hiện tại"
+                    else -> null
+                }
+                if (status != null) Text(status, color = if (failed) palette.danger else tone.ink, style = MaterialTheme.typography.labelMedium)
+            }
+            TextButton(onClick = onPreview, enabled = enabled,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("nutrition_preview_${meal.id}"),
+                contentPadding = PaddingValues(horizontal = 4.dp),
+            ) {
+                Text(if (en) "View recipe" else "Xem công thức", textAlign = TextAlign.Center)
+            }
+        }
+    }
 }
 
 @Composable
@@ -1060,6 +1138,8 @@ private fun MealRecipeContent(
     backLabel: String,
     isSaving: Boolean = false,
     onRetry: (() -> Unit)? = null,
+    comparison: Double? = null,
+    primaryTag: String = "nutrition_details_change",
 ) {
     val p = LocalProfilePalette.current
     val colors = nutritionColors()
@@ -1073,7 +1153,8 @@ private fun MealRecipeContent(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            MealThumbnail(meal, meal.slot, Modifier.size(96.dp))
+            MealThumbnail(meal, meal.slot, Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Fit)
+            Text(if (en) "Serving illustration" else "Ảnh minh họa món ăn", style = MaterialTheme.typography.labelSmall, color = p.muted)
         }
         MealTypeChip(if (en) meal.slot.en else meal.slot.vi, meal.slot)
         Text(if (en) meal.en else meal.vi,
@@ -1093,6 +1174,11 @@ private fun MealRecipeContent(
             values = estimated,
             modifier = Modifier.testTag("nutrition_portion_totals"),
         )
+        comparison?.let {
+            val difference = (if (it > 0) "+" else "") + number(it, 0, en)
+            Text(if (en) "$difference kcal vs current meal, per serving" else "$difference kcal so với món hiện tại, mỗi khẩu phần",
+                color = colors.accent, style = MaterialTheme.typography.labelLarge)
+        }
         MealWriteNotice(en, isSaving, onRetry)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
@@ -1104,9 +1190,8 @@ private fun MealRecipeContent(
             ) { Text(backLabel, textAlign = TextAlign.Center) }
             Button(
                 onClick = onPrimary, enabled = !isSaving,
-                modifier = Modifier.weight(1f).heightIn(min = 50.dp).testTag("nutrition_details_change"),
+                modifier = Modifier.weight(1f).heightIn(min = 50.dp).testTag(primaryTag),
                 shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
             ) { Text(primaryLabel, textAlign = TextAlign.Center) }
         }
         Surface(
@@ -1209,7 +1294,7 @@ private fun number(value: Double, decimals: Int, en: Boolean): String =
 private fun DayNutritionCard(en: Boolean, summary: NutritionDaySummary) {
     NutritionValuesCard(
         en = en,
-        title = if (en) "Day’s nutrition" else "Dinh dưỡng trong ngày",
+        title = if (en) "Planned nutrition" else "Dinh dưỡng dự kiến",
         values = summary.knownTotal,
         partial = !summary.complete && summary.knownTotal != null,
         note = when {
@@ -1243,10 +1328,7 @@ private fun NutritionValuesCard(
             if (partial) Text(if (en) "Incomplete data / subtotal" else "Chưa đủ dữ liệu / Tạm tính",
                 color = colors.accent, style = MaterialTheme.typography.labelLarge)
             if (values != null) {
-                Text("≈ ${number(values.kcal, 0, en)} kcal",
-                    Modifier.testTag("nutrition_energy"), color = colors.accent,
-                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                NutritionMacros(en, values)
+                NutritionMacroChart(en, values)
             } else if (note == null) {
                 Text(if (en) "No verified nutrition values" else "Chưa có số liệu dinh dưỡng kiểm chứng",
                     color = p.muted, style = MaterialTheme.typography.bodyMedium)
@@ -1257,40 +1339,67 @@ private fun NutritionValuesCard(
 }
 
 @Composable
-private fun NutritionMacros(en: Boolean, values: NutritionValues) {
-    val p = LocalProfilePalette.current
-    val colors = nutritionColors()
-    val metrics = listOf(
-        (if (en) "Protein" else "Chất đạm") to values.protein,
-        (if (en) "Carbs" else "Bột đường") to values.carb,
-        (if (en) "Fat" else "Chất béo") to values.fat,
+private fun NutritionMacroChart(en: Boolean, values: NutritionValues) {
+    val palette = LocalProfilePalette.current
+    val tones = fitnessColors()
+    val macros = listOf(
+        Triple(if (en) "Protein" else "Chất đạm", values.protein, tones.mint),
+        Triple(if (en) "Carbs" else "Bột đường", values.carb, tones.sky),
+        Triple(if (en) "Fat" else "Chất béo", values.fat, tones.peach),
     )
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val fontScale = LocalDensity.current.fontScale
-        if (maxWidth >= 264.dp * fontScale.coerceAtLeast(1f)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                metrics.forEach { (label, amount) ->
-                    Surface(color = colors.accentSoft, shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)) {
-                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(label, color = p.muted, style = MaterialTheme.typography.labelMedium)
-                            Text("${number(amount, 1, en)} g", color = p.text,
-                                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+    val weights = macros.map { (_, amount, _) ->
+        androidx.compose.animation.core.animateFloatAsState(amount.toFloat().coerceAtLeast(0f), label = "macro grams").value
+    }
+    val total = weights.sum()
+    val ring: @Composable () -> Unit = {
+        Box(Modifier.size(144.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.matchParentSize().padding(5.dp)) {
+                val stroke = Stroke(10.dp.toPx())
+                drawArc(palette.border, 0f, 360f, false, style = stroke)
+                if (total > 0f) {
+                    var start = -90f
+                    weights.forEachIndexed { index, weight ->
+                        val sweep = 360f * weight / total
+                        if (sweep > 0f) {
+                            val gap = minOf(3f, sweep * .18f)
+                            drawArc(macros[index].third.fill, start + gap / 2, sweep - gap, false, style = stroke)
+                            start += sweep
                         }
                     }
                 }
             }
-        } else {
-            Surface(color = colors.accentSoft, shape = RoundedCornerShape(12.dp)) {
-                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    metrics.forEach { (label, amount) ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(label, Modifier.weight(1f), color = p.muted, style = MaterialTheme.typography.bodyMedium)
-                            Text("${number(amount, 1, en)} g", color = p.text,
-                                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        }
+            Text(
+                "≈ ${number(values.kcal, 0, en)} kcal",
+                Modifier.padding(horizontal = 18.dp).testTag("nutrition_energy"),
+                color = palette.text, style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+            )
+        }
+    }
+    val legend: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(if (en) "Macro split by weight" else "Tỷ lệ macro theo gram", color = palette.muted, style = MaterialTheme.typography.labelSmall)
+            macros.forEach { (label, amount, tone) ->
+                Surface(color = tone.surface, contentColor = tone.ink, shape = RoundedCornerShape(10.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                        Text("${number(amount, 1, en)} g", style = MaterialTheme.typography.titleSmall)
                     }
                 }
+            }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= 300.dp && LocalDensity.current.fontScale <= 1.2f) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ring()
+                legend(Modifier.weight(1f))
+            }
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ring()
+                legend(Modifier.fillMaxWidth())
             }
         }
     }

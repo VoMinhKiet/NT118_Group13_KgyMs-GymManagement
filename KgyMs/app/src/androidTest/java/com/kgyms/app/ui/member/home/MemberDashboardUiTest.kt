@@ -1,13 +1,20 @@
 package com.kgyms.app.ui.member.home
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsProperties
+import com.kgyms.app.data.mock.createMockMemberHome
+import com.kgyms.app.data.model.MealSlot
+import com.kgyms.app.data.model.NutritionMealCatalog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -18,7 +25,13 @@ import com.kgyms.app.ui.member.MemberDashboardAppearance
 import com.kgyms.app.ui.member.profile.DarkProfilePalette
 import com.kgyms.app.ui.member.profile.LightProfilePalette
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
+import com.kgyms.app.ui.member.profile.MemberShellAppearance
 import com.kgyms.app.ui.member.profile.ProfileAppearance
+import com.kgyms.app.ui.member.recommendation.HomeRecommendationBinding
+import com.kgyms.app.ui.member.recommendation.HomeRecommendations
+import com.kgyms.app.ui.member.recommendation.Recommendation
+import com.kgyms.app.ui.member.recommendation.RecommendationReason
+import com.kgyms.app.ui.member.recommendation.WorkoutMoment
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -37,7 +50,9 @@ class MemberDashboardUiTest {
             val density = LocalDensity.current.density
             CompositionLocalProvider(LocalDensity provides Density(density, 1.5f)) {
                 ProfileAppearance(false, "en") {
-                    Box(Modifier.requiredWidth(320.dp).fillMaxHeight()) { MemberHomeScreen(onAction = { actions.add(it) }) }
+                    Box(Modifier.requiredWidth(320.dp).fillMaxHeight()) {
+                        MemberHomeScreen(onAction = { actions.add(it) }, data = createMockMemberHome("en"))
+                    }
                 }
             }
         }
@@ -50,7 +65,6 @@ class MemberDashboardUiTest {
             "home_action_progress" to MemberHomeAction.Progress,
             "home_action_pt" to MemberHomeAction.AssignedWorkout,
             "home_workouts_all" to MemberHomeAction.WorkoutLibrary,
-            "home_workout_upper-body" to MemberHomeAction.RecommendedWorkout("upper-body"),
             "home_meals_all" to MemberHomeAction.Nutrition,
             "home_membership" to MemberHomeAction.Membership(false),
             "home_card_request" to MemberHomeAction.Membership(true),
@@ -61,12 +75,63 @@ class MemberDashboardUiTest {
             compose.onNodeWithTag(tag).performClick()
             compose.runOnIdle { assertEquals(action, actions.last()) }
         }
-        listOf("home_meal_chicken-bowl").forEach { tag ->
-            item(tag)
-            compose.onNodeWithTag(tag).performClick()
-            compose.onNodeWithTag("home_preview").assertIsDisplayed()
-            compose.onNodeWithTag("home_preview_close").performClick()
+        listOf("home_recommendation_exercise_", "home_recommendation_meal_").forEach { prefix ->
+            item(if (prefix.contains("exercise")) "home_recommendation_exercises" else "home_meal_recommendations")
+            val card = compose.onAllNodes(SemanticsMatcher("recommendation card") {
+                it.config.contains(SemanticsProperties.TestTag) && it.config[SemanticsProperties.TestTag].startsWith(prefix)
+            }).onFirst()
+            val tag = card.fetchSemanticsNode().config[SemanticsProperties.TestTag]
+            card.performScrollTo().performClick()
+            val id = tag.removePrefix(prefix)
+            val expected = if (prefix.contains("exercise")) MemberHomeAction.OpenExerciseGuide(id) else MemberHomeAction.OpenMealRecipe(id)
+            compose.runOnIdle { assertEquals(expected, actions.last()) }
         }
+    }
+
+    @Test fun mealCardsOpenTheirRecipesAndShuffleOnlyTheDiscoveryCard() {
+        val planned = checkNotNull(NutritionMealCatalog.byId("lu_tofu"))
+        val initial = checkNotNull(NutritionMealCatalog.byId("lu_fish"))
+        val unverified = checkNotNull(NutritionMealCatalog.byId("lu_bun_ga_tron"))
+        val actions = mutableListOf<MemberHomeAction>()
+        var alternative by mutableStateOf(initial)
+        var inPlan by mutableStateOf(true)
+        compose.setContent {
+            MemberShellAppearance(dark = false, language = "vi") {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    HomeMealRecommendations(
+                        HomeRecommendationBinding(
+                            slot = MealSlot.LUNCH,
+                            result = HomeRecommendations(
+                                WorkoutMoment.Explore, emptyList(), false, MealSlot.LUNCH,
+                                planned.takeIf { inPlan },
+                                Recommendation(alternative.id, alternative, RecommendationReason.MealSlot, score = 0),
+                                true
+                            ),
+                            onSlot = {}, refreshWorkout = {}, refreshMeal = { alternative = unverified }
+                        ),
+                        onAction = { actions.add(it) }
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithTag("home_recommendation_slot_LUNCH").assertIsSelected()
+        compose.onNodeWithTag("home_recommendation_planned", useUnmergedTree = true).assertExists()
+        listOf("Calo", "Protein", "Carb", "Fat").forEach { label ->
+            compose.onNodeWithText(label, useUnmergedTree = true).assertExists()
+        }
+        compose.onNodeWithTag("home_recommendation_meal_lu_tofu").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(MemberHomeAction.OpenMealRecipe(planned.id), actions.single()) }
+
+        compose.onNodeWithTag("home_refresh_meal").performScrollTo().performClick()
+        compose.onNodeWithTag("home_recommendation_meal_lu_tofu").assertExists()
+        compose.onNodeWithTag("home_recommendation_meal_lu_fish").assertDoesNotExist()
+        compose.onNodeWithTag("home_recommendation_meal_lu_bun_ga_tron").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(MemberHomeAction.OpenMealRecipe(unverified.id), actions.last()) }
+
+        compose.runOnIdle { inPlan = false }
+        compose.onNodeWithTag("home_recommendation_meal_lu_bun_ga_tron").assertExists()
+        compose.onNodeWithTag("home_recommendation_meal_stats", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test fun dashboardAppearanceIsScopedAndSupportsBothLanguagesAndModes() {
