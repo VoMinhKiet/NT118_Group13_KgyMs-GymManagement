@@ -18,6 +18,7 @@ import com.kgyms.app.data.model.NutritionMealCatalog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.kgyms.app.BuildConfig
 import com.kgyms.app.ui.member.DashboardDarkPalette
 import com.kgyms.app.ui.member.DashboardLightPalette
 import com.kgyms.app.ui.member.MemberApp
@@ -159,6 +160,28 @@ class MemberDashboardUiTest {
                 assertEquals(14f, bodySize, 0f)
             }
         }
+    }
+
+    @Test fun bobBubbleUsesDashboardSpaceAboveNavigationAndStaysOutOfOtherScreens() {
+        compose.setContent { MemberApp() }
+        val bubble = compose.onNodeWithTag("bob_chat_bubble")
+        val nav = compose.onNodeWithTag("member_tab_qr")
+        if (BuildConfig.BOB_CHAT_ENABLED) {
+            val bubbleBottom = bubble.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.bottom
+            assertTrue(bubbleBottom <= nav.fetchSemanticsNode().boundsInRoot.top)
+        } else {
+            bubble.assertDoesNotExist()
+        }
+
+        listOf("plan", "qr", "progress", "profile").forEach { tab ->
+            compose.onNodeWithTag("member_tab_$tab").performClick().assertIsSelected()
+            bubble.assertDoesNotExist()
+        }
+        compose.onNodeWithTag("member_tab_home").performClick()
+        item("home_booking")
+        compose.onNodeWithTag("home_booking").performClick()
+        compose.onNodeWithTag("booking_signed_out").assertIsDisplayed()
+        bubble.assertDoesNotExist()
     }
 
     @Test fun compactShellKeepsFiveDistinctTapTargetsAndSelectedTabs() {

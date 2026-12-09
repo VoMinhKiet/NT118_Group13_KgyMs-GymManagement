@@ -29,6 +29,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.foundation.background
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kgyms.app.BuildConfig
 import com.kgyms.app.ui.member.profile.MemberShellAppearance
 import com.kgyms.app.ui.member.profile.profileText as tr
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
@@ -45,6 +46,7 @@ import com.kgyms.app.ui.member.profile.ProfileNotificationInbox
 import com.kgyms.app.data.model.EmptyProfile
 import com.kgyms.app.data.model.ProfileUiData
 import com.kgyms.app.ui.member.workout.MemberWorkoutScreen
+import com.kgyms.app.ui.member.bot.BobChatScreen
 import com.kgyms.app.ui.member.home.MemberHomeAction
 import com.kgyms.app.ui.member.home.MemberHomeScreen
 import com.kgyms.app.ui.member.qr.MemberQrScreen
@@ -100,6 +102,7 @@ fun MemberApp(
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 private fun MemberShell(
     modifier: Modifier,
     profileContent: @Composable (@Composable () -> Unit) -> Unit,
@@ -112,7 +115,11 @@ private fun MemberShell(
     var planSection by rememberSaveable { mutableStateOf(MemberPlanSection.Overview.name) }
     var nutritionFromPlan by rememberSaveable { mutableStateOf(false) }
     var selectedName by rememberSaveable { mutableStateOf(MemberTab.Home.name) }
-    val selected = MemberTab.valueOf(selectedName)
+    val selected = MemberTab.entries.firstOrNull { it.name == selectedName } ?: MemberTab.Home
+    LaunchedEffect(selectedName) {
+        if (MemberTab.entries.none { it.name == selectedName }) selectedName = MemberTab.Home.name
+    }
+    var bobChatOpen by rememberSaveable { mutableStateOf(false) }
     val stateHolder = rememberSaveableStateHolder()
     val homeState = rememberSaveableStateHolder()
     var homeDiscovery by rememberSaveable { mutableStateOf(emptyList<String>()) }
@@ -121,6 +128,9 @@ private fun MemberShell(
     /** Màn Thông báo (cùng màn với Hồ sơ → Thông báo) mở từ chuông ở Trang chủ; quay lại về Trang chủ. */
     var homeInbox by rememberSaveable { mutableStateOf(false) }
     var homeBooking by rememberSaveable { mutableStateOf(false) }
+    val showBob = BuildConfig.BOB_CHAT_ENABLED && selected == MemberTab.Home &&
+        homePackages == null && !homeInbox && !homeBooking && homeDiscovery.isEmpty()
+    val showBobSheet = showBob && bobChatOpen
     val model = LocalMembershipModel.current
     val select: (MemberTab) -> Unit = { selectedName = it.name }
     /** Gói cần mở sẵn ở màn thanh toán QR sau khi bấm "Đăng ký". */
@@ -134,6 +144,7 @@ private fun MemberShell(
     val paidFromPush by PaymentDeepLink.paymentId.collectAsState()
     LaunchedEffect(paidFromPush) {
         if (paidFromPush != null) {
+            bobChatOpen = false
             homePackages = null
             homeInbox = false
             homeBooking = false
@@ -141,7 +152,7 @@ private fun MemberShell(
         }
     }
     // ProfileFlow registers its deeper BackHandler after this parent handler.
-    BackHandler(enabled = selected != MemberTab.Home || homePackages != null || homeInbox || homeBooking || homeDiscovery.isNotEmpty()) {
+    BackHandler(enabled = !showBobSheet && (selected != MemberTab.Home || homePackages != null || homeInbox || homeBooking || homeDiscovery.isNotEmpty())) {
         if (selected == MemberTab.Home) {
             if (homeDiscovery.isNotEmpty()) {
                 closeDiscovery()
@@ -176,7 +187,23 @@ private fun MemberShell(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             // Profile's existing Scaffold owns this slot on its root screen.
-            if (selected != MemberTab.Profile && homePackages == null && !((homeInbox || homeBooking) && selected == MemberTab.Home)) bar()
+            if (selected != MemberTab.Profile && homePackages == null && !((homeInbox || homeBooking) && selected == MemberTab.Home)) {
+                Column {
+                    if (showBob) {
+                        Box(Modifier.fillMaxWidth().padding(end = 16.dp, bottom = 8.dp), contentAlignment = Alignment.CenterEnd) {
+                            FloatingActionButton(
+                                onClick = { bobChatOpen = true },
+                                modifier = Modifier.testTag("bob_chat_bubble"),
+                                containerColor = LocalProfilePalette.current.accent,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ) {
+                                Icon(bobChatIcon(), contentDescription = tr("Mở chat với Bob AI", "Chat with Bob AI"))
+                            }
+                        }
+                    }
+                    bar()
+                }
+            }
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
@@ -321,6 +348,19 @@ private fun MemberShell(
             }
         }
     }
+    if (showBobSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { bobChatOpen = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            stateHolder.SaveableStateProvider("bob-chat") {
+                BobChatScreen(
+                    onHome = { bobChatOpen = false },
+                    modifier = Modifier.fillMaxWidth().fillMaxHeight()
+                )
+            }
+        }
+    }
     }
 }
 
@@ -424,5 +464,29 @@ private fun MemberTab.icon(): ImageVector =
                     curveTo(4f, 12f, 20f, 12f, 20f, 19f); lineTo(20f, 22f)
                 }
             }
+        }
+    }.build()
+
+private fun bobChatIcon(): ImageVector =
+    ImageVector.Builder(
+        name = "BobChatBubble",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = null, stroke = SolidColor(Color.White), strokeLineWidth = 2f) {
+            moveTo(20f, 11.5f)
+            curveTo(20f, 15.1f, 16.4f, 18f, 12f, 18f)
+            curveTo(10.8f, 18f, 9.7f, 17.8f, 8.7f, 17.4f)
+            lineTo(4f, 19f)
+            lineTo(5.3f, 15.5f)
+            curveTo(4.5f, 14.4f, 4f, 13f, 4f, 11.5f)
+            curveTo(4f, 7.9f, 7.6f, 5f, 12f, 5f)
+            curveTo(16.4f, 5f, 20f, 7.9f, 20f, 11.5f)
+            close()
+            moveTo(8.5f, 11.5f); lineTo(8.6f, 11.5f)
+            moveTo(11.95f, 11.5f); lineTo(12.05f, 11.5f)
+            moveTo(15.4f, 11.5f); lineTo(15.5f, 11.5f)
         }
     }.build()

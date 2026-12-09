@@ -30,6 +30,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("boolean", "BOB_CHAT_ENABLED", "true")
 
         testInstrumentationRunner = if (memberIntegrationEmulatorTests) {
             "com.kgyms.app.integration.MemberEmulatorRunner"
@@ -44,12 +45,15 @@ android {
             applicationIdSuffix = ".personalplanemu"
             versionNameSuffix = "-personal-plan-emulator"
             matchingFallbacks += listOf("debug")
+            // Gemini is a cloud service and has no local endpoint in these fixtures.
+            buildConfigField("boolean", "BOB_CHAT_ENABLED", "false")
         }
         create("memberIntegrationEmulator") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".memberintegrationemu"
             versionNameSuffix = "-member-integration-emulator"
             matchingFallbacks += listOf("debug")
+            buildConfigField("boolean", "BOB_CHAT_ENABLED", "false")
         }
         release {
             optimization {
@@ -63,6 +67,12 @@ android {
         else -> "debug"
     }
 
+    // Both emulator build types use the debug App Check provider implementation.
+    sourceSets {
+        getByName("personalPlanEmulator").kotlin.directories.add("src/debug/java")
+        getByName("memberIntegrationEmulator").kotlin.directories.add("src/debug/java")
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -70,6 +80,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -90,6 +101,15 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation("androidx.compose.material:material-icons-core")
+    // Gemini AI - Firebase AI Logic
+    implementation("com.google.firebase:firebase-ai")
+
+    // Firebase App Check - chỉ dùng để debug
+    debugImplementation("com.google.firebase:firebase-appcheck-debug")
+    add("personalPlanEmulatorImplementation", "com.google.firebase:firebase-appcheck-debug")
+    add("memberIntegrationEmulatorImplementation", "com.google.firebase:firebase-appcheck-debug")
+    // Release requests need a production App Check token for Firebase AI Logic.
+    implementation("com.google.firebase:firebase-appcheck-playintegrity")
 
     // Android Core
     implementation(libs.androidx.core.ktx)

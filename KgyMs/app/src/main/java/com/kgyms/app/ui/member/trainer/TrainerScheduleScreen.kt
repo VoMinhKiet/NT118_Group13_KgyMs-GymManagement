@@ -1,7 +1,6 @@
 package com.kgyms.app.ui.member.trainer
 
-import com.kgyms.app.ui.member.benefit.CoachingButton
-import com.kgyms.app.ui.member.chat.ChatButton
+import com.kgyms.app.ui.member.chat.PeerCard
 import com.kgyms.app.ui.member.chat.chatInbox
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
@@ -92,14 +91,16 @@ internal fun TrainerScheduleScreen(uid: String, model: TrainerScheduleViewModel,
         ProfileSectionTitle(tr("Học viên của bạn (${state.overview.students.size})", "Your members (${state.overview.students.size})"))
         if (state.overview.students.isEmpty()) Text(tr("Chưa được phân công học viên.", "No members assigned."), color = p.muted)
         state.overview.students.forEach {
-            ProfileCard {
-                Text(it.name, fontWeight = FontWeight.SemiBold)
-                Text(it.packageName, color = p.muted)
-                if (it.sessions > 0) Text(tr("Đã tập ${it.sessionsUsed}/${it.sessions} buổi", "${it.sessionsUsed}/${it.sessions} sessions done"), color = p.accent)
-                Text(tr("Hết hạn ${it.endDate}", "Ends ${it.endDate}"), color = p.muted)
-                val id = "${it.uid}_$uid"
-                ChatButton(uid, id, it.name, tr("Nhắn tin", "Message"), chats.any { c -> c.id == id && c.isUnread(uid) })
-                CoachingButton(id, it.name, tr("Giáo án & tiến độ", "Plan & progress"))
+            val id = "${it.uid}_$uid"
+            PeerCard(uid, id, it.name, it.packageName, chats.firstOrNull { c -> c.id == id }) {
+                Text(buildString {
+                    if (it.sessions > 0) append(tr("Đã tập ${it.sessionsUsed}/${it.sessions} buổi • ", "${it.sessionsUsed}/${it.sessions} sessions • "))
+                    append(tr("Hết hạn ${it.endDate}", "Ends ${it.endDate}"))
+                }, color = p.accent, fontWeight = FontWeight.SemiBold)
+                if (it.sessions > 0) {
+                    LinearProgressIndicator(progress = { (it.sessionsUsed.toFloat() / it.sessions).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(), color = p.accent, trackColor = p.tint)
+                }
             }
         }
 
@@ -107,7 +108,7 @@ internal fun TrainerScheduleScreen(uid: String, model: TrainerScheduleViewModel,
         val former = chats.filter { c -> state.overview.students.none { it.uid == c.memberUid } }
         if (former.isNotEmpty() && !state.isLoading) {
             ProfileSectionTitle(tr("Tin nhắn cũ", "Past chats"))
-            former.forEach { ChatButton(uid, it.id, it.memberName, it.memberName.ifBlank { tr("Học viên", "Member") }, it.isUnread(uid)) }
+            former.forEach { PeerCard(uid, it.id, it.memberName.ifBlank { tr("Học viên", "Member") }, tr("Học viên trước đây", "Former member"), it, coaching = false) }
         }
     }
 

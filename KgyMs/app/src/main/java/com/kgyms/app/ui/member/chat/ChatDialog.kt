@@ -1,5 +1,16 @@
 package com.kgyms.app.ui.member.chat
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import com.kgyms.app.ui.member.memberAccentBrush
+import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -19,7 +30,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -86,49 +97,78 @@ fun ChatDialog(uid: String, conversationId: String, peerName: String, onDismiss:
         }
     }
 
+    val p = LocalProfilePalette.current
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.fillMaxSize().testTag("chat_screen"), color = MaterialTheme.colorScheme.background) {
+        Surface(Modifier.fillMaxSize().testTag("chat_screen"), color = p.background, contentColor = p.text) {
             Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-                Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onDismiss) { Text(tr("Đóng", "Close")) }
-                    Column(Modifier.weight(1f)) {
-                        Text(peerName.ifBlank { tr("Trò chuyện", "Chat") }, fontWeight = FontWeight.Bold)
-                        Text(tr("Chỉ hai bạn xem được trong ứng dụng", "Only the two of you can see this in the app"),
-                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                PeerTopBar(peerName.ifBlank { tr("Trò chuyện", "Chat") },
+                    tr("Chỉ hai bạn xem được trong ứng dụng", "Only the two of you can see this in the app"), peerName, onDismiss)
+                if (state.isOpening || state.isSending) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = p.accent, trackColor = p.tint)
+                }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp), list,
+                        verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
+                        itemsIndexed(state.messages, key = { _, m -> m.id }) { index, message ->
+                            val day = message.sentAt.substringAfter(' ')
+                            if (index == 0 || state.messages[index - 1].sentAt.substringAfter(' ') != day) DayLabel(day)
+                            Bubble(message, mine = message.senderUid == uid, model) { playing = message.url }
+                        }
+                    }
+                    if (state.messages.isEmpty() && !state.isOpening && state.error == null) {
+                        Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PeerAvatar(peerName, 72.dp)
+                            Text(tr("Chưa có tin nhắn nào", "No messages yet"), fontWeight = FontWeight.Bold)
+                            Text(tr("Hãy gửi lời chào để bắt đầu.", "Say hello to get started."), color = p.muted)
+                        }
                     }
                 }
-                HorizontalDivider()
-                LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), list,
-                    verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
-                    items(state.messages, key = { it.id }) { message ->
-                        Bubble(message, mine = message.senderUid == uid, model) { playing = message.url }
-                    }
+                state.uploadPercent?.let {
+                    Text(tr("Đang tải video: $it%", "Uploading video: $it%"), Modifier.padding(horizontal = 16.dp), color = p.muted)
                 }
-                if (state.isOpening || state.isSending) LinearProgressIndicator(Modifier.fillMaxWidth())
-                state.uploadPercent?.let { Text(tr("Đang tải video: $it%", "Uploading video: $it%"), Modifier.padding(horizontal = 12.dp)) }
-                state.error?.let { Text(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error) }
+                state.error?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = p.danger) }
                 if (state.canSend) {
-                    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box {
-                            TextButton(onClick = { attaching = true }, enabled = !state.isSending,
-                                modifier = Modifier.testTag("chat_attach")) { Text("+", fontSize = 22.sp) }
-                            DropdownMenu(attaching, { attaching = false }) {
-                                DropdownMenuItem({ Text(tr("Gửi ảnh", "Photo")) }, {
-                                    attaching = false; confirmMedia = ActivityResultContracts.PickVisualMedia.ImageOnly
-                                })
-                                DropdownMenuItem({ Text(tr("Gửi video (tối đa 60 giây)", "Video (60s max)")) }, {
-                                    attaching = false; confirmMedia = ActivityResultContracts.PickVisualMedia.VideoOnly
-                                })
+                    Surface(color = p.card, contentColor = p.text, shadowElevation = 8.dp) {
+                        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box {
+                                FilledTonalIconButton(onClick = { attaching = true }, enabled = !state.isSending,
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = p.tint, contentColor = p.accent),
+                                    modifier = Modifier.size(52.dp).testTag("chat_attach")) {
+                                    Icon(Icons.Filled.Add, tr("Gửi tệp", "Attach"))
+                                }
+                                DropdownMenu(attaching, { attaching = false }) {
+                                    DropdownMenuItem({ Text(tr("Gửi ảnh", "Photo")) }, {
+                                        attaching = false; confirmMedia = ActivityResultContracts.PickVisualMedia.ImageOnly
+                                    })
+                                    DropdownMenuItem({ Text(tr("Gửi video (tối đa 60 giây)", "Video (60s max)")) }, {
+                                        attaching = false; confirmMedia = ActivityResultContracts.PickVisualMedia.VideoOnly
+                                    })
+                                }
+                            }
+                            OutlinedTextField(state.draft, model::onDraft, Modifier.weight(1f).testTag("chat_input"),
+                                placeholder = { Text(tr("Nhắn tin…", "Message…"), color = p.muted) }, maxLines = 4,
+                                shape = RoundedCornerShape(26.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = p.text, unfocusedTextColor = p.text, cursorColor = p.accent,
+                                    focusedBorderColor = p.accent, unfocusedBorderColor = p.border,
+                                    focusedContainerColor = p.background, unfocusedContainerColor = p.background))
+                            val ready = !state.isSending && state.draft.isNotBlank()
+                            FilledIconButton(onClick = model::sendText, enabled = ready,
+                                colors = IconButtonDefaults.filledIconButtonColors(containerColor = p.accent, contentColor = p.background,
+                                    disabledContainerColor = p.tint, disabledContentColor = p.muted),
+                                modifier = Modifier.size(52.dp).testTag("chat_send")) {
+                                Icon(Icons.AutoMirrored.Filled.Send, tr("Gửi", "Send"))
                             }
                         }
-                        OutlinedTextField(state.draft, model::onDraft, Modifier.weight(1f).testTag("chat_input"),
-                            placeholder = { Text(tr("Nhắn tin…", "Message…")) }, maxLines = 4)
-                        TextButton(onClick = model::sendText, enabled = !state.isSending && state.draft.isNotBlank(),
-                            modifier = Modifier.testTag("chat_send")) { Text(tr("Gửi", "Send")) }
                     }
                 } else if (!state.isOpening) {
-                    Text(tr("Chỉ xem lại được: gói đã hết hạn hoặc huấn luyện viên đã đổi.",
-                        "Read only: the package ended or the trainer changed."), Modifier.fillMaxWidth().padding(16.dp))
+                    Surface(color = p.tint, contentColor = p.text) {
+                        Text(tr("Chỉ xem lại được: gói đã hết hạn hoặc huấn luyện viên đã đổi.",
+                            "Read only: the package ended or the trainer changed."),
+                            Modifier.fillMaxWidth().padding(16.dp), textAlign = TextAlign.Center)
+                    }
                 }
             }
         }
@@ -156,19 +196,41 @@ fun ChatDialog(uid: String, conversationId: String, peerName: String, onDismiss:
 }
 
 @Composable
+private fun DayLabel(day: String) {
+    val p = LocalProfilePalette.current
+    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Surface(shape = RoundedCornerShape(50), color = p.tint, contentColor = p.muted) {
+            Text(day, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), fontSize = 12.sp)
+        }
+    }
+}
+
+/** Bong bóng tin nhắn: của mình nằm phải, nền gradient; của người kia nằm trái, nền thẻ. */
+@Composable
 private fun Bubble(message: ChatMessage, mine: Boolean, model: ChatViewModel, onPlay: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
+    val p = LocalProfilePalette.current
+    val shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp,
+        bottomStart = if (mine) 20.dp else 6.dp, bottomEnd = if (mine) 6.dp else 20.dp)
+    val content = if (mine) Color.White else p.text
+    val background = if (mine) Modifier.background(memberAccentBrush(), shape)
+    else Modifier.background(p.card, shape).border(1.dp, p.border, shape)
+
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-        Surface(shape = RoundedCornerShape(16.dp), color = if (mine) colors.primaryContainer else colors.surfaceVariant,
-            contentColor = if (mine) colors.onPrimaryContainer else colors.onSurfaceVariant,
-            modifier = Modifier.widthIn(max = 280.dp)) {
-            when (message.type) {
-                ChatMessageType.IMAGE -> RemoteImage(message.url, model)
-                ChatMessageType.VIDEO -> Text(tr("▶ Xem video", "▶ Play video"), Modifier.clickable(onClick = onPlay).padding(16.dp))
-                else -> Text(linkified(message.text), Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+        Box(Modifier.widthIn(max = 280.dp).clip(shape).then(background)) {
+            CompositionLocalProvider(LocalContentColor provides content) {
+                when (message.type) {
+                    ChatMessageType.IMAGE -> RemoteImage(message.url, model)
+                    ChatMessageType.VIDEO -> Row(Modifier.clickable(onClick = onPlay).padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Filled.PlayArrow, null)
+                        Text(tr("Xem video", "Play video"), fontWeight = FontWeight.SemiBold)
+                    }
+                    else -> Text(linkified(message.text), Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                }
             }
         }
-        Text(message.sentAt, fontSize = 11.sp, color = colors.onSurfaceVariant)
+        Text(message.sentAt.substringBefore(' '), Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            fontSize = 11.sp, color = p.muted)
     }
 }
 

@@ -156,10 +156,6 @@ private fun HomeMemberServices(uid: String?, membership: MembershipUiState, onBo
         daysLeft == 0 -> tr("Gói hết hạn hôm nay", "Expires today")
         else -> tr("Gói còn $daysLeft ngày", "$daysLeft days left")
     }
-    if (uid != null) {
-        val trainers = membership.ptOptions(com.kgyms.app.data.util.AppDates::parseDay).associate { it.trainerUid to it.trainerName }
-        com.kgyms.app.ui.member.chat.MemberChatButtons(uid, trainers)
-    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stacked = maxWidth < 280.dp || largeText
         val booking: @Composable (Modifier) -> Unit = { modifier ->
