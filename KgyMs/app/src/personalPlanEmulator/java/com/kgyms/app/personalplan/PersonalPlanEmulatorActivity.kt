@@ -34,7 +34,8 @@ import com.kgyms.app.ui.member.MemberDashboardAppearance
 import com.kgyms.app.ui.member.home.MemberHomeAction
 import com.kgyms.app.ui.member.home.MemberHomeScreen
 import com.kgyms.app.ui.member.nutrition.NutritionRecipeScreen
-import com.kgyms.app.ui.member.nutrition.NutritionScreen
+import com.kgyms.app.ui.member.nutrition.MemberNutritionTab
+import com.kgyms.app.ui.member.nutrition.rememberNutritionIntakeRepository
 import com.kgyms.app.ui.member.plan.*
 import com.kgyms.app.ui.member.profile.ProfileAppearance
 import com.kgyms.app.ui.member.workout.MemberWorkoutScreen
@@ -127,6 +128,7 @@ class PersonalPlanEmulatorActivity : ComponentActivity() {
         var request by rememberSaveable(uid) { mutableIntStateOf(0) }
         var recipe by rememberSaveable(uid) { mutableStateOf<String?>(null) }
         val homeHolder = rememberSaveableStateHolder()
+        val intake = rememberNutritionIntakeRepository(uid)
         BackHandler(screen in listOf("recipe", "nutrition")) {
             screen = if (screen == "nutrition" && recipe != null) "recipe" else "home"
         }
@@ -146,7 +148,11 @@ class PersonalPlanEmulatorActivity : ComponentActivity() {
                 "home-guide" -> MemberWorkoutScreen(route, request, { screen = "home" }, { screen = "home" },
                     onEntryBack = { screen = "home" })
                 "recipe" -> recipe?.let { id -> NutritionRecipeScreen(id, { screen = "home" }, { screen = "nutrition" }) }
-                "nutrition" -> NutritionScreen(uid, { screen = if (recipe == null) "home" else "recipe" }, { screen = "home" })
+                "nutrition" -> MemberNutritionTab(
+                    uid, request = if (recipe == null) 0 else 1,
+                    onBack = { screen = if (recipe == null) "home" else "recipe" },
+                    onHome = { screen = "home" }, openMenu = recipe != null, intake = intake,
+                )
                 else -> homeHolder.SaveableStateProvider("home:$uid") {
                     MemberHomeScreen(onAction = { action -> when (action) {
                     MemberHomeAction.CreatePersonalPlan -> screen = "create"

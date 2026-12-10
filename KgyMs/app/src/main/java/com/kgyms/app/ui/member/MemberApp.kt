@@ -51,6 +51,7 @@ import com.kgyms.app.ui.member.home.MemberHomeAction
 import com.kgyms.app.ui.member.home.MemberHomeScreen
 import com.kgyms.app.ui.member.qr.MemberQrScreen
 import com.kgyms.app.ui.member.nutrition.MemberNutritionTab
+import com.kgyms.app.ui.member.nutrition.rememberNutritionIntakeRepository
 import com.kgyms.app.ui.member.nutrition.NutritionRecipeScreen
 import com.kgyms.app.ui.member.nutrition.LocalNutritionRepository
 import com.kgyms.app.ui.member.nutrition.rememberNutritionRepository
@@ -108,13 +109,15 @@ private fun MemberShell(
     profileContent: @Composable (@Composable () -> Unit) -> Unit,
     onCheckout: ((String, com.kgyms.app.data.model.GymPackage) -> Unit)?,
 ) {
+    val nutritionIntake = rememberNutritionIntakeRepository(LocalMemberAccount.current?.uid)
     var workoutEntry by rememberSaveable { mutableStateOf("plan") }
     var workoutRequest by rememberSaveable { mutableIntStateOf(0) }
     var planSetup by rememberSaveable { mutableStateOf(false) }
     val workoutState = rememberSaveableStateHolder()
     var planSection by rememberSaveable { mutableStateOf(MemberPlanSection.Overview.name) }
     var nutritionReturn by rememberSaveable { mutableStateOf(MemberTab.Home.name) }
-    var nutritionMenuRequest by rememberSaveable { mutableIntStateOf(0) }
+    var nutritionRequest by rememberSaveable { mutableIntStateOf(0) }
+    var nutritionOpenMenu by rememberSaveable { mutableStateOf(false) }
     var progressFromHome by rememberSaveable { mutableStateOf(false) }
     var selectedName by rememberSaveable { mutableStateOf(MemberTab.Home.name) }
     val selected = MemberTab.entries.firstOrNull { it.name == selectedName } ?: MemberTab.Home
@@ -155,7 +158,8 @@ private fun MemberShell(
     }
     val openNutrition: (MemberTab, Boolean) -> Unit = { origin, menu ->
         nutritionReturn = origin.name
-        if (menu) nutritionMenuRequest++
+        nutritionOpenMenu = menu
+        nutritionRequest++
         select(MemberTab.Nutrition)
     }
     val closeNutrition: () -> Unit = {
@@ -357,7 +361,9 @@ private fun MemberShell(
                 } else {
                     MemberNutritionTab(
                         uid = LocalMemberAccount.current?.uid,
-                        menuRequest = nutritionMenuRequest,
+                        request = nutritionRequest,
+                        openMenu = nutritionOpenMenu,
+                        intake = nutritionIntake,
                         onBack = closeNutrition,
                         onHome = { homeDiscovery = emptyList(); select(MemberTab.Home) },
                     )

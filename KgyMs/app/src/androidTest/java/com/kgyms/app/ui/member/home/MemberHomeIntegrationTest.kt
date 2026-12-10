@@ -97,8 +97,7 @@ class MemberHomeIntegrationTest {
             }
             compose.onNodeWithTag("member_tab_$expectedTab").assertIsSelected()
             if (tag.contains("nutrition") || tag.contains("meals")) {
-                compose.onNode(hasText("Please sign in to save a personal meal plan.") or
-                    hasText("Bạn cần đăng nhập để lưu thực đơn cá nhân.")).assertIsDisplayed()
+                compose.onNodeWithTag("nutrition_dashboard").assertIsDisplayed()
             } else {
                 compose.onNodeWithTag("plan_content_workout").assertIsDisplayed()
             }

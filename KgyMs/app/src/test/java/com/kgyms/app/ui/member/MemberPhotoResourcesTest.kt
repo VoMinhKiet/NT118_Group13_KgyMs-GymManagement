@@ -7,6 +7,8 @@ import com.kgyms.app.ui.member.plan.planHeroAsset
 import com.kgyms.app.ui.member.profile.DarkProfilePalette
 import com.kgyms.app.ui.member.profile.LightProfilePalette
 import com.kgyms.app.data.model.NutritionMealCatalog
+import com.kgyms.app.data.model.NutritionFoodCatalog
+import com.kgyms.app.ui.member.nutrition.ingredientPhoto
 import com.kgyms.app.data.reference.WorkoutReferenceCatalog
 import com.kgyms.app.ui.member.nutrition.mealPhoto
 import com.kgyms.app.ui.member.workout.exercisePhoto
@@ -97,6 +99,16 @@ class MemberPhotoResourcesTest {
         assertEquals(R.drawable.exercise_seated_leg_curl, exercisePhoto("seated-leg-curl"))
         assertEquals(R.drawable.exercise_tempo_squat, exercisePhoto("tempo-squat"))
         assertNull(exercisePhoto("unknown-exercise"))
+    }
+
+    @Test fun eachIngredientHasItsOwnPhotoAndPreparationState() {
+        val ids = NutritionFoodCatalog.foods.mapNotNull { it.ingredient?.fdcId }
+        val photos = ids.map(::ingredientPhoto)
+        ids.zip(photos).forEach { (id, photo) -> assertNotNull("FDC $id", photo) }
+        assertEquals(ids.size, photos.toSet().size)
+        assertEquals(R.drawable.food_raw_egg, ingredientPhoto(171287))
+        assertEquals(R.drawable.food_egg, ingredientPhoto(173424))
+        assertNull(ingredientPhoto(null))
     }
 
     @Test fun nutritionCatalogHasOnePhotoPerRecipeIncludingVietnameseMeals() {
