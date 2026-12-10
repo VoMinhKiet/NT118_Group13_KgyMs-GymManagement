@@ -35,6 +35,9 @@ internal object NutritionRecipes {
         NutritionRecipe(1, ingredients.map { (food, grams) -> food.copy(grams = grams.toDouble()) }, vi, en)
 
     val byMealId: Map<String, NutritionRecipe> = mapOf(
+        "sn_sinh_to_chuoi" to recipe(banana to 120, yogurt to 150,
+            vi = listOf("Bóc vỏ chuối và cân 120 g phần ăn được.", "Xay chuối với 150 g sữa chua không đường và ít nước lạnh đến khi mịn.", "Rót ra ly. Công thức tham khảo này dùng nước, không thêm sữa hay đường."),
+            en = listOf("Peel the banana and weigh 120 g of edible fruit.", "Blend with 150 g plain yogurt and a little cold water until smooth.", "Pour into a glass. This reference recipe uses water and no added milk or sugar.")),
         "bf_oats" to recipe(oats to 40, banana to 100, yogurt to 150,
             vi = listOf("Nấu yến mạch với nước đến khi mềm rồi để nguội bớt.", "Bóc vỏ chuối, cân phần ăn được và thái lát.", "Cho sữa chua vào bát yến mạch, thêm chuối và dùng ngay."),
             en = listOf("Cook oats in water until soft and let cool slightly.", "Peel, weigh and slice the banana.", "Top the oats with yogurt and banana; serve immediately.")),

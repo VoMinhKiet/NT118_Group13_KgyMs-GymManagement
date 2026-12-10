@@ -1,0 +1,63 @@
+package com.kgyms.app.data.model
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class NutritionIntakeTest {
+    private val chicken = NutritionFoodCatalog.find("fdc:171477")!!
+
+    @Test fun searchAndPortionsUseTheSharedCatalog() {
+        assertEquals(chicken, NutritionFoodCatalog.search("uc ga", FoodGroup.MEAT_FISH).single())
+        assertEquals(247.5, chicken.forQuantity(150.0)[FoodNutrient.ENERGY]!!, .001)
+        val recipe = NutritionFoodCatalog.find("meal:bf_oats")!!
+        assertEquals(FoodPortion.SERVINGS, recipe.portion)
+        assertEquals(recipe.reference[FoodNutrient.ENERGY]!! / 2,
+            recipe.forQuantity(.5)[FoodNutrient.ENERGY]!!, .001)
+        assertEquals(31, NutritionFoodCatalog.search("", FoodGroup.DISHES).size)
+        assertEquals(22, NutritionFoodCatalog.foods.count { it.ingredient != null })
+        assertNull(NutritionFoodCatalog.find("meal:bf_pho_ga")!!.forQuantity(1.0)[FoodNutrient.ENERGY])
+    }
+
+    @Test fun scalesMilligramsAndPreservesAnExplicitZero() {
+        val result = FoodNutrition(mapOf(FoodNutrient.SODIUM to 80.0, FoodNutrient.SUGAR to 0.0)).scaled(1.5)
+        assertEquals(120.0, result[FoodNutrient.SODIUM]!!, 0.0)
+        assertEquals("mg", FoodNutrient.SODIUM.unit)
+        assertEquals("g", FoodNutrient.SUGAR.unit)
+        assertEquals(0.0, result[FoodNutrient.SUGAR]!!, 0.0)
+        assertNull(result[FoodNutrient.FIBER])
+    }
+
+    @Test fun dayAndMealTotalsAreBasedOnRecordedSnapshots() {
+        val entry = NutritionIntakeEntry.fromFood("a", "uid", "2026-12-01", MealSlot.LUNCH, chicken, 100.0)
+        val snack = entry.copy(id = "b", slot = MealSlot.SNACK, quantity = 50.0)
+        val otherDay = entry.copy(id = "c", date = "2026-12-02")
+        val day = NutritionIntake(listOf(entry, snack, otherDay)).on("2026-12-01")
+        assertEquals(247.5, intakeTotals(day).complete(FoodNutrient.ENERGY)!!, .001)
+        assertEquals(165.0, intakeTotals(day.filter { it.slot == MealSlot.LUNCH }).complete(FoodNutrient.ENERGY)!!, .001)
+        assertNull(intakeTotals(emptyList()).complete(FoodNutrient.ENERGY))
+        val revised = chicken.copy(reference = FoodNutrition(mapOf(FoodNutrient.ENERGY to 110.0)))
+        assertEquals(110.0, revised.forQuantity(100.0)[FoodNutrient.ENERGY]!!, 0.0)
+        assertEquals(165.0, entry.nutrition[FoodNutrient.ENERGY]!!, 0.0)
+    }
+
+    @Test fun partialTotalsAndGoalsAreNotPresentedAsComplete() {
+        val entry = NutritionIntakeEntry.fromFood("a", "uid", "2026-12-01", MealSlot.LUNCH, chicken, 100.0)
+        val total = intakeTotals(listOf(entry, entry.copy(id = "b", reference = FoodNutrition())))
+        assertNull(total.complete(FoodNutrient.ENERGY))
+        assertEquals(165.0, total.known[FoodNutrient.ENERGY]!!, 0.0)
+        assertNull(intakeGoalProgress(1800.0, null))
+        assertNull(intakeGoalProgress(null, 1700))
+        assertEquals(IntakeGoalProgress(1f, -100.0), intakeGoalProgress(1800.0, 1700))
+        assertEquals(.5f, intakeGoalProgress(850.0, 1700)!!.ratio)
+    }
+
+    @Test fun macroSharesAndLocalCalendarBoundaries() {
+        val values = FoodNutrition(mapOf(FoodNutrient.PROTEIN to 10.0, FoodNutrient.CARB to 10.0, FoodNutrient.FAT to 10.0))
+        assertEquals(90f / 170f, values.macroEnergyShares().getValue(FoodNutrient.FAT), .0001f)
+        assertEquals(1f, values.macroEnergyShares().values.sum(), .0001f)
+        assertTrue(FoodNutrition(values.amounts - FoodNutrient.FAT).macroEnergyShares().isEmpty())
+        val midnight = PlanDates.millis("2026-12-11", "UTC")
+        assertEquals("2026-12-10", PlanDates.date(midnight, "America/Los_Angeles"))
+        assertEquals("2026-12-11", PlanDates.date(midnight, "Asia/Ho_Chi_Minh"))
+    }
+}

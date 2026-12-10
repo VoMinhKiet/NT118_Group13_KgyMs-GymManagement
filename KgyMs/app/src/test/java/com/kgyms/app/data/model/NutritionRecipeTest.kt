@@ -60,7 +60,7 @@ class NutritionRecipeTest {
             "lu_chicken", "lu_tofu", "lu_fish", "lu_veg", "lu_beans", "di_salmon", "di_tofu",
             "di_chicken", "di_egg", "di_soup", "sn_banana", "sn_fruit", "sn_nuts", "sn_eggs")
         assertTrue(NutritionMealCatalog.meals.map { it.id }.toSet().containsAll(legacyIds))
-        assertEquals(legacyIds, NutritionRecipes.byMealId.keys)
+        assertEquals(legacyIds + "sn_sinh_to_chuoi", NutritionRecipes.byMealId.keys)
         val saved = NutritionMealCatalog.suggest(setup)
         val before = saved.toMap()
         (0..6).forEach { NutritionPlanData(setup, saved).dayNutrition(it) }
@@ -76,7 +76,7 @@ class NutritionRecipeTest {
             assertTrue(recipe.ingredients.all { it.grams > 0 && it.usdaDescription.isNotBlank() && it.sourceUrl.contains("/${it.fdcId}/") })
             assertTrue(recipe.perServing.kcal > 0)
         }
-        assertEquals(19, NutritionRecipes.byMealId.values.map { it.stepsEn }.distinct().size)
+        assertEquals(20, NutritionRecipes.byMealId.values.map { it.stepsEn }.distinct().size)
     }
 
     @Test(expected = IllegalArgumentException::class) fun `zero servings rejected`() {
