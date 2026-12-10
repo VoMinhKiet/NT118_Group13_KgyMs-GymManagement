@@ -41,7 +41,8 @@ class WorkoutHistoryIntegrationTest {
     }
     private fun run(key:String="session",logical:String="logical",version:String="plan-1")=WorkoutRunContext(key,logical,version,"full-body","Toàn thân","Full body",listOf("squat","row"))
     private suspend fun finish(repo:WorkoutHistoryRepository,key:String="session",logical:String="logical",version:String="plan-1"):WorkoutAttempt {
-        repo.begin(run(key,logical,version),System.currentTimeMillis());repo.mark(key,"squat");return repo.finish(key,System.currentTimeMillis())
+        repo.begin(run(key,logical,version),System.currentTimeMillis());repo.mark(key,"squat");repo.mark(key,"row")
+        return requireNotNull(repo.finish(key,System.currentTimeMillis()))
     }
     private suspend fun eventually(check:()->Boolean){withTimeout(20_000){while(!check())delay(25)}}
     @After fun cleanup()=runBlocking {jobs.forEach{it.cancelAndJoin()};liveScope.cancel();actors.forEach{it.repo.close();it.demo.close()}}

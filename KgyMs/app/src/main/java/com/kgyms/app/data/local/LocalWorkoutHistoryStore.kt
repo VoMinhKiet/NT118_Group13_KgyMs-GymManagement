@@ -27,7 +27,9 @@ internal class LocalWorkoutHistoryStore(context: Context, private val uid: Strin
                     put(key,JSONObject().put("attemptId",d.attemptId).put("startedAt",d.startedAt).put("performed",JSONArray(d.performed.toList()))
                         .put("logicalSessionId",d.context.logicalSessionId).put("planVersionId",d.context.planVersionId)
                         .put("workoutId",d.context.workoutId).put("titleVi",d.context.titleVi).put("titleEn",d.context.titleEn)
-                        .put("exerciseIds",JSONArray(d.context.exerciseIds)))
+                        .put("exerciseIds",JSONArray(d.context.exerciseIds))
+                        .put("scheduledDate",d.context.scheduledDate)
+                        .put("scheduleZoneId",d.context.scheduleZoneId))
                 } })
             check(prefs.edit().putString("archive_v1",json.toString()).commit()) { "Workout history could not be saved on this device" }
             next
@@ -42,7 +44,9 @@ internal class LocalWorkoutHistoryStore(context: Context, private val uid: Strin
         val drafts = j.getJSONObject("drafts").let { values -> values.keys().asSequence().associateWith { key ->
             val d=values.getJSONObject(key)
             WorkoutDraft(WorkoutRunContext(key,d.getString("logicalSessionId"),d.getString("planVersionId"),d.getString("workoutId"),
-                d.getString("titleVi"),d.getString("titleEn"),d.getJSONArray("exerciseIds").values().map { it as String }),
+                d.getString("titleVi"),d.getString("titleEn"),d.getJSONArray("exerciseIds").values().map { it as String },
+                d.optString("scheduledDate").takeIf { it.isNotBlank() },
+                d.optString("scheduleZoneId", java.util.TimeZone.getDefault().id)),
                 d.getString("attemptId"),d.getLong("startedAt"),d.getJSONArray("performed").values().map { it as String }.toSet())
         } }
         val finished = j.getJSONObject("finishedRuns").let { map -> map.keys().asSequence().associateWith { map.getString(it) } }

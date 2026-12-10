@@ -101,7 +101,8 @@ internal fun PlanBoard(
     val session = sessions[selected]
     val draft = session?.let { history?.activeDraft(it.id) }
     val completed = selected in completedDays
-    val canStartToday = selected == today && draft == null && !completed && state?.let { !it.loading && !it.failed && !it.busy } != false
+    val canBegin = canStartWorkout(session?.date, plan.config.zoneId, now) &&
+        draft == null && !completed && state?.let { !it.loading && !it.failed && !it.busy } != false
     val dateLabel = if (selected == today) tr("Hôm nay", "Today") else PlanDates.display(selected)
     val successInk = exerciseSuccessInk()
 
@@ -186,11 +187,13 @@ internal fun PlanBoard(
                 tr("${session.exerciseIds.size} bài tập", "${session.exerciseIds.size} exercises"),
                 template?.durationMinutes?.takeIf { it > 0 }?.let { tr("~ $it phút", "~ $it min") },
             ).joinToString("  ·  ")
-            val start = onStartToday?.takeIf { canStartToday }
+            val start = onStartToday?.takeIf { canBegin }
             val action = when {
                 draft != null -> tr("Tiếp tục tập", "Continue workout")
                 completed -> tr("Xem buổi đã tập", "Review workout")
+                start != null && selected < today -> tr("Tập bù", "Make up workout")
                 start != null -> tr("Bắt đầu tập", "Start workout")
+                selected > today -> tr("Xem trước buổi tập", "Preview workout")
                 else -> tr("Mở buổi tập", "Open workout")
             }
             PlanHero(

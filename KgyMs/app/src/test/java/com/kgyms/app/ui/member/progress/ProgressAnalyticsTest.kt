@@ -164,7 +164,7 @@ class ProgressAnalyticsTest {
 
     private fun attempt(id: String, date: String, logical: String = id, version: String = "") = WorkoutAttempt(
         id, "A", logical, version, "workout", "Buổi tập", "Workout",
-        day(date) - HOUR, day(date), listOf(AttemptExercise("one", true), AttemptExercise("two", false)),
+        day(date) - HOUR, day(date), listOf(AttemptExercise("one", true)),
     )
 
     private fun recorded(vararg attempts: WorkoutAttempt) =

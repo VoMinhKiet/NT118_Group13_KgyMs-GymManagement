@@ -37,6 +37,7 @@ import com.kgyms.app.ui.member.profile.profileText as tr
 import com.kgyms.app.ui.member.recommendation.HomeRecommendationBinding
 import com.kgyms.app.ui.member.recommendation.WorkoutMoment
 import com.kgyms.app.ui.member.workout.ExerciseThumbnail
+import com.kgyms.app.ui.member.workout.exerciseVideoCatalog
 import com.kgyms.app.ui.member.workout.localized
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -45,6 +46,7 @@ import kotlin.math.roundToInt
 internal fun HomeWorkoutRecommendations(binding: HomeRecommendationBinding, onAction: (MemberHomeAction) -> Unit) {
     val p = LocalProfilePalette.current
     val result = binding.result
+    val videos = exerciseVideoCatalog()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
@@ -105,7 +107,7 @@ internal fun HomeWorkoutRecommendations(binding: HomeRecommendationBinding, onAc
                         Column {
                             Box {
                                 ExerciseThumbnail(exercise, Modifier.fillMaxWidth().aspectRatio(4f / 3f))
-                                Box(
+                                if (videos.guide(exercise.id).url != null) Box(
                                     Modifier.align(Alignment.BottomEnd)
                                         .padding(8.dp)
                                         .size(30.dp)

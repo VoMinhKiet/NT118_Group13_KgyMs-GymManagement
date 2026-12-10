@@ -147,8 +147,7 @@ internal class PersonalPlanState(val repository: PersonalPlanRepository) {
                 val runtimeId = plan.runtimeSessionId(session)
                 val workoutId = "personal-workout-$runtimeId"
                 templates[session.templateId]?.let { template ->
-                    workouts += template.copy(id = workoutId, exerciseIds = session.exerciseIds,
-                        title = WorkoutText("Buổi tập cá nhân", "Personal workout"), level = plan.config.level)
+                    workouts += template.copy(id = workoutId, exerciseIds = session.exerciseIds, level = plan.config.level)
                 }
                 val date = dates.getOrPut(session.date) { PlanDates.millis(session.date, plan.config.zoneId) }
                 sessions += WorkoutSessionUiModel(runtimeId, workoutId, date,

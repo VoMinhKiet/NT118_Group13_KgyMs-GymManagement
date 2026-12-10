@@ -24,6 +24,7 @@ import com.kgyms.app.data.model.ExerciseUiModel
 import com.kgyms.app.data.model.WorkoutSummaryUiModel
 import com.kgyms.app.ui.components.InlineExerciseVideo
 import com.kgyms.app.ui.components.VideoLabels
+import com.kgyms.app.viewmodel.workout.ExerciseVideoStatus
 import com.kgyms.app.ui.member.MemberDarkSuccess
 import com.kgyms.app.ui.member.MemberPhoto
 import com.kgyms.app.ui.member.plan.planHeroImage
@@ -171,16 +172,32 @@ internal fun ExerciseGuideVideo(url: String) {
 }
 
 @Composable
-internal fun GuideCover(exercise: ExerciseUiModel, showPlay: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+internal fun GuideCover(exercise: ExerciseUiModel, onPlay: (() -> Unit)?, modifier: Modifier = Modifier) {
     val p = LocalProfilePalette.current
     val playBackground = if (p.background.luminance() < .5f) p.background.copy(alpha = .76f) else Color(0xC529233D)
-    Surface(onClick = onOpen, shape = RoundedCornerShape(18.dp), color = p.tint, modifier = modifier.fillMaxWidth()) {
+    val content: @Composable () -> Unit = {
         Box(Modifier.fillMaxWidth().aspectRatio(1.65f), contentAlignment = Alignment.Center) {
             ExerciseThumbnail(exercise, Modifier.matchParentSize())
-            if (showPlay) Surface(shape = CircleShape, color = playBackground) {
+            if (onPlay != null) Surface(shape = CircleShape, color = playBackground) {
                 Icon(painterResource(R.drawable.home_icon_play), tr("Phát hướng dẫn", "Play guide"),
                     Modifier.padding(14.dp).size(25.dp), tint = Color.White)
             }
         }
     }
+    val shape = RoundedCornerShape(18.dp)
+    if (onPlay == null) Surface(modifier.fillMaxWidth(), shape = shape, color = p.tint, content = content)
+    else Surface(onClick = onPlay, modifier = modifier.fillMaxWidth(), shape = shape, color = p.tint, content = content)
+}
+
+@Composable
+internal fun ExerciseVideoNotice(status: ExerciseVideoStatus) {
+    val label = when (status) {
+        ExerciseVideoStatus.Loading -> tr("Đang tải liên kết video…", "Loading video link…")
+        ExerciseVideoStatus.Missing -> tr("Chưa có video. Bạn có thể xem hướng dẫn bằng chữ.", "No video yet. Follow the written guide.")
+        ExerciseVideoStatus.Offline -> tr("Đang ngoại tuyến. Bạn có thể xem hướng dẫn bằng chữ.", "Offline. The written guide is available.")
+        ExerciseVideoStatus.Error -> tr("Không tải được liên kết video.", "Could not load the video link.")
+        ExerciseVideoStatus.Available -> return
+    }
+    Text(label, Modifier.testTag("exercise_video_${status.name.lowercase()}"),
+        color = LocalProfilePalette.current.muted, style = MaterialTheme.typography.bodySmall)
 }

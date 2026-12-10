@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.kgyms.app.data.model.PersonalPlan
 import com.kgyms.app.data.model.PlanDates
 import com.kgyms.app.data.model.WorkoutAttempt
+import com.kgyms.app.data.model.WorkoutCompletion
 import com.kgyms.app.data.model.WorkoutHistoryArchive
 import com.kgyms.app.data.model.WorkoutRecord
 import com.kgyms.app.ui.member.plan.planDayName
@@ -56,7 +57,10 @@ internal fun ProgressCalendar(
         val start = PlanDates.date(week.start, zone.id)
         List(7) { PlanDates.add(start, it, zone.id) }
     }
-    val byDay = remember(archive, zone) { archive?.attempts.orEmpty().groupBy { PlanDates.date(it.finishedAt, zone.id) } }
+    val byDay = remember(archive, zone) {
+        archive?.attempts.orEmpty().filter { it.completion != WorkoutCompletion.None }
+            .groupBy { PlanDates.date(it.finishedAt, zone.id) }
+    }
     val legacyByDay = remember(legacyRecords, zone) { legacyRecords.orEmpty().groupBy { PlanDates.date(it.occurredAtMillis, zone.id) } }
     val scheduled = remember(plan) { plan?.sessions.orEmpty().mapTo(mutableSetOf()) { it.date } }
     val end = remember(plan) { plan?.config?.let { PlanDates.add(it.startDate, 28, it.zoneId) } }

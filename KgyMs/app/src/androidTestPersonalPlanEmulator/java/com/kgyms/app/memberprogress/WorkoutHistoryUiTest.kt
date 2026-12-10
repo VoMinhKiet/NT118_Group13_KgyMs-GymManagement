@@ -128,6 +128,7 @@ class WorkoutHistoryUiTest {
     @Test fun compactSummaryFitsLargeTextInBothLanguagesAndThemes()=runBlocking<Unit> {
         val history=WorkoutHistoryState(WorkoutHistoryRepository(uid,LocalWorkoutHistoryStore(context,uid)));history.load()
         history.begin(WorkoutRunContext("run","logical","plan","full-body","Toàn thân","Full body",listOf("bridge")),now-1000)
+        history.mark("run","bridge")
         history.finish("run",now-1)
         var dark by mutableStateOf(true);var language by mutableStateOf("vi")
         compose.setContent {

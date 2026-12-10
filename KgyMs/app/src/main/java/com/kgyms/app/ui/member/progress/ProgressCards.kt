@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.kgyms.app.data.model.AttemptState
 import com.kgyms.app.data.model.PlanDates
 import com.kgyms.app.data.model.WorkoutAttempt
+import com.kgyms.app.data.model.WorkoutCompletion
 import com.kgyms.app.data.reference.WorkoutReferenceCatalog
 import com.kgyms.app.ui.member.profile.LocalProfileLanguage
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
@@ -484,18 +485,21 @@ private fun attemptTitle(attempt: WorkoutAttempt, language: String): String =
     (if (language == "vi") attempt.titleVi else attempt.titleEn).ifBlank { tr("Buổi tập", "Workout session") }
 
 @Composable
-private fun attemptStatus(status: AttemptState): String = when (status) {
-    AttemptState.LocalPending -> tr("Chờ đồng bộ", "Pending sync")
-    AttemptState.SelfReported -> tr("Đã xong", "Done")
-    AttemptState.Confirmed -> tr("Đã hoàn thành", "Completed")
+private fun attemptStatus(attempt: WorkoutAttempt, status: AttemptState): String = when (attempt.completion) {
+    WorkoutCompletion.None -> tr("Không tính tiến độ", "Not counted")
+    WorkoutCompletion.Partial -> tr("Tập một phần", "Partial workout")
+    WorkoutCompletion.Complete -> when (status) {
+        AttemptState.LocalPending -> tr("Chờ đồng bộ", "Pending sync")
+        AttemptState.SelfReported, AttemptState.Confirmed -> tr("Đã hoàn thành", "Completed")
+    }
 }
 
 @Composable
 internal fun ProgressAttemptCard(attempt: WorkoutAttempt, status: AttemptState, date: DateFormat, language: String,
     tag: String = "history_attempt_${attempt.id}", onOpen: () -> Unit) {
     val p = LocalProfilePalette.current
-    val done = attempt.exercises.count { it.performed }
-    val confirmed = status == AttemptState.Confirmed
+    val done = attempt.performedCount
+    val confirmed = status == AttemptState.Confirmed && attempt.completion == WorkoutCompletion.Complete
     Surface(
         onClick = onOpen,
         color = p.card,
@@ -529,7 +533,7 @@ internal fun ProgressAttemptCard(attempt: WorkoutAttempt, status: AttemptState, 
                 shape = RoundedCornerShape(999.dp),
             ) {
                 Text(
-                    attemptStatus(status),
+                    attemptStatus(attempt, status),
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
@@ -563,12 +567,16 @@ internal fun ProgressAttemptDetails(attempt: WorkoutAttempt, status: AttemptStat
                         Text(date.format(Date(attempt.finishedAt)), color = p.muted, style = MaterialTheme.typography.bodySmall)
                         Surface(color = p.tint, shape = RoundedCornerShape(999.dp)) {
                             Text(
-                                attemptStatus(status),
+                                attemptStatus(attempt, status),
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = p.accent,
                             )
                         }
+                    }
+                    if (attempt.exercises.isNotEmpty()) {
+                        Text(tr("Đã tập ${attempt.performedCount}/${attempt.exercises.size} bài",
+                            "${attempt.performedCount}/${attempt.exercises.size} exercises done"), color = p.muted)
                     }
                 }
             }

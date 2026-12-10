@@ -8,6 +8,8 @@ internal fun workoutHistoryRunContext(workout:WorkoutSummaryUiModel,session:Work
     val match=plans?.plans?.asSequence()?.flatMap { plan->plan.sessions.asSequence().map { plan to it } }
         ?.firstOrNull { (plan,s)->plan.runtimeSessionId(s)==session?.id }
     val key=if(session!=null)"session:${session.id}" else "practice:${PlanDates.date(now,zone)}:${workout.id}"
+    val scheduleZone = match?.first?.config?.zoneId ?: zone
     return WorkoutRunContext(key,match?.second?.id ?: session?.id ?: key,match?.first?.id ?: "",
-        match?.second?.templateId ?: workout.id,workout.title.vi,workout.title.en,exerciseIds)
+        match?.second?.templateId ?: workout.id,workout.title.vi,workout.title.en,exerciseIds,
+        match?.second?.date ?: session?.let { PlanDates.date(it.scheduledAt, scheduleZone) }, scheduleZone)
 }

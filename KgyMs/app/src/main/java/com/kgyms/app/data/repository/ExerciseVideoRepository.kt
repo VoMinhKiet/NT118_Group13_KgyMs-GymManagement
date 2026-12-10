@@ -23,6 +23,7 @@ class ExerciseVideoRepository(
         .map { ExerciseSummary(it.id, it.title.vi, it.muscleGroup.vi) }
 
     fun observeVideos(): Flow<Map<String, String>> = service.observe()
+    internal fun observeConnection(): Flow<Boolean> = service.observeConnection()
 
     suspend fun upload(
         exercise: ExerciseSummary,
