@@ -26,6 +26,8 @@ import com.kgyms.app.viewmodel.auth.AuthError
 import com.kgyms.app.viewmodel.settings.LanguageViewModel
 import com.kgyms.app.ui.localization.AppLanguageController
 import com.kgyms.app.ui.localization.LocalAppLanguage
+import com.kgyms.app.ui.member.MemberDashboardAppearance
+import androidx.compose.ui.graphics.luminance
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import com.kgyms.app.data.repository.InvalidAccountReason
@@ -642,18 +644,13 @@ private fun RoutePage(
     authInsets: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(
-                if (authInsets) {
-                    Modifier.safeDrawingPadding().imePadding()
-                } else {
-                    Modifier
-                }
-            )
-            .testTag("route_$route")
-    ) {
-        content()
+    val memberOnboarding = route in setOf("gender", "age", "weight", "height")
+    val dark = MaterialTheme.colorScheme.background.luminance() < .5f
+    val page: @Composable () -> Unit = {
+        val insets = if (authInsets) Modifier.safeDrawingPadding().imePadding() else Modifier
+        Box(Modifier.fillMaxSize().then(insets).testTag("route_$route")) { content() }
     }
+    if (memberOnboarding) MemberDashboardAppearance(dark) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, content = page)
+    } else page()
 }

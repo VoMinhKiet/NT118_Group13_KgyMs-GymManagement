@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.kgyms.app.ui.member.MemberButton
 import com.kgyms.app.ui.member.memberAccentBrush
+import com.kgyms.app.ui.member.memberElevatedSurface
 
 private data class PrivacyTopic(
     val key: String,
@@ -46,7 +47,7 @@ internal fun PrivacyScreen(onBack: () -> Unit) {
 private fun PrivacyDialog(topic: PrivacyTopic, onClose: () -> Unit) {
     val p = LocalProfilePalette.current
     Dialog(onDismissRequest = onClose) {
-        Surface(shape = RoundedCornerShape(24.dp), color = p.card, contentColor = p.text,
+        Surface(shape = RoundedCornerShape(24.dp), color = memberElevatedSurface(p.card), contentColor = p.text,
             modifier = Modifier.fillMaxWidth().testTag("privacy_dialog")) {
             Column {
                 Column(

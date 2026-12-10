@@ -8,6 +8,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import com.kgyms.app.data.model.AttemptExercise
+import com.kgyms.app.data.model.PlanDates
+import com.kgyms.app.utils.calculateWeeklyGoal
+import java.util.TimeZone
 import com.kgyms.app.data.model.WorkoutAttempt
 import com.kgyms.app.data.model.WorkoutHistoryArchive
 import com.kgyms.app.data.model.MemberProfileEdit
@@ -112,7 +115,7 @@ class MemberProgressUiTest {
         compose.onNodeWithTag("progress_completed").assertDoesNotExist()
         compose.runOnIdle { bRead.complete(emptyList()) }
         show("history_reported_unique").assertTextEquals("0 / 3")
-        compose.onNodeWithTag("member_screen_progress").performScrollToNode(hasText("No workout history yet"))
+        show("progress_history_empty").assertIsDisplayed()
     }
 
     @Test fun failedReadCanBeRetriedInVietnameseDarkTheme() {
@@ -126,7 +129,7 @@ class MemberProgressUiTest {
                 MemberProgressScreen("A", 4, {}, {}, source)
             }
         }
-        compose.onNodeWithText("Tiến độ tập luyện").assertIsDisplayed()
+        compose.onNodeWithText("Tiến độ").assertIsDisplayed()
         compose.onNodeWithTag("member_screen_progress").performScrollToNode(hasText("Thử lại"))
         compose.onNodeWithText("Thử lại").performClick()
         show("history_reported_unique").assertTextEquals("0 / 4")
@@ -154,7 +157,12 @@ class MemberProgressUiTest {
         }
         show("progress_activity_chart")
         compose.onNodeWithContentDescription("1 completed sessions", substring = true).assertExists()
-        show("history_attempt_attempt-ui").performClick()
+        val zone = TimeZone.getDefault()
+        val weekStart = calculateWeeklyGoal(3, emptyList(), now, zone).weekStartMillis
+        show("progress_activity_week_$weekStart").performClick().assertIsSelected()
+        show("progress_activity_day_${PlanDates.date(now, zone.id)}").performClick().assertIsSelected()
+        show("history_attempt_attempt-ui").assertExists()
+        show("progress_day_attempt_attempt-ui").performClick()
         compose.onNodeWithTag("progress_attempt_detail").assertIsDisplayed()
         compose.onNodeWithText("Done").assertIsDisplayed()
         compose.onNodeWithText("Not done").assertIsDisplayed()

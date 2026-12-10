@@ -74,8 +74,8 @@ class PersonalPlanFirebaseUiTest {
             compose.onNodeWithTag("member_screen_home").performScrollToNode(hasTestTag("personal_today_start"))
             compose.onNodeWithTag("personal_today_start").performClick()
             val runtime=edited.runtimeSessionId(edited.sessions.first())
-            compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("hero_personal-workout-$runtime"))
-            compose.onNodeWithTag("hero_personal-workout-$runtime").assertExists()
+            compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("workout_session_personal-workout-$runtime"))
+            compose.onNodeWithTag("workout_session_personal-workout-$runtime").assertExists()
             compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("workout_start"))
             compose.onNodeWithTag("workout_start").performClick()
             edited.sessions.first().exerciseIds.forEach { id -> compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("mark_$id")); compose.onNodeWithTag("mark_$id").assertExists() }

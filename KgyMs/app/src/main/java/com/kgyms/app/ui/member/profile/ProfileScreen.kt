@@ -77,7 +77,9 @@ fun ProfileScreen(
                 }
             }
             item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                val p = LocalProfilePalette.current
+                Surface(color = p.tint, shape = RoundedCornerShape(20.dp)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     ProfileAvatar(
                         avatarUri = avatarUri,
                         initials = profile.initials,
@@ -86,9 +88,10 @@ fun ProfileScreen(
                         onClick = { onAction(ProfileAction.EditProfile) },
                     )
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(profile.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text(profile.email, color = LocalProfilePalette.current.muted, fontSize = 14.sp)
+                        Text(profile.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(profile.email, color = p.muted, style = MaterialTheme.typography.bodySmall)
                     }
+                }
                 }
             }
             if (profile.isRealAccount) item(key = "account_details") { BodySummary(profile) }
@@ -154,8 +157,8 @@ private fun BodySummary(profile: ProfileUiData) {
                 profileText("Chiều cao", "Height") to profile.height,
             ).forEach { (label, value) ->
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(value, fontWeight = FontWeight.Bold, fontSize = 16.sp, textAlign = TextAlign.Center)
-                    Text(label, color = muted, fontSize = 12.sp)
+                    Text(value, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                    Text(label, color = muted, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -206,7 +209,7 @@ private fun MembershipHighlight(state: MembershipUiState?, summary: String, onCl
 @Composable
 private fun ProfileScreenPreview() {
     KgyMsTheme {
-        ProfileAppearance(dark = true, language = "en") {
+        MemberShellAppearance(dark = true, language = "en") {
             ProfileScreen(onAction = {})
         }
     }

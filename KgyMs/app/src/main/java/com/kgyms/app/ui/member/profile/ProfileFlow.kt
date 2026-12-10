@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.kgyms.app.ui.member.LocalMemberPreferences
+import com.kgyms.app.ui.member.PreserveMemberServiceAppearance
 import com.kgyms.app.ui.member.LocalMemberAvatar
 import com.kgyms.app.ui.member.rememberMemberAvatarState
 import com.kgyms.app.data.model.EmptyProfile
@@ -133,7 +134,7 @@ private fun ProfileFlowContent(
     }
     BackHandler(enabled = '|' in stack) { if (!savingEmail && !savingGoals && account?.saving != true) back() }
 
-    ProfileAppearance(dark, language) {
+    MemberShellAppearance(dark, language) {
         val signedOut = profileText("Bạn chưa đăng nhập.", "You are signed out.")
         val savedProfile = profileText("Đã cập nhật hồ sơ trong phiên này. Chưa lưu vào cơ sở dữ liệu.", "Profile updated for this session. Nothing was saved to a database.")
         val savedGoals = profileText("Đã lưu mục tiêu trong phiên này.", "Goals saved for this session.")
@@ -192,10 +193,16 @@ private fun ProfileFlowContent(
                             }
                         },
                     )
-                    ProfileDestination.TrainerSchedule -> if (trainerModel != null) TrainerScheduleScreen(trainerUid, trainerModel, back)
-                    ProfileDestination.Membership -> if (membershipScreen != null) membershipScreen(profile, back)
-                    else MemberMembershipRoute(membershipModel, membershipState, back, onPackageCheckout)
-                    ProfileDestination.MembershipCards -> MemberMembershipRoute(membershipModel, membershipState, back, null, ownedOnly = true)
+                    ProfileDestination.TrainerSchedule -> PreserveMemberServiceAppearance {
+                        if (trainerModel != null) TrainerScheduleScreen(trainerUid, trainerModel, back)
+                    }
+                    ProfileDestination.Membership -> PreserveMemberServiceAppearance {
+                        if (membershipScreen != null) membershipScreen(profile, back)
+                        else MemberMembershipRoute(membershipModel, membershipState, back, onPackageCheckout)
+                    }
+                    ProfileDestination.MembershipCards -> PreserveMemberServiceAppearance {
+                        MemberMembershipRoute(membershipModel, membershipState, back, null, ownedOnly = true)
+                    }
                     ProfileDestination.Edit -> EditProfileScreen(
                         profile = profile,
                         phone = account?.user?.phone ?: phone,

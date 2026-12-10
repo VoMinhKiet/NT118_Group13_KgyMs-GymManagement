@@ -1,6 +1,8 @@
 package com.kgyms.app.ui.member.profile
 
 import com.kgyms.app.ui.member.MemberButton as Button
+import com.kgyms.app.ui.member.LocalMemberVisualTheme
+import com.kgyms.app.ui.member.workout.WorkoutHeader
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -113,7 +115,8 @@ internal fun ProfilePage(title: String, onBack: () -> Unit, content: @Composable
     val p = LocalProfilePalette.current
     Scaffold(containerColor = p.background, contentColor = p.text) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Row(
+            if (LocalMemberVisualTheme.current) WorkoutHeader(title, onBack, "profile_back")
+            else Row(
                 Modifier.fillMaxWidth().padding(start = 8.dp, end = 24.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -167,10 +170,13 @@ internal fun ProfileGroup(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-internal fun ProfileSettingRow(title: String, detail: String? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun ProfileSettingRow(title: String, detail: String? = null, modifier: Modifier = Modifier,
+    leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
     val p = LocalProfilePalette.current
     Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), color = p.card, contentColor = p.text) {
-        Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (leadingIcon != null) androidx.compose.material3.Icon(leadingIcon, null, Modifier.size(20.dp), tint = p.accent)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 if (detail != null) Text(detail, color = p.muted, fontSize = 13.sp)

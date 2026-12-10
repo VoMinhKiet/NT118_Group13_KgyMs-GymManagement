@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 
-/** Hồng đậm → hồng nhạt ở giao diện sáng. */
+/** Existing style for shared callers outside the scoped Member theme. */
 internal val MemberPinkGradient = listOf(Color(0xFFC2185B), Color(0xFFF06292))
 
 @Composable
@@ -24,8 +24,13 @@ internal fun isMemberLightTheme(): Boolean = MaterialTheme.colorScheme.backgroun
 
 /** Nền nhấn: chuyển màu hồng ở giao diện sáng, một màu chính ở giao diện tối. */
 @Composable
-internal fun memberAccentBrush(): Brush = if (isMemberLightTheme()) Brush.horizontalGradient(MemberPinkGradient)
-    else Brush.horizontalGradient(listOf(Color(0xFF5B3FA0), Color(0xFF3A2A66)))
+internal fun memberAccentBrush(): Brush = when {
+    LocalMemberVisualTheme.current -> androidx.compose.ui.graphics.SolidColor(
+        if (isMemberLightTheme()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+    )
+    isMemberLightTheme() -> Brush.horizontalGradient(MemberPinkGradient)
+    else -> Brush.horizontalGradient(listOf(Color(0xFF5B3FA0), Color(0xFF3A2A66)))
+}
 
 /**
  * Nút chính của phía hội viên. Giao diện sáng tô hồng đậm dần sang nhạt; nút có màu riêng
@@ -42,7 +47,7 @@ internal fun MemberButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     val primary = MaterialTheme.colorScheme.primary
-    val gradient = enabled && isMemberLightTheme() && (colors == null || colors.containerColor == primary)
+    val gradient = !LocalMemberVisualTheme.current && enabled && isMemberLightTheme() && (colors == null || colors.containerColor == primary)
     Button(
         onClick = onClick,
         modifier = if (gradient) modifier.minimumInteractiveComponentSize().clip(shape)

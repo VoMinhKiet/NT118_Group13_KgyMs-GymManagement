@@ -1,7 +1,6 @@
 package com.kgyms.app.ui.member.home
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -11,10 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -33,9 +28,9 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 import com.kgyms.app.data.model.HomeActivityDay
-import com.kgyms.app.data.model.HomeMeal
 import com.kgyms.app.data.model.HomeWeeklyGoal
-import com.kgyms.app.data.model.HomeWorkout
+import com.kgyms.app.ui.member.recommendation.WeeklyAchievement
+import com.kgyms.app.ui.member.workout.exerciseSuccessInk
 import com.kgyms.app.data.model.MemberHomeUiData
 
 private val homeShape = RoundedCornerShape(24.dp)
@@ -45,12 +40,12 @@ internal fun HomeHeader(home: MemberHomeUiData, onProfile: () -> Unit, onNotific
     val p = LocalProfilePalette.current
     val avatar = LocalMemberAvatar.current
     val profileLabel = tr("Mở hồ sơ", "Open Profile")
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(home.greeting, color = p.muted, style = MaterialTheme.typography.bodyMedium)
-                Text(avatar?.name ?: home.memberName, color = p.text, style = MaterialTheme.typography.titleLarge)
+                Text(avatar?.name ?: home.memberName, color = p.text, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             }
             IconButton(onClick = onNotifications, modifier = Modifier.size(48.dp).testTag("home_notifications")) {
                 Box {
@@ -67,10 +62,6 @@ internal fun HomeHeader(home: MemberHomeUiData, onProfile: () -> Unit, onNotific
                 ProfileAvatar(home.avatarUri, home.initials, Modifier.fillMaxSize())
             }
         }
-        // Keep the header's vertical footprint after removing the sample-data label.
-        Spacer(Modifier.height(with(LocalDensity.current) {
-            MaterialTheme.typography.labelSmall.lineHeight.toDp()
-        }))
     }
 }
 
@@ -82,8 +73,10 @@ internal fun WeeklyGoalCard(goal: HomeWeeklyGoal, days: List<HomeActivityDay> = 
         val format = SimpleDateFormat("dd/MM", if (language == "vi") Locale.forLanguageTag("vi-VN") else Locale.ENGLISH)
         "${format.format(Date(goal.weekStartMillis))} – ${format.format(Date(goal.weekEndMillis))}"
     }
-    val goalDescription = tr("${goal.completed} trên ${goal.target} buổi hoàn thành tuần này",
-        "${goal.completed} of ${goal.target} workouts completed this week")
+    val achievement = WeeklyAchievement(goal.completed, goal.target)
+    val standaloneCount = achievement.exceeded > 0 || goal.target == 0
+    val goalDescription = if (standaloneCount) tr("${goal.completed} buổi hoàn thành tuần này", "${goal.completed} workouts completed this week")
+        else tr("${goal.completed} trên ${goal.target} buổi hoàn thành tuần này", "${goal.completed} of ${goal.target} workouts completed this week")
     Surface(shape = homeShape, color = p.card, border = BorderStroke(1.dp, p.border)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -95,13 +88,18 @@ internal fun WeeklyGoalCard(goal: HomeWeeklyGoal, days: List<HomeActivityDay> = 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f).semantics { contentDescription = goalDescription }) {
-                    Text("${goal.completed} / ${goal.target}", color = p.text, style = MaterialTheme.typography.headlineSmall)
+                    Text(if (standaloneCount) "${goal.completed}" else "${goal.completed} / ${goal.target}",
+                        color = p.text, style = MaterialTheme.typography.headlineSmall)
                     Text(tr("buổi hoàn thành", "workouts completed"), color = p.muted, style = MaterialTheme.typography.bodySmall)
+                    if (achievement.exceeded > 0) {
+                        Text(tr("Mục tiêu tuần: ${goal.target} buổi", "Weekly target: ${goal.target} sessions"), color = p.muted)
+                        Text(tr("Vượt mục tiêu ${achievement.exceeded} buổi", "${achievement.exceeded} sessions above target"), color = exerciseSuccessInk())
+                    }
                 }
-                Box(Modifier.size(56.dp).testTag("home_weekly_goal"), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(progress = { goal.progress }, modifier = Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.secondary, trackColor = p.border, strokeWidth = 5.dp)
-                    Text("${(goal.progress * 100).roundToInt()}%", color = p.text, style = MaterialTheme.typography.labelLarge)
+                if (goal.target > 0) Box(Modifier.size(56.dp).testTag("home_weekly_goal"), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(progress = { achievement.progress }, modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.tertiary, trackColor = p.border, strokeWidth = 5.dp)
+                    Text("${(achievement.progress * 100).roundToInt()}%", color = p.text, style = MaterialTheme.typography.labelLarge)
                 }
             }
             if (days.isNotEmpty()) {
@@ -125,83 +123,18 @@ internal fun HomeQuickActions(onAction: (MemberHomeAction) -> Unit, onPT: () -> 
         HomeShortcut("pt", tr("HLV của tôi", "My PT"), R.drawable.home_icon_pt, null),
     )
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        shortcuts.forEachIndexed { index, shortcut ->
-            val tint = when (index) { 0 -> colors.primary; 1 -> colors.tertiary; else -> colors.secondary }
+        shortcuts.forEach { shortcut ->
+            val tint = colors.primary
             Surface(onClick = { shortcut.action?.let(onAction) ?: onPT() },
                 modifier = Modifier.weight(1f).fillMaxHeight().testTag("home_action_${shortcut.id}"),
                 color = p.card, shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.heightIn(min = 92.dp).padding(horizontal = 3.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(painterResource(shortcut.icon), null, tint = tint, modifier = Modifier.size(24.dp))
+                    Box(Modifier.size(36.dp).background(p.tint, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                        Icon(painterResource(shortcut.icon), null, tint = tint, modifier = Modifier.size(20.dp))
+                    }
                     Text(shortcut.label, color = p.text, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
                 }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun HomeSectionHeading(title: String, tag: String, onSeeAll: () -> Unit) {
-    val p = LocalProfilePalette.current
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, Modifier.weight(1f), color = p.text, style = MaterialTheme.typography.titleMedium)
-        TextButton(onClick = onSeeAll, modifier = Modifier.heightIn(min = 48.dp).testTag(tag),
-            contentPadding = PaddingValues(horizontal = 4.dp)) {
-            Text(tr("Xem tất cả", "See all"), style = MaterialTheme.typography.labelMedium)
-        }
-    }
-}
-
-@Composable
-internal fun WorkoutRecommendationCard(workout: HomeWorkout, onClick: () -> Unit) {
-    val p = LocalProfilePalette.current
-    Surface(onClick = onClick, shape = homeShape, color = p.card,
-        border = BorderStroke(1.dp, p.border),
-        modifier = Modifier.fillMaxWidth().testTag("home_workout_${workout.id}")) {
-        Column {
-            Box(Modifier.fillMaxWidth().height(164.dp)) {
-                Image(painterResource(workout.imageRes), null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize(), alignment = Alignment.Center)
-                Surface(modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
-                    color = Color(0xDD111723), shape = RoundedCornerShape(10.dp)) {
-                    Text(workout.category, Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        color = Color.White, style = MaterialTheme.typography.labelMedium)
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(workout.name, color = p.text, style = MaterialTheme.typography.titleMedium)
-                    Text("${workout.minutes} ${tr("phút", "min")} · ${workout.level}", color = p.muted,
-                        style = MaterialTheme.typography.bodySmall)
-                    Text(tr("Xem buổi tập", "View workout"), color = p.accent, style = MaterialTheme.typography.labelLarge)
-                }
-                Surface(color = MaterialTheme.colorScheme.primary, shape = CircleShape, modifier = Modifier.size(44.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(painterResource(R.drawable.home_icon_arrow), null,
-                            tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun MealRecommendationCard(meal: HomeMeal, onClick: () -> Unit) {
-    val p = LocalProfilePalette.current
-    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = p.card,
-        border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth().testTag("home_meal_${meal.id}")) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Image(painterResource(meal.imageRes), null, contentScale = ContentScale.Crop,
-                modifier = Modifier.size(68.dp).clip(RoundedCornerShape(14.dp)))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(meal.mealType, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelMedium)
-                Text(meal.name, color = p.text, style = MaterialTheme.typography.titleSmall)
-                Text("${meal.calories} kcal · ${meal.proteinGrams} g ${tr("đạm", "protein")}",
-                    color = p.muted, style = MaterialTheme.typography.bodySmall)
             }
         }
     }

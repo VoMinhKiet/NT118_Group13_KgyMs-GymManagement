@@ -47,7 +47,7 @@ class WorkoutHistoryUiTest {
         CompositionLocalProvider(LocalMemberAccount provides account,LocalWorkoutHistory provides history,LocalPersonalPlans provides plans){MemberApp()}
     }
     private fun click(tag:String){compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag(tag));compose.onNodeWithTag(tag).performClick()}
-    private fun closeFinish(){compose.onNode(hasText("Đã hiểu") or hasText("Got it")).performClick()}
+    private fun closeFinish(){compose.onNodeWithTag("workout_close_result").performClick()}
     private fun noTechnicalLabels() {
         listOf("Firebase","đồng bộ","sync","remote","revision","Phòng gym đã xác nhận","Buổi tự ghi nhận").forEach { text ->
             compose.onAllNodes(hasText(text,substring=true,ignoreCase=true)).assertCountEquals(0)
@@ -57,13 +57,22 @@ class WorkoutHistoryUiTest {
         val history=WorkoutHistoryState(WorkoutHistoryRepository(uid,LocalWorkoutHistoryStore(context,uid)));history.load()
         val plans=PersonalPlanState(MemoryPersonalPlanRepository(uid));plans.load();assertTrue(plans.save(plan(1),catalog,now))
         compose.setContent{Host(history,plans)}
-        compose.onNodeWithTag("member_screen_home").performScrollToNode(hasTestTag("personal_today_start"));compose.onNodeWithTag("personal_today_start").performClick()
-        click("workout_start");compose.waitUntil(5_000){history.archive.drafts.isNotEmpty()}
-        val firstExercise=plans.active!!.sessions.first().exerciseIds.first();click("mark_$firstExercise")
+        val todaySession = checkNotNull(plans.active).sessions.first()
+        compose.onNodeWithTag("member_tab_plan").performClick()
+        click("personal_session_${todaySession.id}")
+        compose.waitUntil(5_000) { history.archive.drafts.isNotEmpty() }
+        val firstExercise = todaySession.exerciseIds.first()
+        click("mark_$firstExercise")
         compose.waitUntil(5_000){history.archive.drafts.values.first().performed.contains(firstExercise)}
-        click("workout_start");compose.waitUntil(5_000){history.archive.attempts.size==1};closeFinish()
+        click("workout_start");compose.onNodeWithTag("workout_confirm_finish").performClick()
+        compose.waitUntil(5_000){history.archive.attempts.size==1}
+        compose.onNodeWithTag("workout_open_progress").performClick()
+        compose.onNodeWithTag("member_screen_progress").performScrollToNode(hasTestTag("history_reported_unique"))
+        compose.onNodeWithTag("history_reported_unique").assertTextEquals("1 / 1")
         assertEquals(AttemptState.LocalPending,history.archive.state(history.archive.attempts.single()))
+        compose.onNodeWithTag("member_tab_plan").performClick()
         click("workout_start");compose.waitUntil(5_000){history.archive.drafts.isNotEmpty()};click("workout_start")
+        compose.onNodeWithTag("workout_confirm_finish").performClick()
         compose.waitUntil(5_000){history.archive.attempts.size==2};closeFinish()
         compose.onNodeWithTag("member_tab_home").performClick()
         compose.onNodeWithTag("member_screen_home").performScrollToNode(hasTestTag("history_reported_unique"))
@@ -77,6 +86,7 @@ class WorkoutHistoryUiTest {
         val original=plans.active!!;assertTrue(plans.saveExercises(original,original.sessions.first().id,listOf("bridge"),ExerciseEditScope.Session,catalog,original.id))
         compose.onNodeWithTag("member_tab_home").performClick();compose.onNodeWithTag("member_screen_home").performScrollToNode(hasTestTag("personal_today_start"));compose.onNodeWithTag("personal_today_start").performClick()
         click("workout_start");compose.waitUntil(5_000){history.archive.drafts.isNotEmpty()};click("workout_start")
+        compose.onNodeWithTag("workout_confirm_finish").performClick()
         compose.waitUntil(5_000){history.archive.attempts.size==3};closeFinish()
         assertEquals(1,history.archive.attempts.map{it.logicalSessionId}.distinct().size)
         assertEquals(2,history.archive.attempts.map{it.planVersionId}.distinct().size)

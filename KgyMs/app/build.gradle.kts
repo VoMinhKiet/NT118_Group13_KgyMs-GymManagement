@@ -30,6 +30,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("boolean", "BOB_CHAT_ENABLED", "true")
 
         testInstrumentationRunner = if (memberIntegrationEmulatorTests) {
             "com.kgyms.app.integration.MemberEmulatorRunner"
@@ -44,12 +45,15 @@ android {
             applicationIdSuffix = ".personalplanemu"
             versionNameSuffix = "-personal-plan-emulator"
             matchingFallbacks += listOf("debug")
+            // Gemini is a cloud service and has no local endpoint in these fixtures.
+            buildConfigField("boolean", "BOB_CHAT_ENABLED", "false")
         }
         create("memberIntegrationEmulator") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".memberintegrationemu"
             versionNameSuffix = "-member-integration-emulator"
             matchingFallbacks += listOf("debug")
+            buildConfigField("boolean", "BOB_CHAT_ENABLED", "false")
         }
         release {
             optimization {

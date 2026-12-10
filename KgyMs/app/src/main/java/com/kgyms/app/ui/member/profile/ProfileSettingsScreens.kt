@@ -1,6 +1,13 @@
 package com.kgyms.app.ui.member.profile
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -24,22 +31,23 @@ internal fun SettingsScreen(dark: Boolean, language: String, onBack: () -> Unit,
         ProfileGroup {
             ProfileSettingRow(
                 profileText("Giao diện & ngôn ngữ", "Theme & Language"),
-                (if (dark) profileText("Tối", "Dark") else profileText("Sáng", "Light")) + " • " + if (language == "vi") "Tiếng Việt" else "English",
+                detail = (if (dark) profileText("Tối", "Dark") else profileText("Sáng", "Light")) + " • " + if (language == "vi") "Tiếng Việt" else "English",
+                leadingIcon = Icons.Filled.Settings,
             ) { onNavigate(ProfileDestination.Appearance) }
             ProfileDivider()
-            ProfileSettingRow(profileText("Thông báo", "Notifications")) { onNavigate(ProfileDestination.Notifications) }
+            ProfileSettingRow(profileText("Thông báo", "Notifications"), leadingIcon = Icons.Filled.Notifications) { onNavigate(ProfileDestination.Notifications) }
         }
         ProfileSectionTitle(profileText("Bảo mật", "Security"))
         ProfileGroup {
-            ProfileSettingRow(profileText("Mật khẩu", "Password")) { onNavigate(ProfileDestination.Password) }
+            ProfileSettingRow(profileText("Mật khẩu", "Password"), leadingIcon = Icons.Filled.Lock) { onNavigate(ProfileDestination.Password) }
             ProfileDivider()
-            ProfileSettingRow(profileText("Quyền riêng tư", "Privacy")) { onNavigate(ProfileDestination.Privacy) }
+            ProfileSettingRow(profileText("Quyền riêng tư", "Privacy"), leadingIcon = Icons.Filled.Info) { onNavigate(ProfileDestination.Privacy) }
         }
         ProfileSectionTitle(profileText("Tài khoản", "Account"))
         ProfileGroup {
-            ProfileSettingRow(profileText("Thẻ hội viên", "Membership cards")) { onNavigate(ProfileDestination.MembershipCards) }
+            ProfileSettingRow(profileText("Thẻ hội viên", "Membership cards"), leadingIcon = Icons.Filled.AccountCircle) { onNavigate(ProfileDestination.MembershipCards) }
             ProfileDivider()
-            ProfileSettingRow(profileText("Xóa tài khoản", "Delete account")) { onDeleteAccount() }
+            ProfileSettingRow(profileText("Xóa tài khoản", "Delete account"), leadingIcon = Icons.Filled.Delete) { onDeleteAccount() }
         }
     }
 }
@@ -145,14 +153,12 @@ internal fun ThemeLanguageScreen(dark: Boolean, language: String, onBack: () -> 
             ProfileChoice(profileText("Tiếng Việt", "Vietnamese"), draftLanguage == "vi", { draftLanguage = "vi" }, Modifier.weight(1f).testTag("language_vi"))
             ProfileChoice(profileText("Tiếng Anh", "English"), draftLanguage == "en", { draftLanguage = "en" }, Modifier.weight(1f).testTag("language_en"))
         }
-        ProfileAppearance(draftDark, draftLanguage) {
+        MemberShellAppearance(draftDark, draftLanguage) {
             ProfileCard {
-                Text(profileText("XEM TRƯỚC", "PREVIEW"), color = LocalProfilePalette.current.muted)
-                ProfileHeading(if (draftDark) profileText("Tối", "Dark") else profileText("Sáng", "Light"))
-                Text(if (draftDark) profileText("Xám đậm • Tím", "Dark gray • Purple") else profileText("Xám nhạt • Trắng • Tím", "Light gray • White • Purple"))
-                Text(profileText("Hồ sơ của bạn", "Your profile"))
+                ProfileHeading(profileText("Xem trước", "Preview"))
+                Text(profileText("Hồ sơ của bạn", "Your profile"), style = MaterialTheme.typography.bodyMedium)
                 Surface(
-                    color = LocalProfilePalette.current.accent,
+                    color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),

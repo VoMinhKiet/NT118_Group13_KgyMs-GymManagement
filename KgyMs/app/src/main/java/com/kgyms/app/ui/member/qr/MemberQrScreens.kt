@@ -10,6 +10,9 @@ import android.provider.Settings
 import android.widget.Toast
 import com.kgyms.app.viewmodel.qr.CheckInAccess
 import com.kgyms.app.ui.member.isMemberLightTheme
+import com.kgyms.app.ui.member.DashboardDarkPalette
+import com.kgyms.app.ui.member.MemberDarkSuccess
+import com.kgyms.app.ui.member.PreserveMemberServiceAppearance
 import com.kgyms.app.ui.member.memberAccentBrush
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.graphics.Brush
@@ -109,13 +112,15 @@ internal fun MemberQrScreen(
             onBuyDayPass = { preselect = SpecialPackages.DAY_PASS; pageName = QrPage.Payment.name },
             onViewPackages = { preselect = null; pageName = QrPage.Payment.name }
         )
-        QrPage.Payment -> QrPaymentScreen(
-            preselectPackageId = preselect,
-            onPreselectHandled = { preselect = null },
-            ticketId = ticket,
-            onTicketHandled = { ticket = null },
-            onBack = { pageName = QrPage.Hub.name }
-        )
+        QrPage.Payment -> PreserveMemberServiceAppearance {
+            QrPaymentScreen(
+                preselectPackageId = preselect,
+                onPreselectHandled = { preselect = null },
+                ticketId = ticket,
+                onTicketHandled = { ticket = null },
+                onBack = { pageName = QrPage.Hub.name }
+            )
+        }
     }
 }
 
@@ -164,12 +169,14 @@ private fun QrCard(
 @Composable
 private fun QrPrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, loading: Boolean = false) {
     val p = LocalProfilePalette.current
+    val dark = p === DashboardDarkPalette
+    val buttonContent = if (dark) MaterialTheme.colorScheme.onPrimary else Color.White
     Button(
         onClick = onClick, enabled = enabled && !loading,
-        colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = Color.White),
+        colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = buttonContent),
         shape = RoundedCornerShape(18.dp), modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)
     ) {
-        if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+        if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = if (dark) p.muted else Color.White, strokeWidth = 2.dp)
         else Text(text)
     }
 }
@@ -754,17 +761,23 @@ private fun PaymentDetail(
 }
 
 @Composable
-private fun successColor(): Color = if (isMemberLightTheme()) Color(0xFF1B7F4B) else Color(0xFF4CD28A)
+private fun successColor(): Color = when {
+    LocalProfilePalette.current === DashboardDarkPalette -> MemberDarkSuccess
+    isMemberLightTheme() -> Color(0xFF1B7F4B)
+    else -> Color(0xFF4CD28A)
+}
 
 @Composable
 private fun CheckBadge(size: Dp) {
     val color = successColor()
+    val palette = LocalProfilePalette.current
+    val mark = if (palette === DashboardDarkPalette) palette.background else Color.White
     Canvas(Modifier.size(size)) {
         val s = this.size.minDimension
         drawCircle(color)
         val stroke = s * 0.09f
-        drawLine(Color.White, Offset(s * 0.28f, s * 0.52f), Offset(s * 0.44f, s * 0.68f), stroke, StrokeCap.Round)
-        drawLine(Color.White, Offset(s * 0.44f, s * 0.68f), Offset(s * 0.73f, s * 0.36f), stroke, StrokeCap.Round)
+        drawLine(mark, Offset(s * 0.28f, s * 0.52f), Offset(s * 0.44f, s * 0.68f), stroke, StrokeCap.Round)
+        drawLine(mark, Offset(s * 0.44f, s * 0.68f), Offset(s * 0.73f, s * 0.36f), stroke, StrokeCap.Round)
     }
 }
 
