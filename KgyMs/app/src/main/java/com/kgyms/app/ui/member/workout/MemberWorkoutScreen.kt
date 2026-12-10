@@ -666,6 +666,7 @@ private fun MemberWorkoutContent(
                                 onStartToday = startToday,
                                 now = clock,
                                 onExercise = { navigate("exercise:$it") },
+                                onProgress = onProgress,
                             ) {
                                 PlanShortcuts(
                                     onWorkouts = { navigate("hub") },

@@ -279,9 +279,10 @@ internal fun PersonalPlanOverview(
     onStartToday: ((String) -> Unit)? = null,
     now: Long = System.currentTimeMillis(),
     onExercise: ((String) -> Unit)? = null,
+    onProgress: (() -> Unit)? = null,
     shortcuts: @Composable () -> Unit = {},
 ) {
-    PlanAppearance { PersonalPlanOverviewContent(onCreate, onOpen, onStartToday, now, onExercise, shortcuts) }
+    PlanAppearance { PersonalPlanOverviewContent(onCreate, onOpen, onStartToday, now, onExercise, onProgress, shortcuts) }
 }
 
 @Composable
@@ -291,12 +292,14 @@ private fun PersonalPlanOverviewContent(
     onStartToday: ((String) -> Unit)?,
     now: Long,
     onExercise: ((String) -> Unit)?,
+    onProgress: (() -> Unit)?,
     shortcuts: @Composable () -> Unit,
 ) {
     val state = LocalPersonalPlans.current
     if (state == null) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             PlanTitle()
+            PlanProgressLink(onProgress)
             shortcuts()
         }
         return
@@ -317,11 +320,13 @@ private fun PersonalPlanOverviewContent(
                 PlanTitle()
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(tr("Đang tải lịch tập…", "Loading your plan…"), color = palette.muted, style = MaterialTheme.typography.bodySmall)
+                PlanProgressLink(onProgress)
             }
             state.failed -> WorkoutPanel {
                 PlanTitle()
                 Text(tr("Không thể tải lịch tập.", "Could not load your plans."), color = palette.danger)
                 TextButton(onClick = { scope.launch { state.load() } }) { Text(tr("Thử lại", "Retry")) }
+                PlanProgressLink(onProgress)
             }
             else -> {
                 if (state.saveNotice) {
@@ -356,6 +361,7 @@ private fun PersonalPlanOverviewContent(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("personal_create"),
                         ) { Text(tr("Tạo lịch tập", "Create my plan")) }
                     }
+                    PlanProgressLink(onProgress)
                     shortcuts()
                 } else {
                     val plan = state.archive.plans.firstOrNull { it.id == selected } ?: state.active ?: state.archive.plans.lastOrNull()
@@ -370,6 +376,7 @@ private fun PersonalPlanOverviewContent(
                                 expectedActive = state.archive.activeId
                             },
                             onExercise = onExercise,
+                            onProgress = onProgress,
                             shortcuts = shortcuts,
                         )
                         if (state.repository is SyncedPersonalPlanRepository && plan.id != state.active?.id) {

@@ -50,7 +50,7 @@ import com.kgyms.app.ui.member.bot.BobChatScreen
 import com.kgyms.app.ui.member.home.MemberHomeAction
 import com.kgyms.app.ui.member.home.MemberHomeScreen
 import com.kgyms.app.ui.member.qr.MemberQrScreen
-import com.kgyms.app.ui.member.nutrition.NutritionScreen
+import com.kgyms.app.ui.member.nutrition.MemberNutritionTab
 import com.kgyms.app.ui.member.nutrition.NutritionRecipeScreen
 import com.kgyms.app.ui.member.nutrition.LocalNutritionRepository
 import com.kgyms.app.ui.member.nutrition.rememberNutritionRepository
@@ -62,14 +62,14 @@ import com.kgyms.app.ui.member.plan.PlanAppearance
 import com.kgyms.app.ui.member.progress.LocalWorkoutHistory
 import com.kgyms.app.ui.member.progress.rememberWorkoutHistoryState
 
-private enum class MemberTab { Home, Plan, QR, Progress, Profile }
+private enum class MemberTab { Home, Plan, QR, Nutrition, Profile }
 
 @Composable
 private fun MemberTab.title(): String = when (this) {
     MemberTab.Home -> tr("Trang chủ", "Home")
     MemberTab.Plan -> tr("Kế hoạch", "Plan")
     MemberTab.QR -> tr("Quét mã", "Scan")
-    MemberTab.Progress -> tr("Tiến độ", "Progress")
+    MemberTab.Nutrition -> tr("Dinh dưỡng", "Nutrition")
     MemberTab.Profile -> tr("Hồ sơ", "Profile")
 }
 
@@ -113,7 +113,9 @@ private fun MemberShell(
     var planSetup by rememberSaveable { mutableStateOf(false) }
     val workoutState = rememberSaveableStateHolder()
     var planSection by rememberSaveable { mutableStateOf(MemberPlanSection.Overview.name) }
-    var nutritionFromPlan by rememberSaveable { mutableStateOf(false) }
+    var nutritionReturn by rememberSaveable { mutableStateOf(MemberTab.Home.name) }
+    var nutritionMenuRequest by rememberSaveable { mutableIntStateOf(0) }
+    var progressFromHome by rememberSaveable { mutableStateOf(false) }
     var selectedName by rememberSaveable { mutableStateOf(MemberTab.Home.name) }
     val selected = MemberTab.entries.firstOrNull { it.name == selectedName } ?: MemberTab.Home
     LaunchedEffect(selectedName) {
@@ -151,6 +153,25 @@ private fun MemberShell(
             select(MemberTab.QR)
         }
     }
+    val openNutrition: (MemberTab, Boolean) -> Unit = { origin, menu ->
+        nutritionReturn = origin.name
+        if (menu) nutritionMenuRequest++
+        select(MemberTab.Nutrition)
+    }
+    val closeNutrition: () -> Unit = {
+        select(if (nutritionReturn == MemberTab.Plan.name) MemberTab.Plan else MemberTab.Home)
+        nutritionReturn = MemberTab.Home.name
+    }
+    val openProgress: (Boolean) -> Unit = { fromHome ->
+        progressFromHome = fromHome
+        planSection = MemberPlanSection.Progress.name
+        select(MemberTab.Plan)
+    }
+    val closeProgress: () -> Unit = {
+        planSection = MemberPlanSection.Overview.name
+        if (progressFromHome) select(MemberTab.Home)
+        progressFromHome = false
+    }
     // ProfileFlow registers its deeper BackHandler after this parent handler.
     BackHandler(enabled = !showBobSheet && (selected != MemberTab.Home || homePackages != null || homeInbox || homeBooking || homeDiscovery.isNotEmpty())) {
         if (selected == MemberTab.Home) {
@@ -164,17 +185,25 @@ private fun MemberShell(
             homeInbox = false
             return@BackHandler
         }
-        if (selected == MemberTab.Plan && planSection != MemberPlanSection.Overview.name) {
-            if (planSection != MemberPlanSection.Nutrition.name || !nutritionFromPlan) {
+        when {
+            selected == MemberTab.Nutrition -> closeNutrition()
+            selected == MemberTab.Plan && planSection == MemberPlanSection.Progress.name -> closeProgress()
+            selected == MemberTab.Plan && planSection == MemberPlanSection.Workout.name -> {
                 workoutEntry = "plan"
                 workoutRequest++
+                planSection = MemberPlanSection.Overview.name
             }
-            planSection = MemberPlanSection.Overview.name
-        } else select(MemberTab.Home)
+            else -> select(MemberTab.Home)
+        }
     }
     val bar: @Composable () -> Unit = {
         MemberBottomBar(selected) { tab ->
             if (tab == MemberTab.Home) homeDiscovery = emptyList()
+            if (tab == MemberTab.Nutrition && selected != tab) nutritionReturn = MemberTab.Home.name
+            if (tab == MemberTab.Plan && selected == tab && planSection == MemberPlanSection.Progress.name) {
+                planSection = MemberPlanSection.Overview.name
+                progressFromHome = false
+            }
             select(tab)
         }
     }
@@ -232,13 +261,10 @@ private fun MemberShell(
                         val entry = homeDiscovery.last()
                         homeState.SaveableStateProvider("discovery:$entry") {
                             when {
-                                entry == "nutrition" -> NutritionScreen(
-                                    uid = LocalMemberAccount.current?.uid, onBack = closeDiscovery, onHome = closeDiscovery,
-                                )
                                 entry.startsWith("recipe:") -> NutritionRecipeScreen(
                                     mealId = entry.substringAfter("recipe:"),
                                     onBack = closeDiscovery,
-                                    onOpenMenu = { homeDiscovery = homeDiscovery + "nutrition" },
+                                    onOpenMenu = { openNutrition(MemberTab.Home, true) },
                                 )
                                 else -> MemberWorkoutScreen(
                                     entry = entry, request = 0, onOverview = closeDiscovery, onHome = closeDiscovery,
@@ -281,17 +307,35 @@ private fun MemberShell(
                                     planSection = MemberPlanSection.Workout.name; MemberTab.Plan
                                 }
                                 MemberHomeAction.WorkoutLibrary -> { homeDiscovery = listOf("library"); MemberTab.Home }
-                                MemberHomeAction.Nutrition -> { homeDiscovery = listOf("nutrition"); MemberTab.Home }
+                                MemberHomeAction.Nutrition -> { openNutrition(MemberTab.Home, false); MemberTab.Nutrition }
                                 is MemberHomeAction.OpenExerciseGuide -> { homeDiscovery = listOf("exercise:${action.exerciseId}"); MemberTab.Home }
                                 is MemberHomeAction.OpenMealRecipe -> { homeDiscovery = listOf("recipe:${action.mealId}"); MemberTab.Home }
-                                MemberHomeAction.Progress -> MemberTab.Progress
+                                MemberHomeAction.Progress -> { openProgress(true); MemberTab.Plan }
                             })
                         })
                     }
                 } else if (selected == MemberTab.Profile) {
                     profileContent(bar)
                 } else if (selected == MemberTab.Plan) {
-                    if (planSection != MemberPlanSection.Nutrition.name) {
+                    if (planSection == MemberPlanSection.Progress.name) {
+                        MemberProgressScreen(
+                            uid = LocalMemberAccount.current?.uid,
+                            weeklyTarget = checkNotNull(LocalMemberPreferences.current).weeklyTarget,
+                            onHome = { select(MemberTab.Home) },
+                            onBack = closeProgress,
+                            onPlan = {
+                                planSection = MemberPlanSection.Overview.name
+                                progressFromHome = false
+                                workoutEntry = "plan"
+                                workoutRequest++
+                            },
+                            onCreatePlan = {
+                                planSection = MemberPlanSection.Overview.name
+                                progressFromHome = false
+                                planSetup = true
+                            },
+                        )
+                    } else {
                         if (planSetup) workoutState.SaveableStateProvider("personal-setup") {
                             PersonalPlanSetupScreen(onBack = { planSetup = false }, onSaved = {
                                 workoutState.removeState("personal-setup")
@@ -301,48 +345,21 @@ private fun MemberShell(
                             MemberWorkoutScreen(workoutEntry, workoutRequest,
                                 onOverview = { select(MemberTab.Home) },
                                 onHome = { select(MemberTab.Home) },
-                                onNutrition = {
-                                    nutritionFromPlan = true
-                                    planSection = MemberPlanSection.Nutrition.name
-                                },
+                                onNutrition = { openNutrition(MemberTab.Plan, false) },
                                 onCreatePersonalPlan = { planSetup = true },
-                                onProgress = { select(MemberTab.Progress) },
+                                onProgress = { openProgress(false) },
                                 dataSource = com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource)
                         }
-                    } else workoutState.SaveableStateProvider("nutrition") {
-                        NutritionScreen(
-                            uid = LocalMemberAccount.current?.uid,
-                            onBack = {
-                                if (!nutritionFromPlan) {
-                                    workoutEntry = "plan"
-                                    workoutRequest++
-                                }
-                                planSection = MemberPlanSection.Overview.name
-                            },
-                            onHome = { select(MemberTab.Home) },
-                        )
                     }
                 } else if (selected == MemberTab.QR) {
                     MemberQrScreen(onHome = { select(MemberTab.Home) }, openPackageId = qrPackage, onPackageOpened = { qrPackage = null },
                         openTicketId = paidFromPush, onTicketOpened = PaymentDeepLink::consume)
                 } else {
-                    MemberProgressScreen(
+                    MemberNutritionTab(
                         uid = LocalMemberAccount.current?.uid,
-                        weeklyTarget = checkNotNull(LocalMemberPreferences.current).weeklyTarget,
-                        onHome = { select(MemberTab.Home) },
-                        onPlan = {
-                            planSetup = false
-                            planSection = MemberPlanSection.Workout.name
-                            workoutEntry = "plan"
-                            workoutRequest++
-                            select(MemberTab.Plan)
-                        },
-                        onCreatePlan = {
-                            planSection = MemberPlanSection.Workout.name
-                            workoutEntry = "plan"
-                            planSetup = true
-                            select(MemberTab.Plan)
-                        },
+                        menuRequest = nutritionMenuRequest,
+                        onBack = closeNutrition,
+                        onHome = { homeDiscovery = emptyList(); select(MemberTab.Home) },
                     )
                 }
             }
@@ -453,9 +470,12 @@ private fun MemberTab.icon(): ImageVector =
                     moveTo(16f, 8f); lineTo(16f, 16f)
                     moveTo(18.5f, 10f); lineTo(18.5f, 14f)
                 }
-                MemberTab.Progress -> {
-                    moveTo(3f, 3f); lineTo(3f, 21f); lineTo(22f, 21f)
-                    moveTo(6f, 17f); lineTo(11f, 11f); lineTo(15f, 14f); lineTo(21f, 5f)
+                MemberTab.Nutrition -> {
+                    moveTo(5f, 3f); lineTo(5f, 9f); curveTo(5f, 11f, 6f, 12f, 8f, 12f)
+                    curveTo(10f, 12f, 11f, 11f, 11f, 9f); lineTo(11f, 3f)
+                    moveTo(8f, 3f); lineTo(8f, 21f)
+                    moveTo(19f, 21f); lineTo(19f, 3f)
+                    curveTo(16f, 4f, 14f, 8f, 14f, 13f); lineTo(19f, 13f)
                 }
                 MemberTab.Profile -> {
                     moveTo(8f, 7f); curveTo(8f, 1f, 16f, 1f, 16f, 7f)

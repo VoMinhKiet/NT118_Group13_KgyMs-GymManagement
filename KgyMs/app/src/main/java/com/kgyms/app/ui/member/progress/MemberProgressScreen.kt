@@ -19,6 +19,7 @@ import com.kgyms.app.data.repository.MemberWorkoutHistorySource
 import com.kgyms.app.data.repository.UnconnectedWorkoutHistory
 import com.kgyms.app.ui.member.MemberDashboardAppearance
 import com.kgyms.app.ui.member.plan.LocalPersonalPlans
+import com.kgyms.app.ui.member.workout.WorkoutHeader
 import com.kgyms.app.ui.member.profile.LocalProfileLanguage
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.ProfileCard
@@ -41,6 +42,7 @@ internal fun MemberProgressScreen(
     onPlan: () -> Unit,
     historySource: MemberWorkoutHistorySource = UnconnectedWorkoutHistory,
     onCreatePlan: () -> Unit = onPlan,
+    onBack: (() -> Unit)? = null,
 ) {
     key(uid) {
         val shared = LocalWorkoutHistory.current?.takeIf { it.uid == uid && historySource === UnconnectedWorkoutHistory }
@@ -108,7 +110,11 @@ internal fun MemberProgressScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            if (onBack != null) {
+                                Box(Modifier.weight(1f)) {
+                                    WorkoutHeader(tr("Tiến độ", "Progress"), onBack, "progress_back")
+                                }
+                            } else Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     tr("Tiến độ", "Progress"),
                                     style = MaterialTheme.typography.headlineSmall,

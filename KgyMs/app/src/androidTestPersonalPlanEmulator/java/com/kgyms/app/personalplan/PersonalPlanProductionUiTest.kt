@@ -81,7 +81,9 @@ class PersonalPlanProductionUiTest {
         val id=saved.runtimeSessionId(saved.sessions.first())
         compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("workout_session_personal-workout-$id"))
         compose.onNodeWithTag("workout_session_personal-workout-$id").assertExists()
-        compose.onNodeWithTag("member_tab_progress").performClick()
+        compose.onNodeWithTag("member_tab_home").performClick()
+        compose.onNodeWithTag("member_screen_home").performScrollToNode(hasTestTag("home_action_progress"))
+        compose.onNodeWithTag("home_action_progress").performClick()
         compose.onNodeWithTag("progress_completed").assertDoesNotExist()
     }
     @Test fun differentDevicePlanChoiceStillRequiresExplicitSelectionWithoutTechnicalLabels()=runBlocking<Unit> {

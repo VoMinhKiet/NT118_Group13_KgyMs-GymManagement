@@ -90,7 +90,12 @@ class MemberHomeIntegrationTest {
         listOf("home_action_workouts", "home_action_nutrition", "home_workouts_all", "home_meals_all").forEach { tag ->
             homeItem(tag)
             compose.onNodeWithTag(tag).performClick()
-            compose.onNodeWithTag(if (tag == "home_action_workouts") "member_tab_plan" else "member_tab_home").assertIsSelected()
+            val expectedTab = when (tag) {
+                "home_action_workouts" -> "plan"
+                "home_action_nutrition", "home_meals_all" -> "nutrition"
+                else -> "home"
+            }
+            compose.onNodeWithTag("member_tab_$expectedTab").assertIsSelected()
             if (tag.contains("nutrition") || tag.contains("meals")) {
                 compose.onNode(hasText("Please sign in to save a personal meal plan.") or
                     hasText("Bạn cần đăng nhập để lưu thực đơn cá nhân.")).assertIsDisplayed()

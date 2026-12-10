@@ -117,7 +117,8 @@ class PersonalPlanUiTest {
         compose.onNodeWithTag("workout_back").performClick()
         workoutItem("workout_plan")
         compose.onNodeWithTag("workout_plan").assertIsSelected()
-        compose.onNodeWithTag("member_tab_progress").performClick()
+        compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("plan_open_progress"))
+        compose.onNodeWithTag("plan_open_progress").performClick()
         compose.onNodeWithTag("progress_completed").assertDoesNotExist()
     }
 

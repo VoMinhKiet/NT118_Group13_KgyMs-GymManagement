@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -82,6 +83,7 @@ internal fun PlanBoard(
     onEdit: (PersonalPlanSession) -> Unit,
     historyPreview: WorkoutHistoryArchive? = null,
     onExercise: ((String) -> Unit)? = null,
+    onProgress: (() -> Unit)? = null,
     shortcuts: @Composable () -> Unit = {},
 ) {
     val palette = LocalProfilePalette.current
@@ -253,15 +255,15 @@ internal fun PlanBoard(
             }
         }
         if (sessions.isNotEmpty() && history != null && state?.let { !it.loading && !it.failed } != false) {
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Column(planProgressModifier(onProgress), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(tr("Tiến độ tuần", "Weekly progress"), style = MaterialTheme.typography.labelLarge)
+                    Text(tr("Tiến độ tuần", "Weekly progress") + if (onProgress != null) "  ›" else "", style = MaterialTheme.typography.labelLarge)
                     Text("${completedDays.size} / ${sessions.size} " + tr("buổi", "workouts"), style = MaterialTheme.typography.labelLarge)
                 }
                 LinearProgressIndicator(progress = { completedDays.size.toFloat() / sessions.size },
                     modifier = Modifier.fillMaxWidth().height(7.dp), color = MaterialTheme.colorScheme.tertiary, trackColor = palette.border)
             }
-        }
+        } else PlanProgressLink(onProgress)
         shortcuts()
         if (session != null) {
             val exercises = remember(session, catalog) {
@@ -297,6 +299,19 @@ internal fun PlanBoard(
                     }
                 }
             }
+        }
+    }
+}
+
+private fun planProgressModifier(onProgress: (() -> Unit)?): Modifier =
+    if (onProgress == null) Modifier else Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        .testTag("plan_open_progress").clickable(role = Role.Button, onClick = onProgress)
+
+@Composable
+internal fun PlanProgressLink(onProgress: (() -> Unit)?) {
+    if (onProgress != null) {
+        TextButton(onClick = onProgress, modifier = Modifier.testTag("plan_open_progress")) {
+            Text(tr("Tiến độ và lịch sử", "Progress and history"))
         }
     }
 }

@@ -39,23 +39,24 @@ class MemberProgressUiTest {
     @Test fun memberTabsAndRestorationKeepProgressReachable() {
         val restoration = StateRestorationTester(compose)
         restoration.setContent { KgyMsTheme { MemberApp() } }
-        tab("progress").performClick().assertIsSelected()
+        openProgressFromPlan()
+        tab("plan").assertIsSelected()
         show("progress_history_unavailable")
         compose.onNodeWithTag("progress_completed").assertDoesNotExist()
         restoration.emulateSavedInstanceStateRestore()
-        tab("progress").assertIsSelected()
+        tab("plan").assertIsSelected()
         show("progress_open_plan").performClick()
         tab("plan").assertIsSelected()
         compose.onNodeWithTag("plan_content_workout").assertExists()
-        tab("progress").performClick()
+        openProgressFromPlan()
         show("progress_history_unavailable")
         Espresso.pressBack()
-        tab("home").assertIsSelected()
-        compose.onNodeWithTag("member_screen_home").assertExists()
-        tab("progress").performClick()
+        tab("plan").assertIsSelected()
+        compose.onNodeWithTag("plan_content_workout").assertExists()
+        openProgressFromPlan()
         show("progress_open_home").performClick()
         tab("home").assertIsSelected()
-        tab("progress").performClick()
+        openProgressFromPlan()
         show("progress_create_plan").performClick()
         tab("plan").assertIsSelected()
         compose.onNodeWithTag("personal_setup").assertIsDisplayed()
@@ -83,18 +84,24 @@ class MemberProgressUiTest {
                     }
                 }
             }
-            tab("progress").performClick()
+            openProgressFromPlan()
             show("progress_weekly_target").assertTextContains("2", substring = true)
             show("progress_history_unavailable")
             compose.onNodeWithTag("progress_completed").assertDoesNotExist()
             compose.runOnIdle { owner = b }
-            tab("progress").performClick()
+            openProgressFromPlan()
             show("progress_weekly_target").assertTextContains("5", substring = true)
             show("progress_history_unavailable")
             compose.onNodeWithTag("progress_completed").assertDoesNotExist()
         } finally {
             storage.edit().remove(keyA).remove(keyB).commit()
         }
+    }
+
+    private fun openProgressFromPlan() {
+        tab("plan").performClick()
+        compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("plan_open_progress"))
+        compose.onNodeWithTag("plan_open_progress").performClick()
     }
 
     @Test fun connectedHistoryClearsOnUidChangeAndShowsZeroOnlyAfterRead() {

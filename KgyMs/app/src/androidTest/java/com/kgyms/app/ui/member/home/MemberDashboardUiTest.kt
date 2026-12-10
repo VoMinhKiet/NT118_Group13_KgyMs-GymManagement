@@ -190,7 +190,7 @@ class MemberDashboardUiTest {
             density = LocalDensity.current.density
             Box(Modifier.requiredWidth(320.dp).fillMaxHeight()) { MemberApp() }
         }
-        val tabs = listOf("home", "plan", "qr", "progress", "profile")
+        val tabs = listOf("home", "plan", "qr", "nutrition", "profile")
         var previousRight = Float.NEGATIVE_INFINITY
         tabs.forEach { tab ->
             val bounds = compose.onNodeWithTag("member_tab_$tab").fetchSemanticsNode().boundsInRoot
