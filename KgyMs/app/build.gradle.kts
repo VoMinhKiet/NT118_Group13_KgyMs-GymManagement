@@ -9,6 +9,7 @@ val personalPlanEmulatorTests = providers.gradleProperty("personalPlanEmulatorTe
 val memberIntegrationEmulatorTests = providers.gradleProperty("memberIntegrationEmulatorTests").orNull == "true"
 val memberRemotePhotos = providers.gradleProperty("memberRemotePhotos").map { it.toBooleanStrict() }.orElse(true).get()
 val nutritionRemotePhotos = providers.gradleProperty("nutritionRemotePhotos").map { it.toBooleanStrict() }.orElse(memberRemotePhotos).get()
+val nutritionIntakeSync = providers.gradleProperty("nutritionIntakeSync").map { it.toBooleanStrict() }.orElse(false).get()
 require(!(personalPlanEmulatorTests && memberIntegrationEmulatorTests)) {
     "Select one emulator test build type."
 }
@@ -35,6 +36,7 @@ android {
         buildConfigField("boolean", "BOB_CHAT_ENABLED", "true")
         buildConfigField("boolean", "NUTRITION_REMOTE_PHOTOS", nutritionRemotePhotos.toString())
         buildConfigField("boolean", "EXERCISE_REMOTE_PHOTOS", memberRemotePhotos.toString())
+        buildConfigField("boolean", "NUTRITION_INTAKE_SYNC", nutritionIntakeSync.toString())
 
         testInstrumentationRunner = if (memberIntegrationEmulatorTests) {
             "com.kgyms.app.integration.MemberEmulatorRunner"
@@ -53,6 +55,7 @@ android {
             buildConfigField("boolean", "BOB_CHAT_ENABLED", "false")
             buildConfigField("boolean", "NUTRITION_REMOTE_PHOTOS", "false")
             buildConfigField("boolean", "EXERCISE_REMOTE_PHOTOS", "false")
+            buildConfigField("boolean", "NUTRITION_INTAKE_SYNC", "false")
         }
         create("memberIntegrationEmulator") {
             initWith(getByName("debug"))
@@ -62,6 +65,7 @@ android {
             buildConfigField("boolean", "BOB_CHAT_ENABLED", "false")
             buildConfigField("boolean", "NUTRITION_REMOTE_PHOTOS", "false")
             buildConfigField("boolean", "EXERCISE_REMOTE_PHOTOS", "false")
+            buildConfigField("boolean", "NUTRITION_INTAKE_SYNC", "false")
         }
         release {
             optimization {

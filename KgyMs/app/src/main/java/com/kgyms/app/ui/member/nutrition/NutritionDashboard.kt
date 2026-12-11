@@ -95,8 +95,26 @@ internal fun NutritionDashboard(
                     }
                 }
                 item("diary_heading") {
-                    Text(tr("Nhật ký ăn uống", "Food diary"),
-                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                    Column {
+                        Text(tr("Nhật ký ăn uống", "Food diary"),
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                        val notice = when {
+                            state.sync == IntakeSyncStatus.Offline -> tr("Ngoại tuyến · lưu trên thiết bị", "Offline · saved on device")
+                            state.sync in setOf(IntakeSyncStatus.Denied, IntakeSyncStatus.Invalid, IntakeSyncStatus.Error) ->
+                                tr("Chưa đồng bộ · dữ liệu vẫn ở thiết bị", "Sync pending · data stays on device")
+                            state.conflicts > 0 -> tr("Có thay đổi trùng · đã giữ bản khác trên thiết bị",
+                                "Conflicting changes · other versions kept on this device")
+                            else -> null
+                        }
+                        if (notice != null) {
+                            if (state.sync in setOf(IntakeSyncStatus.Denied, IntakeSyncStatus.Invalid, IntakeSyncStatus.Error)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(notice, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = p.muted)
+                                    TextButton(onClick = onRetry) { Text(tr("Thử lại", "Retry")) }
+                                }
+                            } else Text(notice, style = MaterialTheme.typography.labelSmall, color = p.muted)
+                        }
+                    }
                 }
                 items(MealSlot.entries, key = { it.name }) { slot ->
                     val menuItem = planned[slot]?.let { NutritionFoodCatalog.find("meal:$it") }

@@ -1,6 +1,7 @@
 package com.kgyms.app.ui.member.nutrition
 
 import android.content.Context
+import android.util.AtomicFile
 import androidx.test.core.app.ApplicationProvider
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -12,9 +13,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.kgyms.app.data.local.LocalNutritionIntakeStore
 import com.kgyms.app.data.model.MealSlot
+import com.kgyms.app.data.model.IntakeJournal
 import com.kgyms.app.data.model.NutritionFoodCatalog
 import com.kgyms.app.data.model.NutritionIntakeEntry
 import com.kgyms.app.data.model.NutritionIntake
+import com.kgyms.app.data.model.memberAccountKey
 import com.kgyms.app.data.repository.NutritionIntakeRepository
 import com.kgyms.app.data.repository.NutritionIntakeStore
 import com.kgyms.app.ui.member.profile.MemberShellAppearance
@@ -24,6 +27,7 @@ import org.junit.Rule
 import org.junit.Test
 import kotlinx.coroutines.runBlocking
 import java.util.UUID
+import java.io.File
 
 class NutritionTrackingUiTest {
     @get:Rule val compose = createComposeRule()
@@ -126,12 +130,34 @@ class NutritionTrackingUiTest {
         assertEquals(NutritionIntake(), another.state.value.data)
     }
 
+    @Test fun legacyFileIsPreservedAndItsPendingWriteIdsSurviveProcessRecreation() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val uid = "legacy-intake-test-${UUID.randomUUID()}"
+        val directory = context.noBackupFilesDir
+        val key = memberAccountKey(uid)
+        val legacy = File(directory, "nutrition_intake_$key.json")
+        val sync = AtomicFile(File(directory, "nutrition_intake_sync_$key.json"))
+        val original = """{"version":1,"account":"$key","energyGoal":1900,"entries":[{"id":"old","date":"2026-12-11","slot":"LUNCH","foodId":"fdc:171477","vi":"Ức gà","en":"Chicken","portion":"GRAMS","quantity":150,"referenceQuantity":100,"amounts":{"ENERGY":154}}]}"""
+        legacy.writeText(original)
+        try {
+            val first = LocalNutritionIntakeStore(context).read(uid)
+            val restarted = LocalNutritionIntakeStore(context).read(uid)
+            assertEquals(first, restarted)
+            assertEquals(2, restarted.pending.size)
+            assertEquals(231.0, restarted.visible().entries.single().nutrition[com.kgyms.app.data.model.FoodNutrient.ENERGY]!!, 0.0)
+            assertEquals(original, legacy.readText())
+        } finally {
+            sync.delete()
+            legacy.delete()
+        }
+    }
+
     private fun tag(name: String) = compose.onNodeWithTag(name)
     private fun scroll(name: String) = tag("nutrition_dashboard").performScrollToNode(hasTestTag(name))
 
     private fun fixture() = NutritionIntakeRepository("fixture", object : NutritionIntakeStore {
-        private var saved = NutritionIntake()
+        private var saved = IntakeJournal()
         override suspend fun read(uid: String) = saved
-        override suspend fun write(uid: String, data: NutritionIntake) { saved = data }
+        override suspend fun write(uid: String, data: IntakeJournal) { saved = data }
     })
 }

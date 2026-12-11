@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.kgyms.app.BuildConfig
+import com.kgyms.app.data.firebase.NutritionIntakeFirebase
 import com.kgyms.app.data.local.LocalNutritionIntakeStore
 import com.kgyms.app.data.model.*
 import com.kgyms.app.data.repository.NutritionIntakeRepository
@@ -23,9 +25,17 @@ import java.util.UUID
 @Composable
 internal fun rememberNutritionIntakeRepository(uid: String?): NutritionIntakeRepository? {
     val context = LocalContext.current.applicationContext
-    return remember(uid, context) {
-        uid?.takeIf(String::isNotBlank)?.let { NutritionIntakeRepository(it, LocalNutritionIntakeStore(context)) }
+    val repository = remember(uid, context) {
+        uid?.takeIf(String::isNotBlank)?.let { owner ->
+            val cloud = if (BuildConfig.NUTRITION_INTAKE_SYNC) {
+                runCatching { NutritionIntakeFirebase.production(context, owner) }.getOrNull()
+            } else null
+            NutritionIntakeRepository(owner, LocalNutritionIntakeStore(context), cloud)
+        }
     }
+    LaunchedEffect(repository) { repository?.run() }
+    DisposableEffect(repository) { onDispose { repository?.close() } }
+    return repository
 }
 
 private fun nutritionToday() = PlanDates.date(System.currentTimeMillis(), TimeZone.getDefault().id)
@@ -51,6 +61,7 @@ internal fun MemberNutritionTab(
         }
         var chosenDate by rememberSaveable { mutableStateOf<String?>(null) }
         val date = chosenDate ?: today
+        LaunchedEffect(intake, date) { intake?.watch(date) }
         val scheduled = remember(mealPlan, date, today) {
             val day = PlanDates.weekday(date, "UTC")
             val monday = PlanDates.add(today, -PlanDates.weekday(today, "UTC"), "UTC")
@@ -139,7 +150,7 @@ internal fun MemberNutritionTab(
                     onEntry = { editingId = it },
                     onGoal = { goal = true },
                     onMenu = { menuFromOutside = false; page = "menu" },
-                    onRetry = { scope.launch { intake?.load() } })
+                    onRetry = { scope.launch { intake?.load(); intake?.retry() } })
             }
         }
 
@@ -157,9 +168,11 @@ internal fun MemberNutritionTab(
         if (intake != null && goal && diary.data != null) {
             NutritionGoalDialog(diary.data.energyGoal, onClose = { goal = false }, onSave = intake::setGoal)
         }
-        val editEntry = diary.data?.entries?.find { it.id == editingId }
+        val editEntry = diary.data?.entries?.find { it.id == editingId && it.date == date }
         if (intake != null && editEntry != null) {
-            EditIntakeDialog(editEntry, { editingId = null }, intake::changeQuantity, intake::remove)
+            EditIntakeDialog(editEntry, { editingId = null },
+                { id, quantity -> intake.changeQuantity(id, quantity, editEntry.date) },
+                { id -> intake.remove(id, editEntry.date) })
         }
         val addFood = foodId?.let(NutritionFoodCatalog::find)
         val addId = pendingId
