@@ -51,4 +51,16 @@ class NutritionPhotoCatalogTest {
         assertEquals(800, MemberMediaCatalog.requestedWidth(1600, 1200, crop = true))
         assertNull(MemberMediaCatalog.deliveryUrl(chicken, 900))
     }
+
+    @Test fun acceptsAllThreePilotRegistryKeysAndBuildsTheirThumbnailUrls() {
+        val origin = "https://res.cloudinary.com/lmt9bi0c/image/upload/"
+        val squat = "v1796969879/exercise-images/squat.jpg"
+        val food = "v1796969881/nutrition/fdc_171477.jpg"
+        val meal = "v1796969883/nutrition/meal_bf_oats.jpg"
+        val nutrition = MemberMediaCatalog.validated(MemberMediaGroup.Nutrition, mapOf("fdc:171477" to origin + food, "meal:bf_oats" to origin + meal))
+        val exercise = MemberMediaCatalog.validated(MemberMediaGroup.Exercise, mapOf("squat" to origin + squat))
+        val deliveryUrls = (nutrition + exercise).mapValues { (_, url) -> MemberMediaCatalog.deliveryUrl(url, 320) }
+        val thumbnail = origin + "f_auto,q_auto,w_320,c_limit/"
+        assertEquals(mapOf("fdc:171477" to thumbnail + food, "meal:bf_oats" to thumbnail + meal, "exercise:squat" to thumbnail + squat), deliveryUrls)
+    }
 }

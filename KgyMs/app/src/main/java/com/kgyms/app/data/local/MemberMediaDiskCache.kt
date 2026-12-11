@@ -25,24 +25,24 @@ internal class MemberMediaDiskCache(
     }
 
     @Synchronized
-    fun write(key: String, bytes: ByteArray) {
-        if (bytes.isEmpty() || bytes.size > maxEntryBytes || bytes.size > maxBytes) return
-        ioOrNull {
-            if (!directory.isDirectory && !directory.mkdirs()) return@ioOrNull null
+    fun write(key: String, bytes: ByteArray): Boolean {
+        if (bytes.isEmpty() || bytes.size > maxEntryBytes || bytes.size > maxBytes) return false
+        return ioOrNull {
+            if (!directory.isDirectory && !directory.mkdirs()) return@ioOrNull false
             recover()
             val destination = file(key)
-            if (destination.isFile) return@ioOrNull null
+            if (destination.isFile) return@ioOrNull true
             val temp = File.createTempFile("photo-", ".tmp", directory)
             try {
                 temp.outputStream().use { it.write(bytes) }
-                if (temp.renameTo(destination)) {
-                    destination.setLastModified(now())
-                    trim()
-                }
+                if (!temp.renameTo(destination)) return@ioOrNull false
+                destination.setLastModified(now())
+                trim()
+                destination.isFile
             } finally {
                 if (temp.exists()) temp.delete()
             }
-        }
+        } ?: false
     }
 
     @Synchronized
@@ -79,17 +79,43 @@ internal class MemberMediaDiskCache(
     }
 }
 
+internal enum class MemberMediaLoadEvent(val label: String) {
+    DiskMiss("DISK_CACHE phase=MISS"),
+    DiskHit("DISK_CACHE phase=HIT"),
+    DiskDecodeFailed("DISK_CACHE phase=FAILED reason=DECODE_FAILED"),
+    DiskStored("DISK_CACHE phase=STORED"),
+    DiskStoreFailed("DISK_CACHE phase=FAILED reason=STORE_UNAVAILABLE"),
+    NetworkReady("NETWORK phase=READY"),
+    NetworkDecodeFailed("NETWORK phase=FAILED reason=DECODE_FAILED"),
+}
+
 /** Null lets the caller keep drawing the bundled asset. Cancellation is not treated as a network error. */
 internal suspend fun <T : Any> loadCachedMemberMedia(
     key: String,
     cache: MemberMediaDiskCache,
     decode: (ByteArray) -> T?,
+    onEvent: ((MemberMediaLoadEvent) -> Unit)? = null,
     download: suspend (String) -> ByteArray?,
 ): T? {
-    cache.read(key)?.let { bytes ->
-        decode(bytes)?.let { return it }
+    val cached = cache.read(key)
+    if (cached == null) {
+        onEvent?.invoke(MemberMediaLoadEvent.DiskMiss)
+    } else {
+        decode(cached)?.let {
+            onEvent?.invoke(MemberMediaLoadEvent.DiskHit)
+            return it
+        }
+        onEvent?.invoke(MemberMediaLoadEvent.DiskDecodeFailed)
         cache.remove(key)
     }
     val fresh = try { download(key) } catch (_: IOException) { null } ?: return null
-    return decode(fresh)?.also { cache.write(key, fresh) }
+    val result = decode(fresh)
+    if (result == null) {
+        onEvent?.invoke(MemberMediaLoadEvent.NetworkDecodeFailed)
+        return null
+    }
+    onEvent?.invoke(MemberMediaLoadEvent.NetworkReady)
+    val stored = cache.write(key, fresh)
+    onEvent?.invoke(if (stored) MemberMediaLoadEvent.DiskStored else MemberMediaLoadEvent.DiskStoreFailed)
+    return result
 }

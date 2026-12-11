@@ -14,19 +14,25 @@ class MemberMediaDiskCacheTest {
     @Test fun cachedVersionCanBeReadOfflineAfterReopeningTheCache() = runBlocking {
         val cache = MemberMediaDiskCache(folder.root, 30, 10)
         val key = "photo-v1-320"
-        assertEquals("OK", loadCachedMemberMedia(key, cache, ::decode) { "OK".toByteArray() })
+        val events = mutableListOf<MemberMediaLoadEvent>()
+        assertEquals("OK", loadCachedMemberMedia(key, cache, ::decode, events::add) { "OK".toByteArray() })
+        assertEquals(listOf(MemberMediaLoadEvent.DiskMiss, MemberMediaLoadEvent.NetworkReady, MemberMediaLoadEvent.DiskStored), events)
+        events.clear()
         var attempted = false
         val reopened = MemberMediaDiskCache(folder.root, 30, 10)
-        val image = loadCachedMemberMedia(key, reopened, ::decode) { attempted = true; throw IOException("offline") }
+        val image = loadCachedMemberMedia(key, reopened, ::decode, events::add) { attempted = true; throw IOException("offline") }
         assertEquals("OK", image)
         assertFalse(attempted)
+        assertEquals(listOf(MemberMediaLoadEvent.DiskHit), events)
         assertNull(loadCachedMemberMedia("photo-v2-320", reopened, ::decode) { throw IOException("offline") })
     }
 
     @Test fun corruptedCacheAndFailedResponsesLeaveTheBundledFallbackAvailable() = runBlocking {
         val cache = MemberMediaDiskCache(folder.root, 30, 10)
         cache.write("corrupt", "bad".toByteArray())
-        assertNull(loadCachedMemberMedia("corrupt", cache, ::decode) { "invalid".toByteArray() })
+        val events = mutableListOf<MemberMediaLoadEvent>()
+        assertNull(loadCachedMemberMedia("corrupt", cache, ::decode, events::add) { "invalid".toByteArray() })
+        assertEquals(listOf(MemberMediaLoadEvent.DiskDecodeFailed, MemberMediaLoadEvent.NetworkDecodeFailed), events)
         assertNull(cache.read("corrupt"))
         assertEquals("OK", loadCachedMemberMedia("corrupt", cache, ::decode) { "OK".toByteArray() })
         assertArrayEquals("OK".toByteArray(), cache.read("corrupt"))
