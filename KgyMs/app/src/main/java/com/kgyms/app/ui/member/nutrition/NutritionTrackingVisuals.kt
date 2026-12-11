@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kgyms.app.R
 import com.kgyms.app.data.model.*
+import com.kgyms.app.ui.member.MemberContentPhoto
 import com.kgyms.app.ui.member.profile.LocalProfileLanguage
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.profileText as tr
@@ -178,7 +179,7 @@ internal fun FoodPhoto(food: NutritionFood?, modifier: Modifier) {
     val palette = LocalProfilePalette.current
     val resource = food?.meal?.id?.let(::mealPhoto) ?: ingredientPhoto(food?.ingredient?.libraryId)
     Box(modifier.background(palette.tint), contentAlignment = Alignment.Center) {
-        if (resource != null) NutritionPhoto(food?.id, resource, 640, Modifier.matchParentSize())
+        if (resource != null) MemberContentPhoto(food?.id, resource, 640, Modifier.matchParentSize())
         else Text(when (food?.group) {
             FoodGroup.MEAT_FISH -> "🐟"
             FoodGroup.EGGS_DAIRY -> "🥚"

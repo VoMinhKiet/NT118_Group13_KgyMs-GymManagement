@@ -8,6 +8,7 @@ plugins {
 val personalPlanEmulatorTests = providers.gradleProperty("personalPlanEmulatorTests").orNull == "true"
 val memberIntegrationEmulatorTests = providers.gradleProperty("memberIntegrationEmulatorTests").orNull == "true"
 val nutritionRemotePhotos = providers.gradleProperty("nutritionRemotePhotos").orNull == "true"
+val memberRemotePhotos = providers.gradleProperty("memberRemotePhotos").orNull == "true"
 require(!(personalPlanEmulatorTests && memberIntegrationEmulatorTests)) {
     "Select one emulator test build type."
 }
@@ -32,7 +33,8 @@ android {
         versionCode = 1
         versionName = "1.0"
         buildConfigField("boolean", "BOB_CHAT_ENABLED", "true")
-        buildConfigField("boolean", "NUTRITION_REMOTE_PHOTOS", nutritionRemotePhotos.toString())
+        buildConfigField("boolean", "NUTRITION_REMOTE_PHOTOS", (nutritionRemotePhotos || memberRemotePhotos).toString())
+        buildConfigField("boolean", "EXERCISE_REMOTE_PHOTOS", memberRemotePhotos.toString())
 
         testInstrumentationRunner = if (memberIntegrationEmulatorTests) {
             "com.kgyms.app.integration.MemberEmulatorRunner"
@@ -50,6 +52,7 @@ android {
             // Gemini is a cloud service and has no local endpoint in these fixtures.
             buildConfigField("boolean", "BOB_CHAT_ENABLED", "false")
             buildConfigField("boolean", "NUTRITION_REMOTE_PHOTOS", "false")
+            buildConfigField("boolean", "EXERCISE_REMOTE_PHOTOS", "false")
         }
         create("memberIntegrationEmulator") {
             initWith(getByName("debug"))
@@ -58,6 +61,7 @@ android {
             matchingFallbacks += listOf("debug")
             buildConfigField("boolean", "BOB_CHAT_ENABLED", "false")
             buildConfigField("boolean", "NUTRITION_REMOTE_PHOTOS", "false")
+            buildConfigField("boolean", "EXERCISE_REMOTE_PHOTOS", "false")
         }
         release {
             optimization {

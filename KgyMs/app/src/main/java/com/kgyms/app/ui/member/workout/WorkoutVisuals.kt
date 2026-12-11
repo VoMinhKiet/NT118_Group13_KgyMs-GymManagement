@@ -26,7 +26,7 @@ import com.kgyms.app.ui.components.InlineExerciseVideo
 import com.kgyms.app.ui.components.VideoLabels
 import com.kgyms.app.viewmodel.workout.ExerciseVideoStatus
 import com.kgyms.app.ui.member.MemberDarkSuccess
-import com.kgyms.app.ui.member.MemberPhoto
+import com.kgyms.app.ui.member.MemberContentPhoto
 import com.kgyms.app.ui.member.plan.planHeroImage
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.profileText as tr
@@ -89,7 +89,7 @@ internal fun ExerciseThumbnail(exercise: ExerciseUiModel, modifier: Modifier = M
     val photoMatte = if (palette.background.luminance() < .5f) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFD6CCDE)
     Box(modifier.background(if (photo == null) palette.tint else photoMatte), contentAlignment = Alignment.Center) {
         if (photo != null) {
-            MemberPhoto(photo, sourceWidth = 800, modifier = Modifier.fillMaxSize(), scale = ContentScale.Fit)
+            MemberContentPhoto("exercise:${exercise.id}", photo, sourceWidth = 800, modifier = Modifier.fillMaxSize(), scale = ContentScale.Fit)
         } else {
             // The catalog's generic vectors are not photographs of these exercises.
             Icon(painterResource(R.drawable.home_icon_workout), null, Modifier.fillMaxHeight(.42f).aspectRatio(1f), tint = palette.accent)

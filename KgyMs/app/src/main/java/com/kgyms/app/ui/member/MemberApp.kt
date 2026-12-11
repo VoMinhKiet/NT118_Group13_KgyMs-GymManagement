@@ -57,8 +57,6 @@ import com.kgyms.app.ui.member.nutrition.NutritionMint
 import com.kgyms.app.ui.member.nutrition.rememberNutritionIntakeRepository
 import com.kgyms.app.ui.member.nutrition.NutritionRecipeScreen
 import com.kgyms.app.ui.member.nutrition.LocalNutritionRepository
-import com.kgyms.app.ui.member.nutrition.LocalNutritionPhotoLinks
-import com.kgyms.app.ui.member.nutrition.rememberNutritionPhotoLinks
 import com.kgyms.app.ui.member.nutrition.rememberNutritionRepository
 import com.kgyms.app.ui.member.progress.MemberProgressScreen
 import com.kgyms.app.ui.member.plan.LocalPersonalPlans
@@ -97,12 +95,12 @@ fun MemberApp(
         val plans=LocalPersonalPlans.current ?: rememberPersonalPlanState(uid)
         val history=LocalWorkoutHistory.current ?: rememberWorkoutHistoryState(uid)
         val nutrition = LocalNutritionRepository.current ?: rememberNutritionRepository(uid)
-        val nutritionPhotos = rememberNutritionPhotoLinks(uid)
+        val mediaLinks = rememberMemberMediaLinks(uid)
         val memberships = membershipViewModel ?: uid?.let { viewModel<MembershipViewModel>(key = "member-memberships") }
         val preferences=rememberMemberPreferences(uid,plans.active?.config?.sessionsPerWeek)
         CompositionLocalProvider(LocalMemberPreferences provides preferences,LocalMemberAvatar provides avatar,
             LocalPersonalPlans provides plans, LocalWorkoutHistory provides history, LocalMembershipModel provides memberships,
-            LocalNutritionRepository provides nutrition, LocalNutritionPhotoLinks provides nutritionPhotos) {
+            LocalNutritionRepository provides nutrition, LocalMemberMediaLinks provides mediaLinks) {
             MemberShellAppearance(preferences.dark,preferences.language){MemberShell(modifier, profileContent, onPackageCheckout)}
         }
     }

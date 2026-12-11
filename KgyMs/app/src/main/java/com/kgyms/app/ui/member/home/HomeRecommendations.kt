@@ -32,7 +32,7 @@ import com.kgyms.app.data.model.NutritionValues
 import com.kgyms.app.ui.member.MemberPhoto
 import com.kgyms.app.ui.member.memberElevatedSurface
 import com.kgyms.app.ui.member.nutrition.mealPhoto
-import com.kgyms.app.ui.member.nutrition.NutritionPhoto
+import com.kgyms.app.ui.member.MemberContentPhoto
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.profileText as tr
 import com.kgyms.app.ui.member.recommendation.HomeRecommendationBinding
@@ -314,7 +314,7 @@ private fun RecipeArrow() {
 @Composable
 private fun HomeMealPhoto(meal: NutritionMeal, modifier: Modifier) {
     val photo = mealPhoto(meal.id)
-    if (photo != null) NutritionPhoto("meal:${meal.id}", photo, width = 640, modifier = modifier)
+    if (photo != null) MemberContentPhoto("meal:${meal.id}", photo, sourceWidth = 640, modifier = modifier)
     else Box(modifier.background(LocalProfilePalette.current.tint), contentAlignment = Alignment.Center) { Text(meal.symbol) }
 }
 

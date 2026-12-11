@@ -58,6 +58,7 @@ import com.kgyms.app.ui.member.profile.LocalProfileLanguage
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.memberElevatedSurface
 import com.kgyms.app.ui.member.workout.WorkoutHeader
+import com.kgyms.app.ui.member.MemberContentPhoto
 import com.kgyms.app.ui.member.fitnessColors
 import com.kgyms.app.ui.member.fitnessGridColumns
 import com.kgyms.app.ui.member.FitnessTone
@@ -875,10 +876,10 @@ private fun MealThumbnail(
     val tone = mealTone(slot)
     val photo = mealPhoto(meal?.id)
     if (photo != null) {
-        NutritionPhoto(
+        MemberContentPhoto(
             id = meal?.let { "meal:${it.id}" },
             bundled = photo,
-            width = 640,
+            sourceWidth = 640,
             modifier = modifier.clip(RoundedCornerShape(18.dp)).background(tone.surface),
             scale = contentScale,
         )
