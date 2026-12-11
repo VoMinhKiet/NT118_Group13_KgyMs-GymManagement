@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.IntSize
 import com.kgyms.app.BuildConfig
 import com.kgyms.app.data.firebase.loadMemberMediaCatalog
 import com.kgyms.app.data.local.MemberMediaDiskCache
+import com.kgyms.app.data.local.MemberMediaRequestLocks
 import com.kgyms.app.data.local.loadCachedMemberMedia
 import com.kgyms.app.data.logMemberMedia
 import com.kgyms.app.data.model.MemberMediaCatalog
@@ -39,6 +40,7 @@ import java.net.UnknownHostException
 import javax.net.ssl.SSLException
 
 internal val LocalMemberMediaLinks = staticCompositionLocalOf { emptyMap<String, String>() }
+private const val MEMBER_CONTENT_FALLBACK_WIDTH = 320
 
 @Composable
 internal fun rememberMemberMediaLinks(uid: String?): Map<String, String> {
@@ -130,7 +132,6 @@ private fun rememberMediaGroup(uid: String?, group: MemberMediaGroup, enabled: B
 internal fun MemberContentPhoto(
     id: String?,
     bundled: Int,
-    sourceWidth: Int,
     modifier: Modifier,
     scale: ContentScale = ContentScale.Crop,
 ) {
@@ -152,7 +153,7 @@ internal fun MemberContentPhoto(
                 }
             }
         }
-        MemberPhoto(bundled, sourceWidth, modifier, scale)
+        MemberPhoto(bundled, MEMBER_CONTENT_FALLBACK_WIDTH, modifier, scale)
         return
     }
     val context = LocalContext.current.applicationContext
@@ -181,7 +182,7 @@ internal fun MemberContentPhoto(
             val photo = remember(bitmap) { bitmap.asImageBitmap() }
             Image(photo, null, Modifier.matchParentSize(), contentScale = scale)
         } else {
-            MemberPhoto(bundled, sourceWidth, Modifier.matchParentSize(), scale)
+            MemberPhoto(bundled, MEMBER_CONTENT_FALLBACK_WIDTH, Modifier.matchParentSize(), scale)
         }
     }
 }
@@ -189,6 +190,7 @@ internal fun MemberContentPhoto(
 private object MemberImageLoader {
     private const val MAX_BYTES = 2 * 1024 * 1024
     private const val MAX_EDGE = 2048
+    private val requests = MemberMediaRequestLocks()
     private val downloads = Semaphore(3)
     private val bitmaps = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
@@ -202,19 +204,20 @@ private object MemberImageLoader {
         diskCache ?: MemberMediaDiskCache(File(context.cacheDir, "member_media_v1"), 24L * 1024 * 1024, MAX_BYTES)
             .also { diskCache = it }
 
-    suspend fun load(context: Context, id: String, url: String, width: Int): Bitmap? = downloads.withPermit {
+    suspend fun load(context: Context, id: String, url: String, width: Int): Bitmap? = requests.withUrl(url) {
         cached(url)?.let {
             logMemberMedia { "MEMORY_CACHE phase=HIT id=$id width=$width" }
-            return@withPermit it
+            return@withUrl it
         }
         logMemberMedia { "MEMORY_CACHE phase=MISS id=$id width=$width" }
-        withContext(Dispatchers.IO) {
-            loadCachedMemberMedia(url, disk(context), { decode(it, width) }, onEvent = if (BuildConfig.DEBUG) {
-                { event -> logMemberMedia { "${event.label} id=$id width=$width" } }
-            } else null) {
-                fetch(it, id, width)
+        downloads.withPermit {
+            withContext(Dispatchers.IO) {
+                loadCachedMemberMedia(url, disk(context), { decode(it, width) }, onEvent = if (BuildConfig.DEBUG) {
+                    { event -> logMemberMedia { "${event.label} id=$id width=$width" } }
+                } else null) {
+                    fetch(it, id, width)
+                }?.also { bitmaps.put(url, it) }
             }
-                ?.also { bitmaps.put(url, it) }
         }
     }
 

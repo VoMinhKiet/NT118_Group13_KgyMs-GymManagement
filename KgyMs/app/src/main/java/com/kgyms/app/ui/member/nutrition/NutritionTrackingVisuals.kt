@@ -179,7 +179,7 @@ internal fun FoodPhoto(food: NutritionFood?, modifier: Modifier) {
     val palette = LocalProfilePalette.current
     val resource = food?.meal?.id?.let(::mealPhoto) ?: ingredientPhoto(food?.ingredient?.libraryId)
     Box(modifier.background(palette.tint), contentAlignment = Alignment.Center) {
-        if (resource != null) MemberContentPhoto(food?.id, resource, 640, Modifier.matchParentSize())
+        if (resource != null) MemberContentPhoto(food?.id, resource, Modifier.matchParentSize())
         else Text(when (food?.group) {
             FoodGroup.MEAT_FISH -> "🐟"
             FoodGroup.EGGS_DAIRY -> "🥚"

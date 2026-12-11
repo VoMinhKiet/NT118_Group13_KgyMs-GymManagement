@@ -7,8 +7,8 @@ plugins {
 
 val personalPlanEmulatorTests = providers.gradleProperty("personalPlanEmulatorTests").orNull == "true"
 val memberIntegrationEmulatorTests = providers.gradleProperty("memberIntegrationEmulatorTests").orNull == "true"
-val nutritionRemotePhotos = providers.gradleProperty("nutritionRemotePhotos").orNull == "true"
-val memberRemotePhotos = providers.gradleProperty("memberRemotePhotos").orNull == "true"
+val memberRemotePhotos = providers.gradleProperty("memberRemotePhotos").map { it.toBooleanStrict() }.orElse(true).get()
+val nutritionRemotePhotos = providers.gradleProperty("nutritionRemotePhotos").map { it.toBooleanStrict() }.orElse(memberRemotePhotos).get()
 require(!(personalPlanEmulatorTests && memberIntegrationEmulatorTests)) {
     "Select one emulator test build type."
 }
@@ -33,7 +33,7 @@ android {
         versionCode = 1
         versionName = "1.0"
         buildConfigField("boolean", "BOB_CHAT_ENABLED", "true")
-        buildConfigField("boolean", "NUTRITION_REMOTE_PHOTOS", (nutritionRemotePhotos || memberRemotePhotos).toString())
+        buildConfigField("boolean", "NUTRITION_REMOTE_PHOTOS", nutritionRemotePhotos.toString())
         buildConfigField("boolean", "EXERCISE_REMOTE_PHOTOS", memberRemotePhotos.toString())
 
         testInstrumentationRunner = if (memberIntegrationEmulatorTests) {

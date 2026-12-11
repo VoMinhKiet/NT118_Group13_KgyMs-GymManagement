@@ -1,6 +1,8 @@
 # Ảnh nội dung Member
 
-`assets.json` đối chiếu 47 thực phẩm, 31 món ăn, 26 động tác và 4 hero. Mỗi ảnh có SHA-256 của tệp nguồn. Bốn hero và các tài nguyên UI tiếp tục dùng ảnh đóng gói. 104 ảnh nội dung cũng vẫn có trong APK để phục vụ fallback ngoại tuyến.
+`assets.json` đối chiếu 47 thực phẩm, 31 món ăn, 26 động tác và 4 hero. Hai catalog production đã có **78 mục Nutrition và 26 mục Exercise** theo báo cáo readback của đợt migration. Báo cáo CDN đã kiểm tra 104 ảnh gốc cùng bốn kích thước dẫn xuất cho mỗi ảnh. Cả 520 kiểm tra đều đạt.
+
+APK giữ 104 ảnh fallback 320 × 240, cùng tên drawable và đúng nội dung ảnh gốc. `assets.json` lưu kích thước, dung lượng và SHA-256 của ảnh gốc cho mỗi URL Cloudinary. Trường `fallback` lưu các thông số riêng của ảnh đóng gói. `originalRevision` trỏ tới commit Git có đủ ảnh gốc. Bốn ảnh hero hiện hữu và các tài nguyên UI dùng tài nguyên đóng gói riêng.
 
 | Nội dung | Firebase RTDB | Khóa | Cloudinary public ID |
 | --- | --- | --- | --- |
@@ -8,21 +10,28 @@
 | Món ăn | `nutritionImageCatalog` | `meal:bf_oats` | `nutrition/meal_bf_oats` |
 | Động tác | `exerciseImageCatalog` | `squat` | `exercise-images/squat` |
 
-Mỗi bản ghi gồm `url` HTTPS chuẩn của Cloudinary, `publicId`, `sha256`, `width`, `height`, `bytes` và `updatedAt` theo epoch milliseconds. ID ảnh bài tập dùng cùng ID với `exerciseVideos`. Hai node độc lập. Ứng dụng chỉ đọc catalog cùng UID hiện tại, chọn đúng ảnh theo ID và tải từng ảnh khi ô đó cần hiển thị. CDN phục vụ các dải chiều rộng 160, 320, 640, 800 px. Ảnh được lưu tối đa 8 MiB trong bộ nhớ, 24 MiB trên đĩa, với tối đa ba lượt xử lý đồng thời. Khi thiếu URL, tải thất bại hoặc cache trống lúc offline, ảnh đóng gói vẫn hiển thị.
+Mỗi bản ghi gồm `url` HTTPS chuẩn của Cloudinary, `publicId`, `sha256`, `width`, `height`, `bytes` và `updatedAt` theo epoch milliseconds. ID ảnh bài tập dùng cùng ID với `exerciseVideos`. Hai node độc lập. Ứng dụng đọc metadata một lần cho mỗi catalog trong phiên Member, xác minh UID trước và sau khi đọc và dùng bản metadata hợp lệ đã lưu theo UID khi mở lại. Chỉ các ID có trong catalog và URL khớp chính xác cloud, đường dẫn và ID được chấp nhận.
 
-## Kiểm tra và upload Cloudinary
+Ảnh được yêu cầu khi ô ảnh có kích thước hiển thị. CDN phục vụ các dải chiều rộng 160, 320, 640, 800 px. URL có version và kích thước là khóa cache. Bitmap giữ tối đa 8 MiB trong RAM, ảnh đã mã hóa giữ tối đa 24 MiB trên đĩa. Các yêu cầu đồng thời cho cùng một URL đợi lượt đang xử lý và kiểm tra lại RAM trước khi tải. Tối đa ba lượt xử lý chạy cùng lúc. Việc rời composable sẽ hủy coroutine của lượt đó, các ảnh đã cache vẫn dùng được. Drawable 320 × 240 giữ vai trò ảnh chờ và fallback khi catalog thiếu URL, Firebase đọc lỗi hoặc CDN không truy cập được. Cache đĩa có thể cung cấp ảnh đã tải khi mở lại app offline và metadata cùng UID đã có sẵn.
 
-Chạy trong Windows PowerShell 5.1 từ `KgyMs-next`. Dry-run đọc và xác minh toàn bộ ảnh, kích thước, ID, SHA-256, ảnh trùng và bốn hero. Lệnh này chỉ dùng tệp local.
+## Cấu hình build
+
+Debug và Release bật remote cho cả hai catalog. Dùng `-PmemberRemotePhotos=false` để kiểm tra hành vi chỉ dùng ảnh đóng gói. Thuộc tính riêng `-PnutritionRemotePhotos=true` hoặc `false` ghi đè chế độ Nutrition nếu cần kiểm thử từng catalog. Hai biến thể emulator cô lập luôn tắt remote. Tag `MemberMedia` trong build debug cho thấy cấu hình runtime, kết quả đọc catalog và nguồn ảnh.
+
+## Khôi phục ảnh gốc và quản lý Cloudinary
+
+Chạy trong Windows PowerShell 5.1 từ `KgyMs-next`. Dry-run khôi phục và xác minh ảnh nguồn từ revision bất biến, đồng thời xác minh bốn hero đang đóng gói. Nếu dùng clone nông, fetch `originalRevision` trước. Lệnh export dưới đây tạo ZIP và thư mục ảnh nguồn ngoài repo để lưu trữ hoặc bàn giao. Có thể truyền lại thư mục `files` đã export bằng `-OriginalsDirectory` để tái sử dụng. Các lệnh ở khối này chỉ đọc dữ liệu local.
 
 ```powershell
 Set-Location 'C:\Users\ADMIN\Desktop\KgyMs-next'
 node --test .\firebase-tests\test\member-media-merge.test.mjs
-.\KgyMs\tools\member-media\Publish-CloudinaryMedia.ps1 -DryRun
+$originals = .\KgyMs\tools\member-media\Export-MemberMediaOriginals.ps1
+.\KgyMs\tools\member-media\Publish-CloudinaryMedia.ps1 -DryRun -OriginalsDirectory $originals
 ```
 
 Nếu PowerShell báo execution policy `Restricted`, có thể dùng `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\KgyMs\tools\member-media\Publish-CloudinaryMedia.ps1 -DryRun` cho phiên chạy riêng sau khi đã xem script local. Giữ nguyên chính sách do Windows quản lý nếu máy áp dụng Group Policy.
 
-Sau khi nhóm xác nhận upload, mở [Cloudinary Dashboard](https://console.cloudinary.com/), chọn Product Environment `lmt9bi0c`, vào **Settings → API Keys** và dùng key được phép upload và đọc metadata tài nguyên hiện có. Script hỏi key ở terminal và nhập secret ẩn. Giữ hai giá trị này ngoài tệp, lịch sử lệnh, biến Gradle và Firebase. Script ký request và dùng `overwrite=false`. Khi public ID đã tồn tại, script chỉ chấp nhận khi metadata phía Cloudinary xác nhận cùng SHA-256. Public ID trùng với tài nguyên có fingerprint khác sẽ được báo lỗi và giữ nguyên. [Cloudinary Upload API](https://cloudinary.com/documentation/image_upload_api_reference)
+Khi bổ sung media được nhóm duyệt, mở Cloudinary Dashboard, chọn Product Environment `lmt9bi0c`, vào **Settings → API Keys** và dùng key được phép upload và đọc metadata tài nguyên hiện có. Script hỏi key ở terminal và nhập secret ẩn. Giữ hai giá trị này ngoài tệp, lịch sử lệnh, biến Gradle và Firebase. Script ký request và dùng `overwrite=false`. Khi public ID đã tồn tại, script chỉ chấp nhận khi metadata phía Cloudinary xác nhận cùng SHA-256. Public ID trùng với tài nguyên có fingerprint khác sẽ được báo lỗi và giữ nguyên. [Cloudinary Dashboard](https://console.cloudinary.com/) · [Cloudinary Upload API](https://cloudinary.com/documentation/image_upload_api_reference)
 
 Kiểm tra chế độ thư mục của Product Environment. Nếu dùng Dynamic Folders, thêm `-DynamicFolders` vào cả hai lệnh upload để ảnh xuất hiện trong `nutrition` và `exercise-images` ở Media Library. Chế độ Fixed Folders tự tổ chức theo public ID đã định. [Cloudinary Folder Modes](https://cloudinary.com/documentation/folder_modes)
 
@@ -61,10 +70,10 @@ try {
 }
 ```
 
-## Phát hành sau khi được nhóm xác nhận
+## Cập nhật metadata sau khi được nhóm xác nhận
 
 1. Sau khi test emulator đạt, mở lại Rules ở Firebase Console và đối chiếu với `rules-baseline.json`. Tạo lại bản hợp nhất từ export mới nếu có cập nhật đồng thời. Chỉ publish hai thay đổi đã review. Nếu hai nhánh media đã có Rules khác, đối chiếu và hợp nhất từng nhánh với người phụ trách.
-2. Mở PowerShell 5.1 mới với Firebase CLI đã đăng nhập bằng tài khoản quản trị được nhóm cho phép. Sao lưu hai node ảnh và đối chiếu những key sẽ cập nhật. Với key đã tồn tại, chỉ cập nhật sau khi xác nhận đúng nội dung, public ID và fingerprint. Chạy `database:update` riêng cho mỗi node dưới đây. CLI hiển thị URL đích để xác nhận. Chọn đúng thư mục manifest của lần chạy pilot hoặc đầy đủ. Bỏ qua lệnh cho node có manifest rỗng.
+2. Mở PowerShell 5.1 mới với Firebase CLI đã đăng nhập bằng tài khoản quản trị được nhóm cho phép. Sao lưu hai node ảnh và đối chiếu những key sẽ cập nhật. Khi thêm hàng loạt, ưu tiên PUT REST theo từng ID mới với `If-Match: null_etag` để bảo vệ dữ liệu có sẵn khi có người cập nhật đồng thời. Với thao tác cập nhật có chủ đích, chuẩn bị JSON chỉ gồm các key đã được duyệt và dùng `database:update` cho node tương ứng. CLI hiển thị URL đích để xác nhận. [Firebase conditional requests](https://firebase.google.com/docs/reference/rest/database/#conditional-requests)
 
 ```powershell
 $cli = (Resolve-Path .\firebase-tests\node_modules\firebase-tools\lib\bin\firebase.js).Path
@@ -75,15 +84,17 @@ node $cli database:update /nutritionImageCatalog "$run\nutritionImageCatalog.jso
 node $cli database:update /exerciseImageCatalog "$run\exerciseImageCatalog.json" --project kgyms-72c74 --instance kgyms-72c74-default-rtdb
 ```
 
-3. Kiểm thử trên thiết bị được duyệt bằng tài khoản test và thao tác xem ảnh. Mở thực phẩm, món ăn và bài tập pilot. Xác nhận Network Inspector có request Cloudinary thành công cho đúng ID và dải chiều rộng, vì ảnh fallback trông giống ảnh đã upload. Cuộn danh sách, mở chi tiết, tắt mạng, mở lại app và kiểm tra ảnh đã cache cùng fallback. Sau khi kiểm đủ 104 URL và luồng offline, mới xem xét bật remote mặc định.
+3. Nghiệm thu trên thiết bị được duyệt bằng tài khoản test và thao tác xem ảnh. Chọn một ảnh ngoài ba ảnh pilot, mở chi tiết và xem `NETWORK phase=READY` khi tải lần đầu. Sau khi thấy `DISK_CACHE phase=STORED`, tắt mạng, dừng và mở lại app để tìm `DISK_CACHE phase=HIT` với đúng ID và chiều rộng. Mở một ảnh khác chưa cache để quan sát fallback. Đường cache trên thiết bị cho ba ảnh pilot đã được xác nhận trong đợt rollout. Cold load, khởi động lại offline và kiểm tra cuộn trên APK tối ưu cần nghiệm thu trên thiết bị.
 
 ```powershell
 Set-Location 'C:\Users\ADMIN\Desktop\KgyMs-next\KgyMs'
 $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
-.\gradlew.bat :app:assembleDebug -PmemberRemotePhotos=true --no-configuration-cache
+.\gradlew.bat :app:assembleDebug --no-configuration-cache
 $adb = 'C:\Users\ADMIN\AppData\Local\Android\Sdk\platform-tools\adb.exe'
 & $adb devices -l
-& $adb -s emulator-5554 install -r .\app\build\outputs\apk\debug\app-debug.apk
+$serial = Read-Host 'Nhap serial thiet bi test'
+& $adb -s $serial install -r .\app\build\outputs\apk\debug\app-debug.apk
+& $adb -s $serial logcat -T 1 -v threadtime 'MemberMedia:D' '*:S'
 ```
 
-`-PnutritionRemotePhotos=true` vẫn có thể bật thử riêng Nutrition. Cả hai biến thể emulator cô lập giữ remote tắt. APK mặc định tiếp tục dùng drawable. Khi cần rollback, dùng build với cờ mặc định, đối chiếu metadata trước/sau để khôi phục đúng các ID vừa nhập và nếu cần thì đảo riêng hai nhánh media trên bản Rules đang hoạt động. Chỉ xử lý ảnh Cloudinary do đợt migration tạo sau khi đã kiểm tra các nơi tham chiếu.
+Khi cần rollback client, tạo APK bằng `-PmemberRemotePhotos=false` để dùng fallback đóng gói. Khi cần rollback metadata, đối chiếu snapshot trước và sau, chỉ xử lý các ID của đợt thay đổi và kiểm tra các cập nhật đến sau trước khi sửa. Dùng bản Rules hiện đang hoạt động làm nền nếu cần sửa hai nhánh catalog. Giữ nguyên các tài nguyên Cloudinary đang được tham chiếu.

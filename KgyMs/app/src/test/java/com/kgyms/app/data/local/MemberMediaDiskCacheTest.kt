@@ -1,6 +1,10 @@
 package com.kgyms.app.data.local
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
@@ -60,6 +64,43 @@ class MemberMediaDiskCacheTest {
         } catch (_: CancellationException) {
             assertNull(cache.read("key"))
         }
+    }
+
+    @Test fun concurrentRendersOfTheSameRenditionFetchOnceAndReuseTheCache() = runBlocking {
+        val locks = MemberMediaRequestLocks()
+        val cache = MemberMediaDiskCache(folder.root, 30, 10)
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        var downloads = 0
+        suspend fun render() = locks.withUrl("photo-v1-320") {
+            loadCachedMemberMedia("photo-v1-320", cache, ::decode) {
+                downloads++
+                started.complete(Unit)
+                finish.await()
+                "OK".toByteArray()
+            }
+        }
+        val first = async { render() }
+        started.await()
+        val second = async(start = CoroutineStart.UNDISPATCHED) { render() }
+        assertFalse(second.isCompleted)
+        finish.complete(Unit)
+        assertEquals("OK", first.await())
+        assertEquals("OK", second.await())
+        assertEquals(1, downloads)
+    }
+
+    @Test fun leavingAnImageScreenReleasesTheRenditionForTheNextCaller() = runBlocking {
+        val locks = MemberMediaRequestLocks()
+        val first = async(start = CoroutineStart.UNDISPATCHED) {
+            locks.withUrl("photo-v1-640") { CompletableDeferred<Unit>().await() }
+        }
+        val second = async(start = CoroutineStart.UNDISPATCHED) {
+            locks.withUrl("photo-v1-640") { "OK" }
+        }
+        assertFalse(second.isCompleted)
+        first.cancelAndJoin()
+        assertEquals("OK", second.await())
     }
 
     private fun decode(bytes: ByteArray) = bytes.toString(Charsets.UTF_8).takeIf { it == "OK" }

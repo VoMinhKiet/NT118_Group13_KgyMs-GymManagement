@@ -5,6 +5,7 @@ param(
     [switch] $Upload,
     [switch] $DynamicFolders,
     [string[]] $OnlyId = @(),
+    [string] $OriginalsDirectory,
     [string] $OutputDirectory = (Join-Path ([IO.Path]::GetTempPath()) 'KgyMs-member-media')
 )
 Set-StrictMode -Version Latest
@@ -20,6 +21,8 @@ if ($destination.Equals($root, [StringComparison]::OrdinalIgnoreCase) -or
 }
 $inputManifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'assets.json') -Encoding UTF8 -Raw | ConvertFrom-Json
 if ($inputManifest.schemaVersion -ne 1 -or $inputManifest.cloudName -ne $cloud) { throw 'Unexpected inventory version or cloud.' }
+$originals = if ($OriginalsDirectory) { (Resolve-Path -LiteralPath $OriginalsDirectory).Path }
+    else { & (Join-Path $PSScriptRoot 'Export-MemberMediaOriginals.ps1') }
 Add-Type -AssemblyName System.Drawing
 $files = @{}
 $hashes = @{}
@@ -50,7 +53,7 @@ foreach ($row in $inputManifest.assets) {
     if ($assets.ContainsKey($key) -or $files.ContainsKey($row.file) -or $publicIds.ContainsKey($public)) {
         throw "Duplicate catalog id, file or public id for $key."
     }
-    $path = Join-Path $root $row.file
+    $path = Join-Path $originals $row.file
     $item = Get-Item -LiteralPath $path
     $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($item.Length -ne $row.bytes -or $hash -cne $row.sha256 -or $hashes.ContainsKey($hash)) {
@@ -137,7 +140,7 @@ function Get-Sha256([byte[]] $Bytes) {
 }
 
 function Send-Photo($Row) {
-    $bytes = [IO.File]::ReadAllBytes((Join-Path $root $Row.file))
+    $bytes = [IO.File]::ReadAllBytes((Join-Path $originals $Row.file))
     if ((Get-Sha256 $bytes) -cne $Row.sha256) { throw 'Source changed since preflight.' }
     for ($attempt = 1; $attempt -le 4; $attempt++) {
         $timestamp = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()

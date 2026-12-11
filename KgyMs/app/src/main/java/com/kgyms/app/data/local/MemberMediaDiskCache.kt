@@ -1,8 +1,18 @@
 package com.kgyms.app.data.local
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+
+/** Bounded locks let concurrent callers recheck the cache before fetching the same rendition. */
+internal class MemberMediaRequestLocks {
+    private val locks = Array(32) { Mutex() }
+
+    suspend fun <T> withUrl(url: String, load: suspend () -> T): T =
+        locks[(url.hashCode() and Int.MAX_VALUE) % locks.size].withLock { load() }
+}
 
 internal class MemberMediaDiskCache(
     private val directory: File,
