@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -26,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import com.kgyms.app.R
 import com.kgyms.app.data.model.*
 import com.kgyms.app.ui.member.MemberPhoto
-import com.kgyms.app.ui.member.fitnessColors
 import com.kgyms.app.ui.member.profile.LocalProfileLanguage
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.profileText as tr
@@ -58,22 +58,23 @@ internal fun portionLabel(portion: FoodPortion) = if (portion == FoodPortion.GRA
 
 @Composable
 internal fun macroColors(): List<Color> {
-    val colors = fitnessColors()
-    return listOf(colors.mint.ink, colors.sky.ink, colors.peach.ink)
+    return listOf(Color(0xFF42B97A), Color(0xFFFFA82E), Color(0xFF9A79DB))
 }
 
 @Composable
 internal fun IntakeRing(
     slices: List<Pair<Float, Color>>, description: String, modifier: Modifier = Modifier,
+    track: Color = LocalProfilePalette.current.border,
+    gradient: Brush? = null,
+    thickness: androidx.compose.ui.unit.Dp = 13.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val track = LocalProfilePalette.current.border
     val sweeps = slices.mapIndexed { index, (share, _) ->
         animateFloatAsState(share.coerceIn(0f, 1f), tween(320), label = "nutritionSlice$index")
     }
     Box(modifier.semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
-            val stroke = 9.dp.toPx()
+            val stroke = thickness.toPx()
             val diameter = size.minDimension - stroke
             val origin = Offset((size.width - diameter) / 2, (size.height - diameter) / 2)
             val ringSize = Size(diameter, diameter)
@@ -81,8 +82,11 @@ internal fun IntakeRing(
             var start = -90f
             slices.forEachIndexed { index, (_, color) ->
                 val sweep = 360f * sweeps[index].value
-                if (sweep > 0f) drawArc(color, start, sweep, false, origin, ringSize,
-                    style = Stroke(stroke, cap = if (slices.size == 1) StrokeCap.Round else StrokeCap.Butt))
+                val style = Stroke(stroke, cap = if (slices.size == 1) StrokeCap.Round else StrokeCap.Butt)
+                if (sweep > 0f) {
+                    if (gradient != null) drawArc(gradient, start, sweep, false, origin, ringSize, style = style)
+                    else drawArc(color, start, sweep, false, origin, ringSize, style = style)
+                }
                 start += sweep
             }
         }
@@ -93,21 +97,34 @@ internal fun IntakeRing(
 @Composable
 internal fun NutritionMacroTiles(values: FoodNutrition, modifier: Modifier = Modifier, incomplete: Set<FoodNutrient> = emptySet()) {
     val colors = macroColors()
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val shares = if (macroNutrients.any { it in incomplete }) emptyMap() else values.macroMassShares()
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         macroNutrients.forEachIndexed { index, nutrient ->
             val value = values[nutrient]
             Surface(Modifier.weight(1f), color = LocalProfilePalette.current.card, shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Box(Modifier.size(width = 18.dp, height = 3.dp).background(colors[index], RoundedCornerShape(3.dp)))
-                    Text(nutrientLabel(nutrient), style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(listOf("💪", "🌾", "💧")[index], style = MaterialTheme.typography.titleMedium)
+                        Text(nutrientLabel(nutrient), style = MaterialTheme.typography.labelMedium)
+                    }
                     val display = number(value)
                     Text(
                         if (value == null) display else "${if (nutrient in incomplete) "≥" else ""}$display g",
-                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold,
                     )
+                    NutrientBar(shares[nutrient], colors[index])
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun NutrientBar(fraction: Float?, color: Color, modifier: Modifier = Modifier) {
+    if (fraction == null) return
+    val fill by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(280), label = "nutrientBar")
+    Box(modifier.fillMaxWidth().height(6.dp).background(LocalProfilePalette.current.border, RoundedCornerShape(9.dp))) {
+        if (fill > 0f) Box(Modifier.fillMaxWidth(fill).fillMaxHeight().background(color, RoundedCornerShape(9.dp)))
     }
 }
 

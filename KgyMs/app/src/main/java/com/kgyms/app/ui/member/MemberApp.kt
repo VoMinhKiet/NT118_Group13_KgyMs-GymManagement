@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.testTag
@@ -51,6 +52,8 @@ import com.kgyms.app.ui.member.home.MemberHomeAction
 import com.kgyms.app.ui.member.home.MemberHomeScreen
 import com.kgyms.app.ui.member.qr.MemberQrScreen
 import com.kgyms.app.ui.member.nutrition.MemberNutritionTab
+import com.kgyms.app.ui.member.nutrition.NutritionGreen
+import com.kgyms.app.ui.member.nutrition.NutritionMint
 import com.kgyms.app.ui.member.nutrition.rememberNutritionIntakeRepository
 import com.kgyms.app.ui.member.nutrition.NutritionRecipeScreen
 import com.kgyms.app.ui.member.nutrition.LocalNutritionRepository
@@ -402,7 +405,14 @@ private fun MemberBottomBar(selected: MemberTab, onSelect: (MemberTab) -> Unit) 
                         val active = selected == tab
                         val icon = remember(tab) { tab.icon() }
                         val isQr = tab == MemberTab.QR
-                        val tint = if (active) p.accent else p.muted
+                        val nutritionSelected = active && tab == MemberTab.Nutrition
+                        val dark = p.background.luminance() < .5f
+                        val tint = when {
+                            nutritionSelected -> if (dark) NutritionMint else NutritionGreen
+                            active -> p.accent
+                            else -> p.muted
+                        }
+                        val activeBackground = if (nutritionSelected) tint.copy(alpha = .15f) else p.tint
                         Column(
                             modifier = Modifier.weight(1f).heightIn(min = 64.dp)
                                 .selectable(active, role = Role.Tab, onClick = { onSelect(tab) })
@@ -412,7 +422,7 @@ private fun MemberBottomBar(selected: MemberTab, onSelect: (MemberTab) -> Unit) 
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(if (isQr) 16.dp else 12.dp),
-                                color = when { isQr -> colors.primary; active -> p.tint; else -> Color.Transparent },
+                                color = when { isQr -> colors.primary; active -> activeBackground; else -> Color.Transparent },
                                 border = if (isQr && active) BorderStroke(2.dp, p.text) else null,
                             ) {
                                 Box(Modifier.size(width = if (isQr) 48.dp else 42.dp, height = if (isQr) 44.dp else 28.dp),

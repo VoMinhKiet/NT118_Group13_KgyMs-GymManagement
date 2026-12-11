@@ -14,7 +14,6 @@ import com.kgyms.app.data.local.LocalNutritionIntakeStore
 import com.kgyms.app.data.model.*
 import com.kgyms.app.data.repository.NutritionIntakeRepository
 import com.kgyms.app.data.repository.NutritionIntakeState
-import com.kgyms.app.ui.member.MemberFitnessAppearance
 import com.kgyms.app.ui.member.profile.profileText as tr
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -38,7 +37,7 @@ internal fun MemberNutritionTab(
     openMenu: Boolean = false,
     intake: NutritionIntakeRepository?,
 ) {
-    MemberFitnessAppearance {
+    NutritionAppearance {
         val scope = rememberCoroutineScope()
         val mealPlan = LocalNutritionRepository.current?.takeIf { it.uid == uid }?.view?.collectAsState()?.value?.plan
         val diary = intake?.state?.collectAsState()?.value ?: NutritionIntakeState()

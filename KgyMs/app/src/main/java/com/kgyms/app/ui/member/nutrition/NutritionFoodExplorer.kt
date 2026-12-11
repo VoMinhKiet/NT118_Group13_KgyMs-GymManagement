@@ -1,13 +1,17 @@
 package com.kgyms.app.ui.member.nutrition
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -16,6 +20,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -23,7 +30,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kgyms.app.ui.member.profile.LocalProfileLanguage
 import com.kgyms.app.data.model.*
-import com.kgyms.app.ui.member.fitnessGridColumns
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.profileText as tr
 import com.kgyms.app.ui.member.workout.WorkoutHeader
@@ -31,35 +37,94 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun NutritionFoodLibrary(onBack: () -> Unit, onFood: (String) -> Unit) {
+    val p = LocalProfilePalette.current
     var query by rememberSaveable { mutableStateOf("") }
     var group by rememberSaveable { mutableStateOf<FoodGroup?>(null) }
-    val results = remember(query, group) { NutritionFoodCatalog.search(query, group) }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 680.dp).fillMaxSize().statusBarsPadding().padding(horizontal = 18.dp)
-            .testTag("nutrition_food_library"), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    val defaultOrder = remember { listOf("fdc:171477", "fdc:175177", "fdc:173424", "fdc:169967", "fdc:173904") }
+    val results = remember(query, group) {
+        val matches = NutritionFoodCatalog.search(query, group)
+        if (query.isNotBlank() || group != null) matches else {
+            val promoted = defaultOrder.mapNotNull(NutritionFoodCatalog::find)
+            promoted + matches.filter { it.id !in defaultOrder }
+        }
+    }
+    Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 680.dp).fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)
+            .testTag("nutrition_food_library"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             WorkoutHeader(tr("Thư viện thực phẩm", "Food library"), onBack, "nutrition_library_back")
-            OutlinedTextField(
-                value = query, onValueChange = { query = it }, singleLine = true,
-                label = { Text(tr("Tìm thực phẩm hoặc món ăn", "Search foods and dishes")) },
-                modifier = Modifier.fillMaxWidth().testTag("nutrition_food_search"), shape = RoundedCornerShape(15.dp),
-            )
+            NutritionSearchField(query, { query = it }, {})
             LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                item { FilterChip(group == null, { group = null }, { Text(tr("Tất cả", "All")) }) }
-                items(FoodGroup.entries, key = { it.name }) { entry ->
-                    FilterChip(group == entry, { group = entry }, { Text(tr(entry.vi, entry.en)) },
-                        modifier = Modifier.testTag("nutrition_group_${entry.name}"))
+                item { FoodGroupTile(null, group == null) { group = null } }
+                val priority = listOf(FoodGroup.MEAT_FISH, FoodGroup.VEGETABLES, FoodGroup.FRUIT, FoodGroup.GRAINS)
+                items(priority + FoodGroup.entries.filter { it !in priority }, key = { it.name }) { entry ->
+                    FoodGroupTile(entry, group == entry) { group = entry }
                 }
             }
+            Text(if (query.isBlank() && group == null) tr("🔥  Khám phá thực phẩm", "🔥  Explore foods")
+                else tr("Kết quả", "Results"), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
             if (results.isEmpty()) {
-                Text(tr("Không tìm thấy thực phẩm.", "No foods found."), Modifier.padding(vertical = 20.dp),
-                    color = LocalProfilePalette.current.muted)
+                Text(tr("Không tìm thấy thực phẩm.", "No foods found."),
+                    Modifier.padding(vertical = 16.dp), color = p.muted)
             } else {
-                LazyVerticalGrid(GridCells.Fixed(fitnessGridColumns()), Modifier.fillMaxWidth().weight(1f).testTag("nutrition_food_results"),
-                    contentPadding = PaddingValues(top = 2.dp, bottom = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(results, key = { it.id }) { food ->
-                        ExplorerFoodTile(food, Modifier.fillMaxWidth()) { onFood(food.id) }
-                    }
+                LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("nutrition_food_results"),
+                    contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(results, key = { it.id }) { food -> LibraryFoodRow(food) { onFood(food.id) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FoodGroupTile(group: FoodGroup?, active: Boolean, onSelect: () -> Unit) {
+    val p = LocalProfilePalette.current
+    val (symbol, label) = when (group) {
+        null -> "▦" to tr("Tất cả", "All")
+        FoodGroup.MEAT_FISH -> "🥩" to tr("Thịt & cá", "Meat & fish")
+        FoodGroup.EGGS_DAIRY -> "🥚" to tr("Trứng & sữa", "Eggs & dairy")
+        FoodGroup.VEGETABLES -> "🥬" to tr("Rau củ", "Vegetables")
+        FoodGroup.FRUIT -> "🍊" to tr("Trái cây", "Fruit")
+        FoodGroup.GRAINS -> "🌾" to tr("Ngũ cốc", "Grains")
+        FoodGroup.BEANS_NUTS -> "🥜" to tr("Đậu & hạt", "Beans & nuts")
+        FoodGroup.PANTRY -> "🫙" to tr("Gia vị & dầu", "Pantry")
+        FoodGroup.DISHES -> "🍽️" to tr("Món ăn", "Dishes")
+    }
+    Surface(selected = active, onClick = onSelect, shape = RoundedCornerShape(13.dp),
+        color = if (active) p.accent else p.card,
+        contentColor = if (active) MaterialTheme.colorScheme.onPrimary else p.text,
+        border = BorderStroke(1.dp, if (active) p.accent else p.border),
+        modifier = Modifier.width(74.dp).heightIn(min = 67.dp).testTag("nutrition_group_${group?.name ?: "all"}")) {
+        Column(Modifier.padding(horizontal = 3.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
+            Text(symbol, style = MaterialTheme.typography.titleLarge)
+            Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun LibraryFoodRow(food: NutritionFood, onOpen: () -> Unit) {
+    val p = LocalProfilePalette.current
+    val label = tr(food.vi, food.en)
+    val energy = food.reference[FoodNutrient.ENERGY]
+    val serving = if (food.portion == FoodPortion.GRAMS) "100 g" else tr("1 phần", "1 serving")
+    Surface(color = p.card, shape = RoundedCornerShape(17.dp), border = BorderStroke(1.dp, p.border)) {
+        Row(Modifier.fillMaxWidth().padding(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onOpen)
+                .testTag("nutrition_food_${food.id}"), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FoodPhoto(food, Modifier.size(width = 86.dp, height = 64.dp).clip(RoundedCornerShape(13.dp)))
+                Column(Modifier.weight(1f).padding(vertical = 3.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(if (energy == null) "$serving · —" else "$serving · 🔥 ${number(energy, 0)} kcal",
+                        color = p.muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            IconButton(onClick = onOpen) {
+                Box(Modifier.size(33.dp).background(p.tint, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Add, tr("Chọn khẩu phần", "Choose portion"), tint = p.accent, modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -70,7 +135,7 @@ internal fun NutritionFoodLibrary(onBack: () -> Unit, onFood: (String) -> Unit) 
 internal fun ExplorerFoodTile(food: NutritionFood, modifier: Modifier, onClick: () -> Unit) {
     val palette = LocalProfilePalette.current
     Surface(onClick = onClick, modifier = modifier.testTag("nutrition_food_${food.id}"),
-        color = palette.card, shape = RoundedCornerShape(16.dp)) {
+        color = palette.tint, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, palette.border)) {
         Column {
             FoodPhoto(food, Modifier.fillMaxWidth().aspectRatio(1.55f))
             Column(Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -78,7 +143,7 @@ internal fun ExplorerFoodTile(food: NutritionFood, modifier: Modifier, onClick: 
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val energy = food.reference[FoodNutrient.ENERGY]
                 val unit = if (food.portion == FoodPortion.GRAMS) "100 g" else tr("khẩu phần", "serving")
-                Text(if (energy == null) tr("Chưa có số liệu", "Nutrition unavailable") else "${number(energy, 0)} kcal / $unit",
+                Text(if (energy == null) tr("Chưa có số liệu", "Nutrition unavailable") else "🔥 ${number(energy, 0)} kcal / $unit",
                     color = palette.muted, style = MaterialTheme.typography.labelSmall)
             }
         }
@@ -97,96 +162,147 @@ internal fun NutritionFoodDetails(
     onBack: () -> Unit,
     onAdd: (Double) -> Unit,
 ) {
-    val palette = LocalProfilePalette.current
+    val p = LocalProfilePalette.current
     val english = LocalProfileLanguage.current == "en"
     var input by rememberSaveable(food.id) { mutableStateOf(food.referenceQuantity.toInt().toString()) }
+    var expanded by rememberSaveable(food.id) { mutableStateOf(false) }
     var selectedMacro by rememberSaveable(food.id) { mutableStateOf<FoodNutrient?>(null) }
     val quantity = portionAmount(input, food.portion)
     val adjusted = remember(food, quantity) { quantity?.let(food::forQuantity) ?: FoodNutrition() }
-    val colors = macroColors()
-    val shares = remember(adjusted) { adjusted.macroEnergyShares() }
-    val slices = macroNutrients.mapIndexedNotNull { i, nutrient -> shares[nutrient]?.let { it to colors[i] } }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 680.dp).fillMaxSize().statusBarsPadding().padding(horizontal = 18.dp)
+    val energy = adjusted[FoodNutrient.ENERGY]
+    val portion = if (quantity == null) "—" else "${number(quantity)} ${portionLabel(food.portion)}"
+
+    Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 680.dp).fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)
             .testTag("nutrition_food_detail_${food.id}")) {
             WorkoutHeader(tr("Chi tiết thực phẩm", "Food details"), onBack, "nutrition_food_detail_back")
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(13.dp)) {
-                FoodPhoto(food, Modifier.fillMaxWidth().aspectRatio(1.8f).clip(RoundedCornerShape(20.dp)))
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(tr(food.vi, food.en), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text(tr(food.group.vi, food.group.en), color = palette.muted, style = MaterialTheme.typography.bodyMedium)
+                verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Box(Modifier.fillMaxWidth().aspectRatio(1.62f).clip(RoundedCornerShape(22.dp))) {
+                    FoodPhoto(food, Modifier.matchParentSize())
+                    BotanicalPattern(Modifier.matchParentSize(), strong = false)
                 }
-                Surface(color = palette.card, shape = RoundedCornerShape(18.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(tr("Khẩu phần", "Portion"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        PortionControls(food.portion, input) { input = it }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(tr(food.vi, food.en), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                        Text(tr(food.group.vi, food.group.en), color = p.muted, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Surface(color = p.tint, shape = CircleShape) {
+                            Text(portion, Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        }
+                        Text(if (energy == null) "— kcal" else "🔥 ${number(energy, 0)} kcal",
+                            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.testTag("nutrition_detail_kcal"))
                     }
                 }
-
-                val energy = adjusted[FoodNutrient.ENERGY]
-                if (food.reference.amounts.isEmpty()) {
-                    Text(tr("Món này chưa có số liệu định lượng. Bạn vẫn có thể ghi món vào nhật ký.",
-                        "This dish has no quantified nutrition. You can still log it."), color = palette.muted)
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text(tr("Dinh dưỡng theo khẩu phần", "Nutrition for selected portion"),
-                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            IntakeRing(slices, tr("Tỷ lệ năng lượng từ macro", "Energy share from macros"), Modifier.size(108.dp)) {
-                                val selected = selectedMacro
-                                val selectedShare = shares[selected]
-                                Text(if (selectedShare == null) number(energy, 0) else "${number(selectedShare.toDouble() * 100, 0)}%",
-                                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                Text(if (selectedShare != null && selected != null) nutrientLabel(selected) else "kcal",
-                                    style = MaterialTheme.typography.labelSmall)
-                            }
-                            Column(Modifier.weight(1f)) {
-                                Text(tr("Tỷ lệ năng lượng từ macro", "Energy share from macros"), color = palette.muted,
-                                    style = MaterialTheme.typography.labelMedium)
-                                macroNutrients.forEach { key ->
-                                    val share = shares[key]
-                                    val amount = adjusted[key]
-                                    FilterChip(selected = selectedMacro == key, onClick = { selectedMacro = if (selectedMacro == key) null else key },
-                                        enabled = share != null,
-                                        label = { Text("${nutrientLabel(key)} · ${number(amount)} g") },
-                                        modifier = Modifier.testTag("nutrition_macro_${key.name}"))
-                                }
-                            }
+                HorizontalDivider(color = p.border)
+                Text(tr("Giá trị dinh dưỡng", "Nutrition facts"), style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold)
+                NutrientRows(adjusted)
+                Surface(color = p.tint, shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(tr("ⓘ  Thông tin nhanh", "ⓘ  At a glance"), fontWeight = FontWeight.Bold)
+                        when {
+                            food.reference.amounts.isEmpty() -> Text(tr("Món này chưa có số liệu định lượng.",
+                                "This dish has no quantified nutrition."), style = MaterialTheme.typography.bodySmall)
+                            food.ingredient != null -> Text("USDA FoodData Central · ${food.ingredient.fdcId}",
+                                style = MaterialTheme.typography.bodySmall)
+                            else -> Text(tr("Ước tính theo công thức mẫu.", "Estimated from the reference recipe."),
+                                style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
-                NutritionComparison(food, adjusted)
-                val meal = food.meal
-                if (meal != null) {
+                Surface(color = p.card, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, p.border)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(tr("Chỉnh khẩu phần", "Adjust portion"), style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold)
+                        PortionControls(food.portion, input) { input = it }
+                    }
+                }
+                TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("nutrition_compare_toggle")) {
+                    Text(if (expanded) tr("Thu gọn so sánh", "Hide comparison")
+                        else tr("So sánh và xem biểu đồ", "Compare and view chart"))
+                }
+                if (expanded) {
+                    val colors = macroColors()
+                    val shares = remember(adjusted) { adjusted.macroEnergyShares() }
+                    val slices = macroNutrients.mapIndexed { i, nutrient -> (shares[nutrient] ?: 0f) to colors[i] }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        IntakeRing(slices, tr("Tỷ lệ năng lượng từ macro", "Macro energy share"), Modifier.size(104.dp)) {
+                            val value = shares[selectedMacro]
+                            Text(if (value == null) number(energy, 0) else "${number(value.toDouble() * 100, 0)}%",
+                                fontWeight = FontWeight.Bold)
+                            if (value == null) Text("kcal", style = MaterialTheme.typography.labelSmall)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(tr("Tỷ lệ năng lượng từ macro", "Energy share from macros"), style = MaterialTheme.typography.labelMedium)
+                            macroNutrients.forEach { key ->
+                                FilterChip(selectedMacro == key, { selectedMacro = if (selectedMacro == key) null else key },
+                                    { Text(nutrientLabel(key)) }, enabled = key in shares,
+                                    modifier = Modifier.testTag("nutrition_macro_${key.name}"))
+                            }
+                        }
+                    }
+                    NutritionComparison(food, adjusted)
+                }
+                food.meal?.let { meal ->
                     Text(tr("Công thức tham khảo", "Reference recipe"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     val recipe = meal.recipe
                     if (recipe != null) {
                         recipe.ingredients.forEach { ingredient ->
                             Text("${number(ingredient.grams / recipe.servings)} g · ${tr(ingredient.vi, ingredient.en)}")
                         }
-                    } else {
-                        Text(tr(meal.ingredientsVi, meal.ingredientsEn))
-                    }
+                    } else Text(tr(meal.ingredientsVi, meal.ingredientsEn))
                     val steps = recipe?.let { if (english) it.stepsEn else it.stepsVi }
                         ?: meal.preparation?.let { if (english) it.stepsEn else it.stepsVi }
                     steps.orEmpty().forEachIndexed { index, step -> Text("${index + 1}. $step", style = MaterialTheme.typography.bodyMedium) }
-                    if (recipe != null) Text(tr("Ước tính theo công thức mẫu.", "Estimate based on the reference recipe."),
-                        color = palette.muted, style = MaterialTheme.typography.labelSmall)
-                }
-                food.ingredient?.let {
-                    Text("USDA FoodData Central · ${it.fdcId}", color = palette.muted, style = MaterialTheme.typography.labelMedium)
-                    Text(it.usdaDescription, color = palette.muted, style = MaterialTheme.typography.bodySmall)
                 }
                 Spacer(Modifier.height(5.dp))
             }
             if (canLog) {
-                Button(onClick = { quantity?.let(onAdd) }, enabled = quantity != null, shape = RoundedCornerShape(15.dp),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).heightIn(min = 50.dp).testTag("nutrition_food_add")) {
-                    Text(tr("Thêm vào bữa ăn", "Add to meal"))
+                val shape = RoundedCornerShape(16.dp)
+                val tint = if (quantity == null) listOf(p.tint, p.tint) else listOf(Color(0xFFFFBA63), NutritionOrange)
+                Button(onClick = { quantity?.let(onAdd) }, enabled = quantity != null, shape = shape,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent,
+                        contentColor = Color(0xFF341900), disabledContainerColor = Color.Transparent, disabledContentColor = p.muted),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).heightIn(min = 52.dp)
+                        .clip(shape).background(Brush.verticalGradient(tint)).testTag("nutrition_food_add")) {
+                    Icon(Icons.Default.Add, null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(tr("Thêm vào bữa ăn", "Add to meal"), fontWeight = FontWeight.ExtraBold)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun NutrientRows(values: FoodNutrition) {
+    val p = LocalProfilePalette.current
+    val colors = macroColors()
+    val shares = remember(values) { values.macroMassShares() }
+    val rows = macroNutrients + listOf(FoodNutrient.FIBER, FoodNutrient.SUGAR, FoodNutrient.SODIUM)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        rows.forEachIndexed { i, nutrient ->
+            val value = values[nutrient]
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Box(Modifier.size(34.dp).background(p.tint, CircleShape), contentAlignment = Alignment.Center) {
+                    Text(listOf("💪", "🌾", "💧", "🍃", "◈", "⋮")[i], style = MaterialTheme.typography.titleMedium)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(nutrientLabel(nutrient), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                    if (i < colors.size) NutrientBar(shares[nutrient], colors[i])
+                }
+                Text(if (value == null) "—" else "${number(value)} ${nutrient.unit}",
+                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        if (shares.isNotEmpty()) Text(tr("Thanh chỉ số · tỷ lệ khối lượng ba macro", "Bars · share of total macro grams"),
+            color = p.muted, style = MaterialTheme.typography.labelSmall)
     }
 }
 

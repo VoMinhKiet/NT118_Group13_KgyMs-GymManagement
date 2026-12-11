@@ -58,7 +58,6 @@ import com.kgyms.app.ui.member.profile.LocalProfileLanguage
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.MemberPhoto
 import com.kgyms.app.ui.member.memberElevatedSurface
-import com.kgyms.app.ui.member.MemberFitnessAppearance
 import com.kgyms.app.ui.member.workout.WorkoutHeader
 import com.kgyms.app.ui.member.fitnessColors
 import com.kgyms.app.ui.member.fitnessGridColumns
@@ -94,12 +93,12 @@ private fun nutritionColors(): NutritionColors {
 /** Drop-in Nutrition entry screen. Parent MemberShell supplies the existing bottom navigation. */
 @Composable
 internal fun NutritionScreen(uid: String?, onBack: () -> Unit, onHome: () -> Unit) {
-    MemberFitnessAppearance { NutritionContent(uid, onBack, onHome) }
+    NutritionAppearance { NutritionContent(uid, onBack, onHome) }
 }
 
 @Composable
 internal fun NutritionRecipeScreen(mealId: String, onBack: () -> Unit, onOpenMenu: () -> Unit) {
-    MemberFitnessAppearance {
+    NutritionAppearance {
         val en = LocalProfileLanguage.current == "en"
         val palette = LocalProfilePalette.current
         val meal = NutritionMealCatalog.byId(mealId)

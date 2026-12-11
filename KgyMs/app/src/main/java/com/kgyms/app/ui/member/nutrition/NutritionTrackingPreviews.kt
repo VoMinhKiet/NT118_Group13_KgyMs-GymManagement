@@ -12,7 +12,6 @@ import com.kgyms.app.data.model.NutritionFoodCatalog
 import com.kgyms.app.data.model.NutritionIntake
 import com.kgyms.app.data.model.NutritionIntakeEntry
 import com.kgyms.app.data.repository.NutritionIntakeState
-import com.kgyms.app.ui.member.MemberFitnessAppearance
 import com.kgyms.app.ui.member.profile.MemberShellAppearance
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 
@@ -25,9 +24,9 @@ private fun NutritionDashboardPreview() {
     val food = checkNotNull(NutritionFoodCatalog.find("meal:lu_chicken"))
     val entry = NutritionIntakeEntry.fromFood("preview-meal", "preview", PREVIEW_DAY, MealSlot.LUNCH, food, 1.0)
     MemberShellAppearance(isSystemInDarkTheme(), "vi") {
-        MemberFitnessAppearance {
+        NutritionAppearance {
             Surface(Modifier.fillMaxSize(), color = LocalProfilePalette.current.background) {
-                NutritionDashboard(PREVIEW_DAY, PREVIEW_DAY, NutritionIntakeState(NutritionIntake(listOf(entry))),
+                NutritionDashboard(PREVIEW_DAY, PREVIEW_DAY, NutritionIntakeState(NutritionIntake(listOf(entry), energyGoal = 2100)),
                     hasAccount = true, planned = emptyMap(), onDate = {}, onLibrary = {}, onFood = { _, _ -> },
                     onEntry = {}, onGoal = {}, onMenu = {}, onRetry = {})
             }
@@ -41,7 +40,7 @@ private fun NutritionDashboardPreview() {
 private fun NutritionFoodDetailPreview() {
     val food = checkNotNull(NutritionFoodCatalog.find("fdc:171477"))
     MemberShellAppearance(isSystemInDarkTheme(), "vi") {
-        MemberFitnessAppearance {
+        NutritionAppearance {
             Surface(Modifier.fillMaxSize(), color = LocalProfilePalette.current.background) {
                 NutritionFoodDetails(food, canLog = true, onBack = {}, onAdd = {})
             }

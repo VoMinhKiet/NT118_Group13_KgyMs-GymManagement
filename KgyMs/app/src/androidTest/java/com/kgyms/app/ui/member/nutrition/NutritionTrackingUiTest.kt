@@ -49,16 +49,22 @@ class NutritionTrackingUiTest {
         compose.waitUntil { repo.state.value.data?.entries?.size == 1 }
         val row = requireNotNull(repo.state.value.data).entries.single()
         assertEquals(150.0, row.quantity, 0.0)
+        scroll("nutrition_logged_kcal")
+        tag("nutrition_logged_kcal").assertTextEquals("248")
         scroll("nutrition_entry_${row.id}")
         tag("nutrition_entry_${row.id}").performClick()
         tag("nutrition_portion_input").performTextReplacement("100")
         tag("nutrition_intake_confirm").performClick()
         compose.waitUntil { repo.state.value.data?.entries?.singleOrNull()?.quantity == 100.0 }
+        scroll("nutrition_logged_kcal")
+        tag("nutrition_logged_kcal").assertTextEquals("165")
         scroll("nutrition_entry_${row.id}")
         tag("nutrition_entry_${row.id}").performClick()
         tag("nutrition_delete_entry").performClick()
         tag("nutrition_delete_confirm").performClick()
         compose.waitUntil { repo.state.value.data?.entries?.isEmpty() == true }
+        scroll("nutrition_logged_kcal")
+        tag("nutrition_logged_kcal").assertTextEquals("0")
     }
 
     @Test fun darkDetailRestoresPortionAndBackPreservesSearchWithoutLogging() {
