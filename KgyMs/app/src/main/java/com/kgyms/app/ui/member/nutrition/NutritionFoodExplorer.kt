@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -40,7 +41,7 @@ internal fun NutritionFoodLibrary(onBack: () -> Unit, onFood: (String) -> Unit) 
     val p = LocalProfilePalette.current
     var query by rememberSaveable { mutableStateOf("") }
     var group by rememberSaveable { mutableStateOf<FoodGroup?>(null) }
-    val defaultOrder = remember { listOf("fdc:171477", "fdc:175177", "fdc:173424", "fdc:169967", "fdc:173904") }
+    val defaultOrder = remember { listOf("fdc:171477", "fdc:175168", "fdc:173424", "fdc:169967", "fdc:173904") }
     val results = remember(query, group) {
         val matches = NutritionFoodCatalog.search(query, group)
         if (query.isNotBlank() || group != null) matches else {
@@ -248,6 +249,7 @@ internal fun NutritionFoodDetails(
                         }
                     }
                     NutritionComparison(food, adjusted)
+                    food.ingredient?.let { IngredientSourceDetails(it) }
                 }
                 food.meal?.let { meal ->
                     Text(tr("Công thức tham khảo", "Reference recipe"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -343,17 +345,64 @@ private fun NutritionComparison(food: NutritionFood, adjusted: FoodNutrition) {
             }
             val summary = listOf(FoodNutrient.ENERGY, FoodNutrient.PROTEIN, FoodNutrient.CARB,
                 FoodNutrient.FAT, FoodNutrient.FIBER, FoodNutrient.SUGAR, FoodNutrient.SODIUM)
-            summary.forEach { key ->
-                val base = food.reference[key]
-                val current = adjusted[key]
-                HorizontalDivider(color = palette.border)
-                Row {
-                    Text(nutrientLabel(key), Modifier.weight(1.1f), style = MaterialTheme.typography.bodySmall)
-                    Text(if (base == null) "—" else "${number(base)} ${key.unit}", Modifier.weight(.8f), style = MaterialTheme.typography.bodySmall)
-                    Text(if (current == null) "—" else "${number(current)} ${key.unit}", Modifier.weight(.8f), style = MaterialTheme.typography.bodySmall)
+            summary.forEach { nutrient ->
+                NutrientComparisonRow(nutrient, food.reference[nutrient], adjusted[nutrient])
+            }
+            val supplemental = FoodNutrient.entries.filter { it !in summary && food.reference[it] != null }
+            if (supplemental.isNotEmpty()) {
+                Text(tr("Vi chất và chỉ số bổ sung", "Micronutrients and other values"),
+                    Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                supplemental.forEach { nutrient ->
+                    NutrientComparisonRow(nutrient, food.reference[nutrient], adjusted[nutrient],
+                        decimals = 3, modifier = Modifier.testTag("nutrition_supplement_${nutrient.name}"))
                 }
             }
             Text(tr("—  Chưa có dữ liệu", "—  Data unavailable"), color = palette.muted, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+private fun NutrientComparisonRow(
+    nutrient: FoodNutrient,
+    reference: Double?,
+    selected: Double?,
+    decimals: Int = 1,
+    modifier: Modifier = Modifier,
+) {
+    HorizontalDivider(color = LocalProfilePalette.current.border)
+    Row(modifier.fillMaxWidth()) {
+        Text(nutrientLabel(nutrient), Modifier.weight(1.1f), style = MaterialTheme.typography.bodySmall)
+        Text(if (reference == null) "—" else "${number(reference, decimals)} ${nutrient.unit}",
+            Modifier.weight(.8f), style = MaterialTheme.typography.bodySmall)
+        Text(if (selected == null) "—" else "${number(selected, decimals)} ${nutrient.unit}",
+            Modifier.weight(.8f), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun IngredientSourceDetails(ingredient: NutritionIngredient) {
+    val palette = LocalProfilePalette.current
+    val uriHandler = LocalUriHandler.current
+    val state = when (ingredient.state) {
+        IngredientState.Raw -> tr("Sống / trước khi nấu", "Raw / before cooking")
+        IngredientState.Cooked -> tr("Đã nấu chín", "Cooked")
+        IngredientState.Dry -> tr("Khô / trước khi pha hoặc nấu", "Dry / before preparation")
+        IngredientState.Prepared -> tr("Dạng dùng trực tiếp", "Ready-to-use form")
+    }
+    val dataset = when (ingredient.dataset) {
+        UsdaDataset.Foundation -> "Foundation Foods"
+        UsdaDataset.SrLegacy -> "SR Legacy"
+    }
+    Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text("${tr("Nguồn USDA", "USDA source")} · $dataset ${ingredient.dataset.release}",
+            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Text(ingredient.usdaDescription, color = palette.muted, style = MaterialTheme.typography.bodySmall)
+        Text("$state · ${tr("trên 100 g phần ăn được", "per 100 g edible portion")}",
+            color = palette.muted, style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = { uriHandler.openUri(ingredient.sourceUrl) },
+            contentPadding = PaddingValues(horizontal = 0.dp)) {
+            Text("FDC ${ingredient.fdcId} ↗")
         }
     }
 }

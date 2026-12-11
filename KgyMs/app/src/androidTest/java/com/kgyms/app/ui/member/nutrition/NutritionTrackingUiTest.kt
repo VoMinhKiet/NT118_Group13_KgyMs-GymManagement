@@ -91,6 +91,23 @@ class NutritionTrackingUiTest {
         assertTrue(repo.state.value.data!!.entries.isEmpty())
     }
 
+    @Test fun supplementalNutrientsAndUsdaSourceOpenInComparison() {
+        val salmon = checkNotNull(NutritionFoodCatalog.find("fdc:175168"))
+        compose.setContent {
+            MemberShellAppearance(false, "vi") {
+                NutritionAppearance {
+                    NutritionFoodDetails(salmon, canLog = false, onBack = {}, onAdd = {})
+                }
+            }
+        }
+        tag("nutrition_supplement_VITAMIN_B12").assertDoesNotExist()
+        tag("nutrition_portion_input").performScrollTo().performTextReplacement("150")
+        tag("nutrition_compare_toggle").performScrollTo().performClick()
+        tag("nutrition_supplement_VITAMIN_B12").performScrollTo()
+            .assert(hasAnyDescendant(hasText("4,2 µg")))
+        compose.onNodeWithText("FDC 175168 ↗").performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun localFileRoundTripPreservesSnapshotAndSeparatesAccounts() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val uid = "intake-test-${UUID.randomUUID()}"

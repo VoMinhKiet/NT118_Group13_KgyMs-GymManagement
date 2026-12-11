@@ -7,14 +7,14 @@ class NutritionIntakeTest {
     private val chicken = NutritionFoodCatalog.find("fdc:171477")!!
 
     @Test fun searchAndPortionsUseTheSharedCatalog() {
-        assertEquals(chicken, NutritionFoodCatalog.search("uc ga", FoodGroup.MEAT_FISH).single())
+        assertEquals(chicken, NutritionFoodCatalog.search("uc ga nuong", FoodGroup.MEAT_FISH).single())
         assertEquals(247.5, chicken.forQuantity(150.0)[FoodNutrient.ENERGY]!!, .001)
         val recipe = NutritionFoodCatalog.find("meal:bf_oats")!!
         assertEquals(FoodPortion.SERVINGS, recipe.portion)
         assertEquals(recipe.reference[FoodNutrient.ENERGY]!! / 2,
             recipe.forQuantity(.5)[FoodNutrient.ENERGY]!!, .001)
         assertEquals(31, NutritionFoodCatalog.search("", FoodGroup.DISHES).size)
-        assertEquals(22, NutritionFoodCatalog.foods.count { it.ingredient != null })
+        assertEquals(47, NutritionFoodCatalog.foods.count { it.ingredient != null })
         assertEquals(450.91, NutritionFoodCatalog.find("meal:bf_pho_ga")!!.forQuantity(1.0)[FoodNutrient.ENERGY]!!, .0001)
     }
 
@@ -31,6 +31,46 @@ class NutritionIntakeTest {
         assertEquals(banana.id, recorded.foodId)
         assertEquals(89.0, recorded.nutrition[FoodNutrient.ENERGY]!!, 0.0)
         assertNull(recorded.nutrition[FoodNutrient.VITAMIN_C])
+    }
+
+    @Test fun expandedLibraryKeepsLegacyIdsAndExposesNewFoodsInTheRightGroups() {
+        val oldIds = setOf(173904, 173944, 171284, 171287, 173424, 172688, 170457, 172475, 169249, 171477, 168878,
+            169967, 169251, 175177, 168914, 175194, 168484, 170440, 171413, 171688, 170567, 170554)
+        assertTrue(oldIds.all { NutritionFoodCatalog.find("fdc:$it") != null })
+        val examples = listOf(
+            Triple("ca hoi", FoodGroup.MEAT_FISH, "fdc:175168"),
+            Triple("hy lap", FoodGroup.EGGS_DAIRY, "fdc:330137"),
+            Triple("cai thia", FoodGroup.VEGETABLES, "fdc:2685572"),
+            Triple("xoai", FoodGroup.FRUIT, "fdc:2710834"),
+            Triple("gao lut", FoodGroup.GRAINS, "fdc:169704"),
+            Triple("dau phong", FoodGroup.BEANS_NUTS, "fdc:173806"),
+            Triple("nuoc tuong", FoodGroup.PANTRY, "fdc:174277"),
+        )
+        examples.forEach { (keyword, group, id) ->
+            assertEquals(id, NutritionFoodCatalog.search(keyword, group).single().id)
+        }
+        assertEquals("fdc:171478", NutritionFoodCatalog.search("uc ga luoc", FoodGroup.MEAT_FISH).single().id)
+        assertTrue(NutritionFoodCatalog.search("gao lut", FoodGroup.FRUIT).isEmpty())
+    }
+
+    @Test fun newFoodNutrientsScaleWithPortionAndRemainInTheRecordedSnapshot() {
+        val salmon = NutritionFoodCatalog.find("fdc:175168")!!
+        assertEquals(IngredientState.Cooked, salmon.ingredient!!.state)
+        val serving = salmon.forQuantity(150.0)
+        assertEquals(309.0, serving[FoodNutrient.ENERGY]!!, .0001)
+        assertEquals(91.5, serving[FoodNutrient.SODIUM]!!, .0001)
+        assertEquals(4.2, serving[FoodNutrient.VITAMIN_B12]!!, .0001)
+        assertEquals("mg", FoodNutrient.SODIUM.unit)
+        assertEquals("µg", FoodNutrient.VITAMIN_B12.unit)
+        val recorded = NutritionIntakeEntry.fromFood("fish", "uid", "2026-12-01", MealSlot.LUNCH, salmon, 150.0)
+        assertEquals(serving, recorded.nutrition)
+
+        val shrimp = NutritionFoodCatalog.find("fdc:175180")!!
+        assertNull(shrimp.forQuantity(150.0)[FoodNutrient.SUGAR])
+        assertEquals(0.0, serving[FoodNutrient.SUGAR]!!, 0.0)
+        val tuna = NutritionFoodCatalog.find("fdc:334194")!!
+        assertEquals(UsdaDataset.Foundation, tuna.ingredient!!.dataset)
+        assertEquals(219.0, tuna.reference[FoodNutrient.SODIUM]!!, 0.0)
     }
 
     @Test fun scalesMilligramsAndPreservesAnExplicitZero() {

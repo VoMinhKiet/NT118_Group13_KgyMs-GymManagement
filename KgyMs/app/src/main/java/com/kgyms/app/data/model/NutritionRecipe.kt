@@ -19,8 +19,13 @@ internal data class NutritionIngredient(
     val energyNutrientId: Int,
     val additionalPer100g: FoodNutrition = FoodNutrition(),
     val libraryId: Int? = null,
+    val libraryGroup: FoodGroup? = null,
 ) {
-    init { require(grams > 0 && grams.isFinite() && fdcId > 0) }
+    init {
+        require(grams > 0 && grams.isFinite() && fdcId > 0)
+        require((libraryId == null) == (libraryGroup == null))
+        require(libraryId == null || libraryId > 0 && libraryGroup != FoodGroup.DISHES)
+    }
     val sourceUrl: String get() = "https://fdc.nal.usda.gov/food-details/$fdcId/nutrients"
     val nutrients: NutritionValues get() = per100g * (grams / 100.0)
     val foodNutritionPer100g: FoodNutrition get() = FoodNutrition(additionalPer100g.amounts + per100g.asFoodNutrition().amounts)

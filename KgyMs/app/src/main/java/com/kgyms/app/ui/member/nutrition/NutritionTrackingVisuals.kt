@@ -193,6 +193,31 @@ internal fun FoodPhoto(food: NutritionFood?, modifier: Modifier) {
 }
 
 internal fun ingredientPhoto(id: Int?): Int? = when (id) {
+    171478 -> R.drawable.food_fdc_171478
+    168250 -> R.drawable.food_fdc_168250
+    172170 -> R.drawable.food_fdc_172170
+    168409 -> R.drawable.food_fdc_168409
+    171265 -> R.drawable.food_fdc_171265
+    174277 -> R.drawable.food_fdc_174277
+    174258 -> R.drawable.food_fdc_174258
+    172675 -> R.drawable.food_fdc_172675
+    175168 -> R.drawable.food_fdc_175168
+    175180 -> R.drawable.food_fdc_175180
+    334194 -> R.drawable.food_fdc_334194
+    330137 -> R.drawable.food_fdc_330137
+    169704 -> R.drawable.food_fdc_169704
+    169999 -> R.drawable.food_fdc_169999
+    168449 -> R.drawable.food_fdc_168449
+    2258586 -> R.drawable.food_fdc_2258586
+    2685572 -> R.drawable.food_fdc_2685572
+    1999633 -> R.drawable.food_fdc_1999633
+    2710834 -> R.drawable.food_fdc_2710834
+    169926 -> R.drawable.food_fdc_169926
+    167765 -> R.drawable.food_fdc_167765
+    2346398 -> R.drawable.food_fdc_2346398
+    168411 -> R.drawable.food_fdc_168411
+    173806 -> R.drawable.food_fdc_173806
+    2515374 -> R.drawable.food_fdc_2515374
     168484 -> R.drawable.food_sweet_potato
     168878 -> R.drawable.food_rice
     168914 -> R.drawable.food_noodles

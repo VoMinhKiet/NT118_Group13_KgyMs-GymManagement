@@ -75,20 +75,10 @@ internal data class NutritionFood(
 }
 
 internal object NutritionFoodCatalog {
-    private fun groupFor(id: Int) = when (id) {
-        171477, 175177 -> FoodGroup.MEAT_FISH
-        171284, 171287, 173424 -> FoodGroup.EGGS_DAIRY
-        170457, 169249, 169967, 169251, 168484, 170440 -> FoodGroup.VEGETABLES
-        173944, 171688 -> FoodGroup.FRUIT
-        173904, 172688, 168878, 168914 -> FoodGroup.GRAINS
-        172475, 175194, 170567, 170554 -> FoodGroup.BEANS_NUTS
-        else -> FoodGroup.PANTRY
-    }
-
     val foods: List<NutritionFood> by lazy {
         UsdaNutritionFoods.libraryFoods.map {
             val libraryId = checkNotNull(it.libraryId)
-            NutritionFood("fdc:$libraryId", it.vi, it.en, groupFor(libraryId), FoodPortion.GRAMS,
+            NutritionFood("fdc:$libraryId", it.vi, it.en, checkNotNull(it.libraryGroup), FoodPortion.GRAMS,
                 it.foodNutritionPer100g, ingredient = it)
         } + NutritionMealCatalog.meals.map {
             NutritionFood("meal:${it.id}", it.vi, it.en, FoodGroup.DISHES, FoodPortion.SERVINGS,

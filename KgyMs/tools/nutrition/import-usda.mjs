@@ -161,7 +161,9 @@ function kotlinSource(records) {
       "        per100g = NutritionValues(" + row.macros.map(nutrient => kotlinDouble(nutrient.amount)).join(", ") + "),",
       "        dataset = UsdaDataset." + row.dataset + ", state = IngredientState." + row.state + ", energyNutrientId = " + row.macros[0].id + ",",
     );
-    if (row.libraryId !== undefined) lines.push("        libraryId = " + row.libraryId + ",");
+    if (row.libraryId !== undefined) {
+      lines.push("        libraryId = " + row.libraryId + ", libraryGroup = FoodGroup." + row.libraryGroup + ",");
+    }
     if (row.extras.length > 0) {
       lines.push("        additionalPer100g = FoodNutrition(mapOf(");
       for (const [name, amount] of row.extras) {
@@ -186,7 +188,12 @@ if (fileURLToPath(import.meta.url) === resolve(process.argv[1] ?? "")) {
   }
   const picks = JSON.parse(readFileSync(join(here, "foods.json"), "utf8"));
   if (new Set(picks.map(pick => pick.key)).size !== picks.length) throw new Error("Duplicate food key");
-  if (picks.some(pick => !(pick.dataset in datasets))) throw new Error("Unknown USDA dataset");
+  if (picks.some(pick => !Object.hasOwn(datasets, pick.dataset))) throw new Error("Unknown USDA dataset");
+  const library = picks.filter(pick => pick.libraryId !== undefined);
+  if (new Set(library.map(pick => pick.libraryId)).size !== library.length) throw new Error("Duplicate library ID");
+  if (picks.some(pick => (pick.libraryId === undefined) !== (pick.libraryGroup === undefined))) {
+    throw new Error("Library IDs and groups must be defined together");
+  }
   const byKey = new Map(Object.keys(datasets).flatMap(dataset =>
     readSubset(root, dataset, picks.filter(pick => pick.dataset === dataset))).map(row => [row.key, row]));
   const records = picks.map(pick => byKey.get(pick.key));
