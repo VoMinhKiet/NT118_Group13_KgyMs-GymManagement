@@ -26,13 +26,50 @@ Set-Location 'C:\Users\ADMIN\Desktop\KgyMs-next'
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\KgyMs\tools\nutrition\Test-NutritionIntakeRelease.ps1 -Build
 ```
 
-Sau khi kiểm thử đạt và có xác nhận phát hành, mở **Realtime Database → Rules** của instance `kgyms-72c74-default-rtdb`. Đối chiếu lại bản đang hoạt động với `rules-baseline.json`. Nếu có cập nhật của đồng đội, tạo lại diff từ bản mới rồi chạy lại Emulator. Publish `nutrition-intake.rules.json` đã duyệt. Dữ liệu tạo từ journal của từng hội viên khi app bắt đầu sync. Không cần nhập JSON nhật ký tại Console. [Firebase Console](https://console.firebase.google.com/project/kgyms-72c74/overview)
+Nếu đã có báo cáo PASS của Emulator và ba build có unit test, dùng `-ResumeDirectory` với thư mục báo cáo đó. Script xác minh hash Rules, log test và các đầu vào build rồi tiếp tục bằng Release, APK pilot và Rules Preview chỉ đọc. Khi Gradle không đăng ký `testReleaseUnitTest`, báo cáo ghi `NOT CONFIGURED` cho test Release. Lỗi build hoặc lỗi từ một task test đã đăng ký vẫn dừng quy trình.
+
+### Đối chiếu, publish và rollback Rules
+
+Chạy lệnh dưới đây với thư mục báo cáo đã có bốn test Rules chạy trên Emulator. `Preview` chỉ đọc Rules đang hoạt động và đối chiếu toàn bộ cây với baseline đã test. Script lưu bản live trong một thư mục evidence mới. Nếu có cập nhật của đồng đội, tạo lại bản hợp nhất từ export mới và chạy lại Emulator.
+
+```powershell
+$review = 'C:\path\to\KgyMs-M4-review-...'
+$script = '.\KgyMs\tools\nutrition\Publish-NutritionIntakeRules.ps1'
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File $script -Mode Preview -InputDirectory $review
+```
+
+Sau khi có xác nhận phát hành, dùng `-Mode Publish` với cùng thư mục. Script kiểm tra lại live, tạo backup, chạy syntax dry-run và xác nhận API thực sự từ chối revision sai trước khi gửi Rules có điều kiện. Sau ghi, script đọc lại toàn bộ cây để xác minh. `-Mode Rollback` nhận thư mục evidence của một lần Publish đã xác minh. Rollback chỉ chạy nếu live vẫn trùng bản đã publish và có cùng cơ chế bảo vệ revision. [Firebase quản lý Rules bằng REST](https://firebase.google.com/docs/database/rest/app-management)
+
+Nếu API không xác nhận ghi theo revision, dùng **Realtime Database → Rules** của instance `kgyms-72c74-default-rtdb` sau khi nhóm thống nhất thời điểm phát hành. Chạy `Preview` ngay trước thao tác, dán `nutrition-intake.rules.json` đã duyệt vào Console, rồi chạy `-Mode Verify` để xác minh toàn bộ cây. Nếu cần khôi phục qua Console, so lại bản đang chạy với bản vừa publish trước khi dùng backup `live-before.json` từ `Preview`. Dữ liệu nhật ký đến từ app của từng hội viên khi bắt đầu sync. [Firebase Console](https://console.firebase.google.com/project/kgyms-72c74/overview)
 
 ## Nghiệm thu thiết bị chung với Mốc 3
 
 Cài `app-nutrition-intake-pilot.apk` trong thư mục báo cáo bằng `adb install -r`. Dùng hai thiết bị hoặc hai emulator đã được duyệt và tài khoản test. Kiểm tra chung trong một lượt:
 
+```powershell
+$adb = 'C:\Users\ADMIN\AppData\Local\Android\Sdk\platform-tools\adb.exe'
+$apk = Join-Path $review 'app-nutrition-intake-pilot.apk'
+& $adb devices -l
+$a = Read-Host 'Serial thiet bi A'
+$b = Read-Host 'Serial thiet bi B'
+if (!$a -or !$b -or $a -eq $b) { throw 'Chon dung hai thiet bi test.' }
+foreach ($serial in @($a, $b)) {
+    & $adb -s $serial install -r $apk
+    if ($LASTEXITCODE -ne 0) { throw "Install failed: $serial" }
+}
+& $adb -s $a shell dumpsys gfxinfo com.kgyms.app reset
+```
+
 - Trên thiết bị A, thêm món và đặt kcal. Thiết bị B cùng UID mở đúng ngày để thấy nhật ký và mục tiêu.
 - Trên thiết bị A, tắt mạng rồi sửa khẩu phần. Mở lại app vẫn thấy giá trị local. Thực hiện một sửa khác hoặc xóa trên B trước khi A kết nối lại. Xác nhận kết quả khớp quy tắc xung đột và xóa.
 - Trên A, đăng xuất và đăng nhập UID test khác. Kiểm tra nhật ký cũ không xuất hiện.
 - Dùng ảnh ngoài pilot Mốc 3 để ghi `MemberMedia NETWORK phase=READY`. Sau khi có `DISK_CACHE phase=STORED`, mở lại app offline và kiểm tra `DISK_CACHE phase=HIT` cùng fallback với một ảnh chưa cache. Cuộn trên APK tối ưu và ghi nhận nếu có giật hoặc ảnh sai. [Hướng dẫn media](../member-media/README.md)
+
+Sau lượt kiểm tra, xuất log ảnh và thống kê khung hình của A vào thư mục báo cáo. Giữ chung với kết quả hai thiết bị.
+
+```powershell
+& $adb -s $a logcat -d -v threadtime 'MemberMedia:D' '*:S' |
+    Set-Content -Encoding UTF8 (Join-Path $review 'device-a-member-media.log')
+& $adb -s $a shell dumpsys gfxinfo com.kgyms.app framestats |
+    Set-Content -Encoding UTF8 (Join-Path $review 'device-a-frame-stats.txt')
+```

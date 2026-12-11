@@ -2,15 +2,21 @@
 [CmdletBinding()]
 param(
     [string] $RulesExport,
+    [string] $ResumeDirectory,
     [switch] $Build,
     [string] $Jbr = 'C:\Program Files\Android\Android Studio\jbr'
 )
 
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
-$out = Join-Path ([IO.Path]::GetTempPath()) ('KgyMs-M4-review-' + [guid]::NewGuid().ToString('n'))
-$null = New-Item -ItemType Directory -Path $out
+if ($ResumeDirectory -and $RulesExport) { throw 'Supply either -ResumeDirectory or -RulesExport.' }
+$out = if ($ResumeDirectory) { (Resolve-Path -LiteralPath $ResumeDirectory).Path } else {
+    $path = Join-Path ([IO.Path]::GetTempPath()) ('KgyMs-M4-review-' + [guid]::NewGuid().ToString('n'))
+    (New-Item -ItemType Directory -Path $path).FullName
+}
 $report = Join-Path $out 'report.txt'
+$utf8 = [Text.UTF8Encoding]::new($false)
+$runner = Join-Path $repo 'firebase-tests/scripts/nutrition-intake-production.mjs'
 function Note([string] $Line) {
     Write-Host $Line
     Add-Content -LiteralPath $report -Value $Line -Encoding UTF8
@@ -30,6 +36,58 @@ function Gradle([string] $Name, [string[]] $Tasks) {
     Check $Name $code
 }
 
+function ResumeEvidence {
+    $previous = Get-Content -LiteralPath $report -Raw -Encoding UTF8
+    $inputs = @('KgyMs/app', 'KgyMs/gradle', 'KgyMs/gradle.properties', 'KgyMs/build.gradle.kts',
+        'KgyMs/settings.gradle.kts', 'KgyMs/gradlew', 'KgyMs/gradlew.bat')
+    $status = @(git status --porcelain -- $inputs)
+    if ($LASTEXITCODE -ne 0 -or $status.Count -ne 0) { throw 'Build inputs have uncommitted changes. Run a fresh review.' }
+    $epoch = git log -1 --format=%ct -- $inputs
+    if ($LASTEXITCODE -ne 0 -or !$epoch) { throw 'Could not identify the checked-in build inputs.' }
+    $changedAt = [DateTimeOffset]::FromUnixTimeSeconds([long]$epoch).UtcDateTime
+    foreach ($name in @('debug', 'personal-plan-emulator', 'member-integration-emulator')) {
+        $log = Get-Item -LiteralPath (Join-Path $out ($name + '.log'))
+        if ($previous -notmatch ('(?m)^PASS ' + $name + '\s*$') -or
+            (Get-Content -LiteralPath $log.FullName -Raw) -notmatch '(?m)^BUILD SUCCESSFUL\b' -or
+            $log.LastWriteTimeUtc -lt $changedAt) {
+            throw "Cannot reuse $name. The successful log is missing or predates the build inputs."
+        }
+    }
+    node $runner ValidateReview $out
+    Check 'existing Rules evidence and hashes' $LASTEXITCODE
+    Note 'REUSED isolated Database Emulator, Debug, Personal Plan Emulator and Member Integration Emulator.'
+}
+
+function BuildReleaseAndPilot {
+    Gradle 'release-tasks' @(':app:tasks', '--all', '--console=plain')
+    $registered = Get-Content -LiteralPath (Join-Path $out 'release-tasks.log') -Raw
+    if ($registered -notmatch '(?m)^\s*(?::?app:)?assembleRelease(?:\s|$)') {
+        throw 'Gradle did not list the required assembleRelease task.'
+    }
+    $releaseTasks = @(':app:assembleRelease')
+    if ($registered -match '(?m)^\s*(?::?app:)?testReleaseUnitTest(?:\s|$)') {
+        $releaseTasks += ':app:testReleaseUnitTest'
+    } else {
+        Note 'NOT CONFIGURED Release unit tests (:app:testReleaseUnitTest).'
+    }
+    Gradle 'release-build' $releaseTasks
+    $release = @(Get-ChildItem -LiteralPath '.\app\build\outputs\apk\release' -File -Filter '*.apk')
+    if ($release.Count -eq 0) { throw 'Release build did not produce an APK.' }
+    foreach ($apk in $release) { Note "Release APK: $($apk.FullName)" }
+
+    Gradle 'pilot-apk' @(':app:assembleDebug', '-PnutritionIntakeSync=true',
+        '-PmemberRemotePhotos=true', '-PnutritionRemotePhotos=true')
+    $buildConfig = Get-Content -LiteralPath '.\app\build\generated\source\buildConfig\debug\com\kgyms\app\BuildConfig.java' -Raw
+    foreach ($flag in @('NUTRITION_INTAKE_SYNC', 'NUTRITION_REMOTE_PHOTOS', 'EXERCISE_REMOTE_PHOTOS')) {
+        if ($buildConfig -notmatch ('\b' + $flag + '\s*=\s*true\s*;')) {
+            throw "Pilot APK is missing required flag $flag."
+        }
+    }
+    $pilot = Join-Path $out 'app-nutrition-intake-pilot.apk'
+    Copy-Item -LiteralPath '.\app\build\outputs\apk\debug\app-debug.apk' -Destination $pilot
+    Note "PASS pilot build flags for M4 intake sync and M3 remote photos. APK: $pilot"
+}
+
 $previousHost = $env:FIREBASE_DATABASE_EMULATOR_HOST
 $previousEmulators = $env:FIREBASE_EMULATORS_PATH
 $previousConfig = $env:XDG_CONFIG_HOME
@@ -38,6 +96,19 @@ $previousPath = $env:Path
 Push-Location $repo
 try {
     Note "Reports: $out"
+    if ($ResumeDirectory) {
+        ResumeEvidence
+        $env:JAVA_HOME = $Jbr
+        $env:Path = (Join-Path $Jbr 'bin') + ';' + $env:Path
+        Push-Location (Join-Path $repo 'KgyMs')
+        try { BuildReleaseAndPilot } finally { Pop-Location }
+
+        $preview = Join-Path $out ('rules-preview-' + [guid]::NewGuid().ToString('n'))
+        node $runner Preview $out $preview
+        Check 'read-only Rules Preview' $LASTEXITCODE
+        Note "Rules Preview: $preview"
+        return
+    }
     $cli = Join-Path $repo 'firebase-tests/node_modules/firebase-tools/lib/bin/firebase.js'
     if (-not (Test-Path -LiteralPath $cli)) { throw 'Install the pinned Firebase CLI dependencies with npm.cmd ci in firebase-tests.' }
     if (-not $RulesExport) {
@@ -52,7 +123,7 @@ try {
     Check 'additive two-branch merge' $LASTEXITCODE
     $diff = git -c color.ui=never diff --no-index -- "$review\rules-baseline.json" "$review\nutrition-intake.rules.json"
     if ($LASTEXITCODE -ne 1) { throw 'Expected a Git diff containing only the two added branches.' }
-    [IO.File]::WriteAllLines((Join-Path $review 'nutrition-intake.rules.diff'), [string[]]$diff, [Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllLines((Join-Path $review 'nutrition-intake.rules.diff'), [string[]]$diff, $utf8)
 
     $env:JAVA_HOME = $Jbr
     $env:Path = (Join-Path $Jbr 'bin') + ';' + $env:Path
@@ -62,17 +133,35 @@ try {
     $emulatorCache = Join-Path $repo 'firebase-tests/.emulator-cache'
     if (Test-Path -LiteralPath $emulatorCache) { $env:FIREBASE_EMULATORS_PATH = $emulatorCache }
     $env:XDG_CONFIG_HOME = Join-Path $out 'isolated-firebase-config'
-    $suite = 'node --test "' + (Join-Path $repo 'firebase-tests/test/nutrition-intake-rules.test.mjs') + '"'
+    $suiteFile = Join-Path $repo 'firebase-tests/test/nutrition-intake-rules.test.mjs'
+    $suite = 'node --test --test-reporter=tap "' + $suiteFile + '"'
+    $candidate = Join-Path $review 'nutrition-intake.rules.json'
+    $candidateHash = (Get-FileHash -LiteralPath $candidate).Hash.ToLowerInvariant()
+    $suiteHash = (Get-FileHash -LiteralPath $suiteFile).Hash.ToLowerInvariant()
+    $emulatorLog = Join-Path $out 'firebase-emulator.log'
     Push-Location $review
     try {
         $prior = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'
         node $cli --project demo-kgyms-nutrition-intake --config firebase.json --non-interactive emulators:exec --only database $suite 2>&1 |
-            Tee-Object -FilePath (Join-Path $out 'firebase-emulator.log')
+            Tee-Object -FilePath $emulatorLog
         $code = $LASTEXITCODE
         $ErrorActionPreference = $prior
-        Check 'isolated Database Emulator' $code
+        if ($code -ne 0) { throw "Isolated Database Emulator failed (exit $code)." }
+        node (Join-Path $repo 'firebase-tests/scripts/nutrition-intake-production.mjs') ValidateLog $emulatorLog
+        Check 'isolated Database Emulator' $LASTEXITCODE
     } finally { Pop-Location }
+    if ((Get-FileHash -LiteralPath $candidate).Hash.ToLowerInvariant() -cne $candidateHash -or
+        (Get-FileHash -LiteralPath $suiteFile).Hash.ToLowerInvariant() -cne $suiteHash) {
+        throw 'Rules or test suite changed during the Emulator run.'
+    }
+    $receipt = [ordered]@{
+        baselineSha256 = (Get-FileHash -LiteralPath (Join-Path $review 'rules-baseline.json')).Hash.ToLowerInvariant()
+        rulesSha256 = $candidateHash
+        suiteSha256 = $suiteHash
+        emulatorLogSha256 = (Get-FileHash -LiteralPath $emulatorLog).Hash.ToLowerInvariant()
+    }
+    [IO.File]::WriteAllText((Join-Path $out 'emulator-validation.json'), ($receipt | ConvertTo-Json), $utf8)
 
     if ($Build) {
         Push-Location (Join-Path $repo 'KgyMs')
@@ -82,9 +171,7 @@ try {
                 ':app:compilePersonalPlanEmulatorAndroidTestKotlin', '-PpersonalPlanEmulatorTests=true')
             Gradle 'member-integration-emulator' @(':app:assembleMemberIntegrationEmulator', ':app:testMemberIntegrationEmulatorUnitTest',
                 ':app:compileMemberIntegrationEmulatorAndroidTestKotlin', '-PmemberIntegrationEmulatorTests=true')
-            Gradle 'release' @(':app:assembleRelease', ':app:testReleaseUnitTest')
-            Gradle 'pilot-apk' @(':app:assembleDebug', '-PnutritionIntakeSync=true')
-            Copy-Item -LiteralPath '.\app\build\outputs\apk\debug\app-debug.apk' -Destination (Join-Path $out 'app-nutrition-intake-pilot.apk')
+            BuildReleaseAndPilot
         } finally { Pop-Location }
     }
     Note 'Ready for review. The script published no Rules, installed no APK, and wrote no production data.'
