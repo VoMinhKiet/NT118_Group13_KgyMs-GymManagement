@@ -51,6 +51,15 @@ class NutritionIntakeTest {
         assertEquals(.5f, intakeGoalProgress(850.0, 1700)!!.ratio)
     }
 
+    @Test fun macroMassBarsPreserveZeroAndNeverInventMissingData() {
+        val values = FoodNutrition(mapOf(FoodNutrient.PROTEIN to 30.0, FoodNutrient.CARB to 0.0, FoodNutrient.FAT to 10.0))
+        assertEquals(.75f, values.macroMassShares().getValue(FoodNutrient.PROTEIN), .0001f)
+        assertEquals(0f, values.macroMassShares().getValue(FoodNutrient.CARB))
+        assertEquals(values.macroMassShares(), values.scaled(1.5).macroMassShares())
+        assertTrue(FoodNutrition(values.amounts - FoodNutrient.CARB).macroMassShares().isEmpty())
+        assertTrue(values.scaled(0.0).macroMassShares().isEmpty())
+    }
+
     @Test fun macroSharesAndLocalCalendarBoundaries() {
         val values = FoodNutrition(mapOf(FoodNutrient.PROTEIN to 10.0, FoodNutrient.CARB to 10.0, FoodNutrient.FAT to 10.0))
         assertEquals(90f / 170f, values.macroEnergyShares().getValue(FoodNutrient.FAT), .0001f)

@@ -29,13 +29,24 @@ internal data class FoodNutrition(val amounts: Map<FoodNutrient, Double> = empty
         return FoodNutrition(amounts.mapValues { (_, amount) -> amount * factor })
     }
 
+    /** Shares of the combined grams of protein, carbohydrate, and fat. */
+    fun macroMassShares(): Map<FoodNutrient, Float> {
+        val protein = this[FoodNutrient.PROTEIN] ?: return emptyMap()
+        val carb = this[FoodNutrient.CARB] ?: return emptyMap()
+        val fat = this[FoodNutrient.FAT] ?: return emptyMap()
+        return shares(mapOf(FoodNutrient.PROTEIN to protein, FoodNutrient.CARB to carb, FoodNutrient.FAT to fat))
+    }
+
     fun macroEnergyShares(): Map<FoodNutrient, Float> {
         val protein = this[FoodNutrient.PROTEIN] ?: return emptyMap()
         val carb = this[FoodNutrient.CARB] ?: return emptyMap()
         val fat = this[FoodNutrient.FAT] ?: return emptyMap()
-        val energy = mapOf(FoodNutrient.PROTEIN to protein * 4, FoodNutrient.CARB to carb * 4, FoodNutrient.FAT to fat * 9)
-        val denominator = energy.values.sum()
-        return if (denominator > 0) energy.mapValues { (_, value) -> (value / denominator).toFloat() } else emptyMap()
+        return shares(mapOf(FoodNutrient.PROTEIN to protein * 4, FoodNutrient.CARB to carb * 4, FoodNutrient.FAT to fat * 9))
+    }
+
+    private fun shares(values: Map<FoodNutrient, Double>): Map<FoodNutrient, Float> {
+        val denominator = values.values.sum()
+        return if (denominator > 0) values.mapValues { (_, value) -> (value / denominator).toFloat() } else emptyMap()
     }
 }
 

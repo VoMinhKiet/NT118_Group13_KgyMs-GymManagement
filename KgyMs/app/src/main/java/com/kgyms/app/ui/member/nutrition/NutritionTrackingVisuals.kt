@@ -1,6 +1,7 @@
 package com.kgyms.app.ui.member.nutrition
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -67,8 +68,9 @@ internal fun IntakeRing(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val track = LocalProfilePalette.current.border
-    val completion by animateFloatAsState(slices.sumOf { it.first.toDouble() }.toFloat().coerceIn(0f, 1f), label = "nutritionRing")
-    val sum = slices.sumOf { it.first.toDouble() }.toFloat()
+    val sweeps = slices.mapIndexed { index, (share, _) ->
+        animateFloatAsState(share.coerceIn(0f, 1f), tween(320), label = "nutritionSlice$index")
+    }
     Box(modifier.semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             val stroke = 9.dp.toPx()
@@ -77,8 +79,8 @@ internal fun IntakeRing(
             val ringSize = Size(diameter, diameter)
             drawArc(track, 0f, 360f, false, origin, ringSize, style = Stroke(stroke))
             var start = -90f
-            if (sum > 0) for ((share, color) in slices) {
-                val sweep = 360f * share / sum * completion
+            slices.forEachIndexed { index, (_, color) ->
+                val sweep = 360f * sweeps[index].value
                 if (sweep > 0f) drawArc(color, start, sweep, false, origin, ringSize,
                     style = Stroke(stroke, cap = if (slices.size == 1) StrokeCap.Round else StrokeCap.Butt))
                 start += sweep
