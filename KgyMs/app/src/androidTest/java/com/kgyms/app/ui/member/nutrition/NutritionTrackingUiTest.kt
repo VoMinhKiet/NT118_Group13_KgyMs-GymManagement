@@ -37,6 +37,11 @@ class NutritionTrackingUiTest {
                 }
             }
         }
+        MealSlot.entries.forEach { slot ->
+            val card = "nutrition_meal_${slot.name}"
+            scroll(card)
+            tag(card).assert(hasAnyDescendant(hasText("Chưa ghi nhận")))
+        }
         scroll("nutrition_add_LUNCH")
         tag("nutrition_add_LUNCH").performClick()
         tag("nutrition_food_search").performTextInput("uc ga")
@@ -65,6 +70,8 @@ class NutritionTrackingUiTest {
         compose.waitUntil { repo.state.value.data?.entries?.isEmpty() == true }
         scroll("nutrition_logged_kcal")
         tag("nutrition_logged_kcal").assertTextEquals("0")
+        scroll("nutrition_meal_LUNCH")
+        tag("nutrition_meal_LUNCH").assert(hasAnyDescendant(hasText("Chưa ghi nhận")))
     }
 
     @Test fun darkDetailRestoresPortionAndBackPreservesSearchWithoutLogging() {
