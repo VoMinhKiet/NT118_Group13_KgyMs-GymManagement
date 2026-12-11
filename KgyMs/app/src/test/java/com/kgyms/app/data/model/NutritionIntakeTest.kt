@@ -15,7 +15,22 @@ class NutritionIntakeTest {
             recipe.forQuantity(.5)[FoodNutrient.ENERGY]!!, .001)
         assertEquals(31, NutritionFoodCatalog.search("", FoodGroup.DISHES).size)
         assertEquals(22, NutritionFoodCatalog.foods.count { it.ingredient != null })
-        assertNull(NutritionFoodCatalog.find("meal:bf_pho_ga")!!.forQuantity(1.0)[FoodNutrient.ENERGY])
+        assertEquals(450.91, NutritionFoodCatalog.find("meal:bf_pho_ga")!!.forQuantity(1.0)[FoodNutrient.ENERGY]!!, .0001)
+    }
+
+    @Test fun updatedFoodSourceKeepsItsLibraryIdAndDoesNotRewriteOldSnapshots() {
+        val banana = NutritionFoodCatalog.find("fdc:173944")!!
+        assertEquals(1105314, banana.ingredient!!.fdcId)
+        assertEquals(UsdaDataset.Foundation, banana.ingredient.dataset)
+        assertEquals("2026-10", banana.ingredient.dataset.release)
+        assertEquals(IngredientState.Raw, banana.ingredient.state)
+        assertEquals(97.0, banana.forQuantity(100.0)[FoodNutrient.ENERGY]!!, 0.0)
+
+        val old = banana.copy(reference = NutritionValues(89.0, 1.09, 22.8, .33).asFoodNutrition())
+        val recorded = NutritionIntakeEntry.fromFood("old", "uid", "2026-12-01", MealSlot.SNACK, old, 100.0)
+        assertEquals(banana.id, recorded.foodId)
+        assertEquals(89.0, recorded.nutrition[FoodNutrient.ENERGY]!!, 0.0)
+        assertNull(recorded.nutrition[FoodNutrient.VITAMIN_C])
     }
 
     @Test fun scalesMilligramsAndPreservesAnExplicitZero() {

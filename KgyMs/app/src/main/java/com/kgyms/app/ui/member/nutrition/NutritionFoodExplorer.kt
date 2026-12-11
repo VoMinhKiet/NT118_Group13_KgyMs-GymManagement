@@ -341,7 +341,9 @@ private fun NutritionComparison(food: NutritionFood, adjusted: FoodNutrition) {
                     Modifier.weight(.8f), style = MaterialTheme.typography.labelMedium)
                 Text(tr("Đã chọn", "Selected"), Modifier.weight(.8f), style = MaterialTheme.typography.labelMedium)
             }
-            FoodNutrient.entries.forEach { key ->
+            val summary = listOf(FoodNutrient.ENERGY, FoodNutrient.PROTEIN, FoodNutrient.CARB,
+                FoodNutrient.FAT, FoodNutrient.FIBER, FoodNutrient.SUGAR, FoodNutrient.SODIUM)
+            summary.forEach { key ->
                 val base = food.reference[key]
                 val current = adjusted[key]
                 HorizontalDivider(color = palette.border)

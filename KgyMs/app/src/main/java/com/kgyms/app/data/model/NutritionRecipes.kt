@@ -1,40 +1,15 @@
 package com.kgyms.app.data.model
 
-/** USDA SR Legacy April 2018 JSON, retrieved 2026-11-16.
- * https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_json_2018-04.zip
- * Nutrient IDs: 1008 kcal, 1003 protein, 1005 carbohydrate, 1004 fat, per 100 g.
- * These are explicit reference recipe variants, not measured restaurant dishes.
- * No unlisted oil, sugar or sauce is included. Water contributes no macros.
+/** Reference recipes use edible weights in the state specified by the ingredient.
+ * Cooking water is excluded from the estimate and does not imply a finished weight.
  */
 internal object NutritionRecipes {
-    private fun food(vi: String, en: String, id: Int, description: String, kcal: Double, p: Double, c: Double, f: Double) =
-        NutritionIngredient(vi, en, 100.0, id, description, NutritionValues(kcal, p, c, f))
-    private val oats = food("Yến mạch khô", "Dry oats", 173904, "Cereals, oats, regular and quick, not fortified, dry", 379.0, 13.2, 67.7, 6.52)
-    private val banana = food("Chuối, bỏ vỏ", "Peeled banana", 173944, "Bananas, raw", 89.0, 1.09, 22.8, .33)
-    private val yogurt = food("Sữa chua nguyên kem không đường", "Plain whole-milk yogurt", 171284, "Yogurt, plain, whole milk", 61.0, 3.47, 4.66, 3.25)
-    private val egg = food("Trứng sống, bỏ vỏ (cân trước khi nấu)", "Raw egg without shell (weigh before cooking)", 171287, "Egg, whole, raw, fresh", 143.0, 12.6, .72, 9.51)
-    private val boiledEgg = food("Trứng luộc chín, bỏ vỏ", "Peeled hard-boiled egg", 173424, "Egg, whole, cooked, hard-boiled", 155.0, 12.6, 1.12, 10.6)
-    private val bread = food("Bánh mì nguyên cám", "Whole-wheat bread", 172688, "Bread, whole-wheat, commercially prepared", 252.0, 12.4, 42.7, 3.5)
-    private val tomato = food("Cà chua sống", "Raw tomato", 170457, "Tomatoes, red, ripe, raw, year round average", 18.0, .88, 3.89, .2)
-    private val tofu = food("Đậu hũ cứng, cân trước khi nấu", "Firm tofu, weigh before cooking", 172475, "Tofu, raw, firm, prepared with calcium sulfate", 144.0, 17.3, 2.78, 8.72)
-    private val lettuce = food("Xà lách lá xanh sống", "Raw green-leaf lettuce", 169249, "Lettuce, green leaf, raw", 15.0, 1.36, 2.87, .15)
-    private val chicken = food("Ức gà bỏ da, đã nướng chín", "Skinless roasted chicken breast, cooked weight", 171477, "Chicken, broilers or fryers, breast, meat only, cooked, roasted", 165.0, 31.0, 0.0, 3.57)
-    private val rice = food("Cơm trắng đã nấu chín", "Cooked white rice", 168878, "Rice, white, long-grain, regular, enriched, cooked", 130.0, 2.69, 28.2, .28)
-    private val broccoli = food("Bông cải xanh đã luộc, để ráo", "Boiled drained broccoli", 169967, "Broccoli, cooked, boiled, drained, without salt", 35.0, 2.38, 7.18, .41)
-    private val mushroom = food("Nấm mỡ sống", "Raw white mushrooms", 169251, "Mushrooms, white, raw", 22.0, 3.09, 3.26, .34)
-    private val fish = food("Cá rô phi đã nấu chín bằng nhiệt khô", "Tilapia cooked with dry heat", 175177, "Fish, tilapia, cooked, dry heat", 128.0, 26.2, 0.0, 2.65)
-    private val noodles = food("Bún gạo đã nấu chín", "Cooked rice noodles", 168914, "Rice noodles, cooked", 108.0, 1.79, 24.0, .2)
-    private val beans = food("Đậu đỏ kidney đã luộc chín", "Fully cooked red kidney beans", 175194, "Beans, kidney, red, mature seeds, cooked, boiled, without salt", 127.0, 8.67, 22.8, .5)
-    private val sweetPotato = food("Khoai lang luộc bỏ vỏ", "Peeled boiled sweet potato", 168484, "Sweet potato, cooked, boiled, without skin", 76.0, 1.37, 17.7, .14)
-    private val potato = food("Khoai tây luộc bỏ vỏ", "Peeled boiled potato", 170440, "Potatoes, boiled, cooked without skin, flesh, without salt", 86.0, 1.71, 20.0, .1)
-    private val oil = food("Dầu ô liu (tính toàn bộ lượng dùng)", "Olive oil (all used oil counted)", 171413, "Oil, olive, salad or cooking", 884.0, 0.0, 0.0, 100.0)
-    private val apple = food("Táo cả vỏ, bỏ lõi", "Apple with skin, core removed", 171688, "Apples, raw, with skin (Includes foods for USDA's Food Distribution Program)", 52.0, .26, 13.8, .17)
-    private val almonds = food("Hạnh nhân", "Almonds", 170567, "Nuts, almonds", 579.0, 21.2, 21.6, 49.9)
-    private val chia = food("Hạt chia khô", "Dried chia seeds", 170554, "Seeds, chia seeds, dried", 486.0, 16.5, 42.1, 30.7)
     private fun recipe(vararg ingredients: Pair<NutritionIngredient, Int>, vi: List<String>, en: List<String>) =
         NutritionRecipe(1, ingredients.map { (food, grams) -> food.copy(grams = grams.toDouble()) }, vi, en)
 
-    val byMealId: Map<String, NutritionRecipe> = mapOf(
+    val byMealId: Map<String, NutritionRecipe> = UsdaNutritionFoods.recipes()
+
+    private fun UsdaNutritionFoods.recipes() = mapOf(
         "sn_sinh_to_chuoi" to recipe(banana to 120, yogurt to 150,
             vi = listOf("Bóc vỏ chuối và cân 120 g phần ăn được.", "Xay chuối với 150 g sữa chua không đường và ít nước lạnh đến khi mịn.", "Rót ra ly. Công thức tham khảo này dùng nước, không thêm sữa hay đường."),
             en = listOf("Peel the banana and weigh 120 g of edible fruit.", "Blend with 150 g plain yogurt and a little cold water until smooth.", "Pour into a glass. This reference recipe uses water and no added milk or sugar.")),
@@ -95,5 +70,65 @@ internal object NutritionRecipes {
         "sn_eggs" to recipe(boiledEgg to 100,
             vi = listOf("Cho trứng vào nồi nước, đun đến khi lòng trắng và lòng đỏ chín chắc.", "Làm nguội bằng nước sạch rồi bóc vỏ.", "Cân phần trứng đã luộc và dùng ngay hoặc bảo quản lạnh."),
             en = listOf("Boil eggs in water until both whites and yolks are firm.", "Cool in clean water and peel.", "Weigh the cooked peeled eggs; serve promptly or refrigerate.")),
+        "bf_pho_ga" to recipe(poachedChicken to 120, noodles to 160, chickenStock to 250, greenOnion to 8, ginger to 4, coriander to 5,
+            vi = listOf("Luộc ức gà bỏ da đến tâm 74°C, cân phần thịt chín và thái lát; trụng bánh phở rồi cân phần đã ráo.",
+                "Đun sôi nước dùng đã cân với gừng thái mỏng. Ước tính tính toàn bộ nước dùng và gừng trong tô.",
+                "Xếp bánh phở và thịt gà vào tô, chan nước dùng, thêm hành lá và rau mùi."),
+            en = listOf("Poach skinless chicken to 74°C, weigh and slice the cooked meat, then cook and drain the rice noodles before weighing.",
+                "Bring the measured stock to a boil with sliced ginger. The estimate includes all stock and ginger in the bowl.",
+                "Arrange noodles and chicken in a bowl, pour over the stock and add scallions and cilantro.")),
+        "bf_chao_thit_bam" to recipe(groundPork to 100, dryRice to 45, ginger to 4, greenOnion to 8,
+            vi = listOf("Vo phần gạo đã cân khô, ninh với nước đến khi hạt nở mềm.", "Nấu thịt heo bằm đến tâm 71°C, cân phần thịt chín rồi cho vào cháo cùng gừng.",
+                "Đun cho nóng đều và thêm hành lá khi dùng."),
+            en = listOf("Rinse the weighed dry rice and simmer it in water until soft.", "Cook minced pork to 71°C, weigh the cooked meat and add it to the congee with ginger.",
+                "Heat through and top with scallions.")),
+        "bf_banh_mi_op_la" to recipe(egg to 55, baguette to 80, cucumber to 45, tomato to 55, oil to 5,
+            vi = listOf("Rửa dưa leo và cà chua, cân rồi thái lát.", "Đập trứng, cân phần không vỏ rồi ốp la với lượng dầu đã cân đến khi lòng trắng và lòng đỏ chín.",
+                "Ăn trứng với bánh mì, dưa leo và cà chua."),
+            en = listOf("Wash, weigh and slice the cucumber and tomato.", "Weigh the shell-free egg and fry in the measured oil until white and yolk are set.",
+                "Serve the egg with the baguette, cucumber and tomato.")),
+        "bf_pancake_yen_mach" to recipe(oats to 45, banana to 65, egg to 50, milk to 50, oil to 5,
+            vi = listOf("Cân chuối đã bóc vỏ và trứng đã bỏ vỏ; nghiền chuối rồi trộn với yến mạch, trứng và sữa.",
+                "Dùng lượng dầu đã cân, đổ bột thành các bánh nhỏ và lật khi mặt dưới đã định hình.",
+                "Áp chảo đến khi bánh chín đều, dùng phần bánh làm từ toàn bộ lượng bột đã cân."),
+            en = listOf("Weigh peeled banana and shell-free egg; mash the banana and mix with oats, egg and milk.",
+                "Use the measured oil to cook small pancakes, turning them once the underside is set.",
+                "Cook through and serve the pancakes made from the full measured batter.")),
+        "lu_com_heo_nuong" to recipe(porkLoin to 130, rice to 150, cucumber to 70, garlic to 4, soySauce to 8,
+            vi = listOf("Nướng thăn heo nguyên miếng đến tâm 63°C, để nghỉ ít nhất 3 phút rồi cân phần thịt nạc chín.",
+                "Cân cơm đã chín, rửa và thái dưa leo.", "Trộn tỏi với lượng nước tương đã cân, dùng cùng cơm, thịt heo và dưa leo."),
+            en = listOf("Roast whole pork tenderloin to 63°C, rest for at least three minutes, then weigh the cooked lean portion.",
+                "Weigh cooked rice; wash and slice the cucumber.", "Mix the garlic with the measured soy sauce and serve with the pork, rice and cucumber.")),
+        "lu_com_bo_xao" to recipe(beef to 120, rice to 150, broccoli to 95, bellPepper to 70, garlic to 4, oil to 5,
+            vi = listOf("Cân cơm chín và bông cải đã luộc để ráo; cân ớt chuông và tỏi trước khi xào.",
+                "Làm chín thăn bò, để thịt nghỉ rồi cân phần nạc chín và thái lát.", "Xào tỏi, ớt và bông cải với lượng dầu đã cân, thêm thịt bò rồi dùng cùng cơm."),
+            en = listOf("Weigh cooked rice and drained boiled broccoli; weigh raw bell pepper and garlic.",
+                "Cook and rest the sirloin, then weigh the cooked lean meat and slice it.",
+                "Stir-fry the garlic, pepper and broccoli in the measured oil, add beef and serve with rice.")),
+        "lu_bun_ga_tron" to recipe(poachedChicken to 120, noodles to 160, cucumber to 65, coriander to 8, limeJuice to 15,
+            vi = listOf("Luộc ức gà đến tâm 74°C, cân phần thịt đã chín và xé nhỏ.", "Trụng bún, để ráo rồi cân; rửa dưa leo và rau mùi.",
+                "Trộn bún, gà, dưa leo và rau với nước cốt chanh đã cân."),
+            en = listOf("Poach chicken to 74°C, weigh the cooked meat and shred.", "Cook the noodles, drain and weigh; wash the cucumber and cilantro.",
+                "Toss noodles, chicken, cucumber and herbs with the measured lime juice.")),
+        "di_ca_hap_gung" to recipe(rawFish to 150, ginger to 8, greenOnion to 12, limeJuice to 12,
+            vi = listOf("Cân phần phi lê rô phi sống không xương. Thái gừng và hành đã cân.",
+                "Hấp cá với gừng đến tâm 63°C, thêm hành lá ở cuối.", "Dùng phần cá chín với nước cốt chanh đã cân."),
+            en = listOf("Weigh the raw boneless tilapia and slice the measured ginger and scallions.",
+                "Steam the fish with ginger to 63°C, adding scallions near the end.", "Serve the cooked fish with the measured lime juice.")),
+        "di_mien_ga_nam" to recipe(poachedChicken to 120, glassNoodles to 55, mushroom to 90, chickenStock to 260, greenOnion to 10,
+            vi = listOf("Cân miến khi còn khô. Luộc ức gà đến tâm 74°C, cân phần thịt chín rồi xé.",
+                "Đun sôi lượng nước dùng đã cân, nấu nấm thái lát và miến cho chín.", "Cho gà vào tô, chan cả miến và nước dùng, thêm hành lá."),
+            en = listOf("Weigh the dry glass noodles. Poach chicken to 74°C, weigh the cooked meat and shred it.",
+                "Boil the measured stock and cook the sliced mushrooms and noodles in it.", "Serve with the chicken, all the measured broth and scallions.")),
+        "di_salad_ga_khoai" to recipe(chicken to 130, sweetPotato to 150, lettuce to 70, lemonJuice to 15, oil to 5,
+            vi = listOf("Nướng ức gà đến tâm 74°C, cân phần chín và thái lát.", "Luộc khoai lang, bỏ vỏ rồi cân; rửa và để ráo xà lách.",
+                "Trộn cùng nước cốt chanh vàng và dầu ô liu đã cân."),
+            en = listOf("Roast chicken to 74°C, weigh the cooked portion and slice.", "Boil sweet potatoes, peel and weigh them; wash and drain lettuce.",
+                "Toss together with the measured lemon juice and olive oil.")),
+        "sn_sua_chua_granola" to recipe(yogurt to 150, granola to 35, apple to 90,
+            vi = listOf("Dùng sữa chua nguyên kem không đường và granola không gelatin theo công thức mẫu.",
+                "Rửa táo, bỏ lõi, cân phần ăn được cả vỏ rồi cắt miếng.", "Cho sữa chua và táo vào bát; thêm granola ngay trước khi dùng."),
+            en = listOf("Use plain whole-milk yogurt and gelatin-free granola for this reference version.",
+                "Wash and core the apple, then weigh and chop the edible portion with its skin.", "Combine apple and yogurt, then add granola just before serving.")),
     )
 }

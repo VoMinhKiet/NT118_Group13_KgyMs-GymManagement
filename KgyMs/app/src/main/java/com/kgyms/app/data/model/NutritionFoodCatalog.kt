@@ -18,6 +18,9 @@ internal enum class FoodPortion { GRAMS, SERVINGS }
 
 internal enum class FoodNutrient(val unit: String) {
     ENERGY("kcal"), PROTEIN("g"), CARB("g"), FAT("g"), FIBER("g"), SUGAR("g"), SODIUM("mg"),
+    SATURATED_FAT("g"), CHOLESTEROL("mg"), CALCIUM("mg"), POTASSIUM("mg"), IRON("mg"), MAGNESIUM("mg"),
+    VITAMIN_A("µg"), VITAMIN_C("mg"), VITAMIN_D("µg"), THIAMIN("mg"), RIBOFLAVIN("mg"),
+    NIACIN("mg"), VITAMIN_B6("mg"), FOLATE("µg"), VITAMIN_B12("µg"),
 }
 
 internal data class FoodNutrition(val amounts: Map<FoodNutrient, Double> = emptyMap()) {
@@ -83,13 +86,13 @@ internal object NutritionFoodCatalog {
     }
 
     val foods: List<NutritionFood> by lazy {
-        val ingredients = NutritionRecipes.byMealId.values.flatMap { it.ingredients }.distinctBy { it.fdcId }
-        ingredients.map {
-            NutritionFood("fdc:${it.fdcId}", it.vi, it.en, groupFor(it.fdcId), FoodPortion.GRAMS,
-                it.per100g.asFoodNutrition(), ingredient = it)
+        UsdaNutritionFoods.libraryFoods.map {
+            val libraryId = checkNotNull(it.libraryId)
+            NutritionFood("fdc:$libraryId", it.vi, it.en, groupFor(libraryId), FoodPortion.GRAMS,
+                it.foodNutritionPer100g, ingredient = it)
         } + NutritionMealCatalog.meals.map {
             NutritionFood("meal:${it.id}", it.vi, it.en, FoodGroup.DISHES, FoodPortion.SERVINGS,
-                it.nutritionPerServing?.asFoodNutrition() ?: FoodNutrition(), meal = it)
+                it.recipe?.foodNutritionPerServing ?: FoodNutrition(), meal = it)
         }
     }
 

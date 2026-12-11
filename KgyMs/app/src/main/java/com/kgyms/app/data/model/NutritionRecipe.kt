@@ -6,14 +6,25 @@ internal data class NutritionValues(val kcal: Double, val protein: Double, val c
     companion object { val ZERO = NutritionValues(0.0, 0.0, 0.0, 0.0) }
 }
 
+internal enum class UsdaDataset(val release: String) { Foundation("2026-10"), SrLegacy("2018-04") }
+
+internal enum class IngredientState { Raw, Cooked, Dry, Prepared }
+
 /** Values per 100 g edible portion, matching the preparation state in the USDA description. */
 internal data class NutritionIngredient(
     val vi: String, val en: String, val grams: Double,
     val fdcId: Int, val usdaDescription: String, val per100g: NutritionValues,
+    val dataset: UsdaDataset,
+    val state: IngredientState,
+    val energyNutrientId: Int,
+    val additionalPer100g: FoodNutrition = FoodNutrition(),
+    val libraryId: Int? = null,
 ) {
     init { require(grams > 0 && grams.isFinite() && fdcId > 0) }
     val sourceUrl: String get() = "https://fdc.nal.usda.gov/food-details/$fdcId/nutrients"
     val nutrients: NutritionValues get() = per100g * (grams / 100.0)
+    val foodNutritionPer100g: FoodNutrition get() = FoodNutrition(additionalPer100g.amounts + per100g.asFoodNutrition().amounts)
+    val foodNutrition: FoodNutrition get() = foodNutritionPer100g.scaled(grams / 100.0)
 }
 
 internal data class NutritionRecipe(
@@ -23,6 +34,13 @@ internal data class NutritionRecipe(
 ) {
     init { require(servings > 0 && ingredients.isNotEmpty()) }
     val perServing: NutritionValues get() = ingredients.fold(NutritionValues.ZERO) { sum, ingredient -> sum + ingredient.nutrients } * (1.0 / servings)
+
+    /** A serving total is only known if every measured ingredient has that nutrient. */
+    val foodNutritionPerServing: FoodNutrition by lazy {
+        val amounts = ingredients.map(NutritionIngredient::foodNutrition)
+        val common = amounts.map { it.amounts.keys }.reduce { a, b -> a intersect b }
+        FoodNutrition(common.associateWith { nutrient -> amounts.sumOf { it.amounts.getValue(nutrient) } / servings })
+    }
 }
 
 internal data class NutritionDaySummary(val selectedMeals: Int, val missingMeals: Int, val knownTotal: NutritionValues?) {

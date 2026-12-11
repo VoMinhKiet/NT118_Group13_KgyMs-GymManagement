@@ -102,7 +102,7 @@ class MemberPhotoResourcesTest {
     }
 
     @Test fun eachIngredientHasItsOwnPhotoAndPreparationState() {
-        val ids = NutritionFoodCatalog.foods.mapNotNull { it.ingredient?.fdcId }
+        val ids = NutritionFoodCatalog.foods.mapNotNull { it.ingredient?.libraryId }
         val photos = ids.map(::ingredientPhoto)
         ids.zip(photos).forEach { (id, photo) -> assertNotNull("FDC $id", photo) }
         assertEquals(ids.size, photos.toSet().size)

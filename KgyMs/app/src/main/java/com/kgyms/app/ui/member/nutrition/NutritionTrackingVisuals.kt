@@ -54,6 +54,21 @@ internal fun nutrientLabel(nutrient: FoodNutrient): String = when (nutrient) {
     FoodNutrient.FIBER -> tr("Chất xơ", "Fiber")
     FoodNutrient.SUGAR -> tr("Đường", "Sugar")
     FoodNutrient.SODIUM -> tr("Natri", "Sodium")
+    FoodNutrient.SATURATED_FAT -> tr("Chất béo bão hòa", "Saturated fat")
+    FoodNutrient.CHOLESTEROL -> "Cholesterol"
+    FoodNutrient.CALCIUM -> tr("Canxi", "Calcium")
+    FoodNutrient.POTASSIUM -> tr("Kali", "Potassium")
+    FoodNutrient.IRON -> tr("Sắt", "Iron")
+    FoodNutrient.MAGNESIUM -> tr("Magie", "Magnesium")
+    FoodNutrient.VITAMIN_A -> "Vitamin A (RAE)"
+    FoodNutrient.VITAMIN_C -> "Vitamin C"
+    FoodNutrient.VITAMIN_D -> "Vitamin D"
+    FoodNutrient.THIAMIN -> "Vitamin B1"
+    FoodNutrient.RIBOFLAVIN -> "Vitamin B2"
+    FoodNutrient.NIACIN -> "Vitamin B3"
+    FoodNutrient.VITAMIN_B6 -> "Vitamin B6"
+    FoodNutrient.FOLATE -> "Folate (DFE)"
+    FoodNutrient.VITAMIN_B12 -> "Vitamin B12"
 }
 
 @Composable
@@ -161,7 +176,7 @@ internal fun NutrientBar(fraction: Float?, color: Color, modifier: Modifier = Mo
 @Composable
 internal fun FoodPhoto(food: NutritionFood?, modifier: Modifier) {
     val palette = LocalProfilePalette.current
-    val resource = food?.meal?.id?.let(::mealPhoto) ?: ingredientPhoto(food?.ingredient?.fdcId)
+    val resource = food?.meal?.id?.let(::mealPhoto) ?: ingredientPhoto(food?.ingredient?.libraryId)
     Box(modifier.background(palette.tint), contentAlignment = Alignment.Center) {
         if (resource != null) NutritionPhoto(food?.id, resource, 640, Modifier.matchParentSize())
         else Text(when (food?.group) {
