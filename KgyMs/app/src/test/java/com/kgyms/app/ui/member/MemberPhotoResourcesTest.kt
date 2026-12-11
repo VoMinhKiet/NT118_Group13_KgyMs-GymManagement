@@ -77,9 +77,45 @@ class MemberPhotoResourcesTest {
         }
     }
 
+    @Test fun memberDesignUsesNutritionFoundationAndAccessibleSemanticTones() {
+        for (dark in listOf(false, true)) {
+            val design = memberDesignColors(dark)
+            val scheme = memberDesignColorScheme(dark)
+            val palette = design.palette
+            assertEquals(Color(if (dark) 0xFF101A16 else 0xFFF8FBF8), nutritionFoundationPalette(dark).background)
+            assertEquals(Color(if (dark) 0xFF0D1715 else 0xFFF0F5F3), palette.background)
+            assertEquals(Color(if (dark) 0xFF82E7AA else 0xFF087846), scheme.primary)
+            assertEquals(Color(if (dark) 0xFF20302A else 0xFFFFFFFF), scheme.surface)
+            assertEquals(palette.border, scheme.outlineVariant)
+            assertEquals(palette.danger, scheme.error)
+            assertEquals(design.activity.fill, scheme.secondary)
+            assertEquals(design.success.fill, scheme.tertiary)
+            val pairs = mapOf(
+                "primary action" to (scheme.onPrimary to scheme.primary),
+                "selected filter" to (scheme.onSecondaryContainer to scheme.secondaryContainer),
+                "selected primary" to (scheme.onPrimaryContainer to scheme.primaryContainer),
+                "body" to (scheme.onSurface to scheme.surface),
+                "muted text" to (scheme.onSurfaceVariant to scheme.surfaceContainerHigh),
+                "outline" to (scheme.outline to scheme.surfaceVariant),
+                "snackbar action" to (scheme.inversePrimary to scheme.inverseSurface),
+                "warning" to (design.energy.ink to design.energy.surface),
+                "warning on card" to (design.energy.ink to scheme.surface),
+                "completed" to (design.success.ink to design.success.surface),
+            )
+            pairs.forEach { (role, colors) ->
+                val (foreground, background) = colors
+                val foregroundLuminance = foreground.luminance()
+                val backgroundLuminance = background.luminance()
+                val contrast = (maxOf(foregroundLuminance, backgroundLuminance) + .05f) /
+                    (minOf(foregroundLuminance, backgroundLuminance) + .05f)
+                assertTrue("dark=$dark $role contrast: $contrast", contrast >= 4.5f)
+            }
+        }
+    }
+
     @Test fun planHeroesUseSeparateAssetsForDarkMode() {
-        assertEquals(R.drawable.plan_hero_workout, planHeroAsset(dark = false, rest = false))
-        assertEquals(R.drawable.plan_hero_rest, planHeroAsset(dark = false, rest = true))
+        assertEquals(R.drawable.member_plan_training_light, planHeroAsset(dark = false, rest = false))
+        assertEquals(R.drawable.member_plan_recovery_light, planHeroAsset(dark = false, rest = true))
         assertEquals(R.drawable.plan_hero_workout_dark, planHeroAsset(dark = true, rest = false))
         assertEquals(R.drawable.plan_hero_rest_dark, planHeroAsset(dark = true, rest = true))
     }

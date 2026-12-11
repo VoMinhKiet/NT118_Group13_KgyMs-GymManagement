@@ -23,6 +23,9 @@ import com.kgyms.app.ui.member.DashboardDarkPalette
 import com.kgyms.app.ui.member.DashboardLightPalette
 import com.kgyms.app.ui.member.MemberApp
 import com.kgyms.app.ui.member.MemberDashboardAppearance
+import com.kgyms.app.ui.member.PreserveMemberServiceAppearance
+import com.kgyms.app.ui.member.memberDesignColors
+import com.kgyms.app.ui.member.nutrition.NutritionAppearance
 import com.kgyms.app.ui.member.profile.DarkProfilePalette
 import com.kgyms.app.ui.member.profile.LightProfilePalette
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
@@ -162,6 +165,34 @@ class MemberDashboardUiTest {
         }
     }
 
+    @Test fun memberDesignPreservesNutritionAndServicePalettesInBothModes() {
+        var dark by mutableStateOf(false)
+        var member = LightProfilePalette
+        var previousNutrition = member
+        var nutrition = member
+        var previousService = member
+        var service = member
+        compose.setContent {
+            MemberDashboardAppearance(dark) {
+                NutritionAppearance { previousNutrition = LocalProfilePalette.current }
+                PreserveMemberServiceAppearance { previousService = LocalProfilePalette.current }
+            }
+            MemberShellAppearance(dark, "vi") {
+                member = LocalProfilePalette.current
+                NutritionAppearance { nutrition = LocalProfilePalette.current }
+                PreserveMemberServiceAppearance { service = LocalProfilePalette.current }
+            }
+        }
+        for (mode in listOf(false, true)) {
+            compose.runOnIdle { dark = mode }
+            compose.runOnIdle {
+                assertEquals(memberDesignColors(mode).palette, member)
+                assertEquals(previousNutrition, nutrition)
+                assertEquals(previousService, service)
+            }
+        }
+    }
+
     @Test fun bobBubbleUsesDashboardSpaceAboveNavigationAndStaysOutOfOtherScreens() {
         compose.setContent { MemberApp() }
         val bubble = compose.onNodeWithTag("bob_chat_bubble")
@@ -173,7 +204,7 @@ class MemberDashboardUiTest {
             bubble.assertDoesNotExist()
         }
 
-        listOf("plan", "qr", "progress", "profile").forEach { tab ->
+        listOf("plan", "qr", "nutrition", "profile").forEach { tab ->
             compose.onNodeWithTag("member_tab_$tab").performClick().assertIsSelected()
             bubble.assertDoesNotExist()
         }

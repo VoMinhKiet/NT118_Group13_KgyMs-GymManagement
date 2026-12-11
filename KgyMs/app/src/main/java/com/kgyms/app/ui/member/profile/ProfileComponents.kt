@@ -2,6 +2,8 @@ package com.kgyms.app.ui.member.profile
 
 import com.kgyms.app.ui.member.MemberButton as Button
 import com.kgyms.app.ui.member.LocalMemberVisualTheme
+import com.kgyms.app.ui.member.LocalMemberDesign
+import com.kgyms.app.ui.member.MemberCompactCardShape
 import com.kgyms.app.ui.member.workout.WorkoutHeader
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import android.net.Uri
@@ -91,7 +93,9 @@ internal fun ProfileAvatar(
                     contentScale = ContentScale.Crop,
                 )
             } else {
-                Text(avatarInitials, modifier = Modifier.testTag("member_avatar_initials"), fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text(avatarInitials, modifier = Modifier.testTag("member_avatar_initials"), fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (LocalMemberDesign.current != null) p.text else LocalContentColor.current)
             }
         }
         if (editable) {
@@ -148,7 +152,9 @@ internal fun ProfileHeading(title: String, subtitle: String? = null) {
 @Composable
 internal fun ProfileCard(content: @Composable ColumnScope.() -> Unit) {
     val p = LocalProfilePalette.current
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = p.card, contentColor = p.text, border = BorderStroke(1.dp, p.border)) {
+    val shape = if (LocalMemberDesign.current != null) MemberCompactCardShape else RoundedCornerShape(14.dp)
+    Surface(Modifier.fillMaxWidth(), shape = shape, color = p.card, contentColor = p.text, border = BorderStroke(1.dp, p.border),
+        shadowElevation = if (LocalMemberDesign.current != null) 1.dp else 0.dp) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }

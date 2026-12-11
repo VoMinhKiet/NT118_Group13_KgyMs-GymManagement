@@ -17,7 +17,7 @@ import com.kgyms.app.data.model.HistorySyncState
 import com.kgyms.app.data.model.WorkoutRecord
 import com.kgyms.app.data.repository.MemberWorkoutHistorySource
 import com.kgyms.app.data.repository.UnconnectedWorkoutHistory
-import com.kgyms.app.ui.member.MemberDashboardAppearance
+import com.kgyms.app.ui.member.MemberDesignAppearance
 import com.kgyms.app.ui.member.plan.LocalPersonalPlans
 import com.kgyms.app.ui.member.workout.WorkoutHeader
 import com.kgyms.app.ui.member.profile.LocalProfileLanguage
@@ -93,7 +93,7 @@ internal fun MemberProgressScreen(
         val visibleAttempts = if (showAllHistory || attempts.size <= 5) attempts else attempts.take(5)
         val connected = shared?.repository?.remote?.available?.collectAsState()?.value
 
-        MemberDashboardAppearance {
+        MemberDesignAppearance {
             val palette = LocalProfilePalette.current
             val language = LocalProfileLanguage.current
             val locale = if (language == "vi") Locale.forLanguageTag("vi-VN") else Locale.ENGLISH
@@ -101,7 +101,7 @@ internal fun MemberProgressScreen(
             Box(Modifier.fillMaxSize().background(palette.background), contentAlignment = Alignment.TopCenter) {
                 LazyColumn(
                     modifier = Modifier.widthIn(max = 640.dp).fillMaxSize().safeDrawingPadding().testTag("member_screen_progress"),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     item("title") {

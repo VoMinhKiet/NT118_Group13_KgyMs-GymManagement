@@ -8,7 +8,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,7 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.testTag
@@ -27,9 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.foundation.background
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kgyms.app.BuildConfig
 import com.kgyms.app.ui.member.profile.MemberShellAppearance
 import com.kgyms.app.ui.member.profile.profileText as tr
@@ -52,8 +50,6 @@ import com.kgyms.app.ui.member.home.MemberHomeAction
 import com.kgyms.app.ui.member.home.MemberHomeScreen
 import com.kgyms.app.ui.member.qr.MemberQrScreen
 import com.kgyms.app.ui.member.nutrition.MemberNutritionTab
-import com.kgyms.app.ui.member.nutrition.NutritionGreen
-import com.kgyms.app.ui.member.nutrition.NutritionMint
 import com.kgyms.app.ui.member.nutrition.rememberNutritionIntakeRepository
 import com.kgyms.app.ui.member.nutrition.NutritionRecipeScreen
 import com.kgyms.app.ui.member.nutrition.LocalNutritionRepository
@@ -207,7 +203,9 @@ private fun MemberShell(
     val bar: @Composable () -> Unit = {
         MemberBottomBar(selected) { tab ->
             if (tab == MemberTab.Home) homeDiscovery = emptyList()
-            if (tab == MemberTab.Nutrition && selected != tab) nutritionReturn = MemberTab.Home.name
+            if (tab == MemberTab.Nutrition && selected != tab) {
+                nutritionReturn = if (selected == MemberTab.Plan) MemberTab.Plan.name else MemberTab.Home.name
+            }
             if (tab == MemberTab.Plan && selected == tab && planSection == MemberPlanSection.Progress.name) {
                 planSection = MemberPlanSection.Overview.name
                 progressFromHome = false
@@ -225,20 +223,21 @@ private fun MemberShell(
         bottomBar = {
             // Profile's existing Scaffold owns this slot on its root screen.
             if (selected != MemberTab.Profile && homePackages == null && !((homeInbox || homeBooking) && selected == MemberTab.Home)) {
-                Column {
-                    if (showBob) {
-                        Box(Modifier.fillMaxWidth().padding(end = 16.dp, bottom = 8.dp), contentAlignment = Alignment.CenterEnd) {
-                            FloatingActionButton(
-                                onClick = { bobChatOpen = true },
-                                modifier = Modifier.testTag("bob_chat_bubble"),
-                                containerColor = LocalProfilePalette.current.accent,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
-                            ) {
-                                Icon(bobChatIcon(), contentDescription = tr("Mở chat với Bob AI", "Chat with Bob AI"))
-                            }
-                        }
-                    }
-                    bar()
+                bar()
+            }
+        },
+        floatingActionButton = {
+            if (showBob) {
+                val colors = MaterialTheme.colorScheme
+                FloatingActionButton(
+                    onClick = { bobChatOpen = true },
+                    modifier = Modifier.testTag("bob_chat_bubble"),
+                    containerColor = colors.secondary,
+                    contentColor = colors.onSecondary,
+                    shape = RoundedCornerShape(18.dp),
+                ) {
+                    Icon(bobChatIcon(), contentDescription = tr("Mở chat với Bob AI", "Chat with Bob AI"),
+                        modifier = Modifier.size(27.dp))
                 }
             }
         },
@@ -281,7 +280,7 @@ private fun MemberShell(
                             }
                         }
                     } else homeState.SaveableStateProvider("dashboard") {
-                        MemberHomeScreen(onAction = { action ->
+                        MemberHomeScreen(hasFloatingAction = showBob, onAction = { action ->
                             select(when (action) {
                                 MemberHomeAction.Profile -> MemberTab.Profile
                                 MemberHomeAction.Booking -> {
@@ -353,7 +352,6 @@ private fun MemberShell(
                             MemberWorkoutScreen(workoutEntry, workoutRequest,
                                 onOverview = { select(MemberTab.Home) },
                                 onHome = { select(MemberTab.Home) },
-                                onNutrition = { openNutrition(MemberTab.Plan, false) },
                                 onCreatePersonalPlan = { planSetup = true },
                                 onProgress = { openProgress(false) },
                                 dataSource = com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource)
@@ -376,15 +374,17 @@ private fun MemberShell(
         }
     }
     if (showBobSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { bobChatOpen = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ) {
-            stateHolder.SaveableStateProvider("bob-chat") {
-                BobChatScreen(
-                    onHome = { bobChatOpen = false },
-                    modifier = Modifier.fillMaxWidth().fillMaxHeight()
-                )
+        MemberDashboardAppearance {
+            ModalBottomSheet(
+                onDismissRequest = { bobChatOpen = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ) {
+                stateHolder.SaveableStateProvider("bob-chat") {
+                    BobChatScreen(
+                        onHome = { bobChatOpen = false },
+                        modifier = Modifier.fillMaxWidth().fillMaxHeight()
+                    )
+                }
             }
         }
     }
@@ -396,49 +396,48 @@ private fun MemberBottomBar(selected: MemberTab, onSelect: (MemberTab) -> Unit) 
     PlanAppearance {
         val p = LocalProfilePalette.current
         val colors = MaterialTheme.colorScheme
-        Box(Modifier.fillMaxWidth().background(p.background).navigationBarsPadding()
-            .padding(horizontal = 10.dp, vertical = 4.dp)) {
-            Surface(shape = RoundedCornerShape(20.dp), color = p.card,
-                border = BorderStroke(1.dp, p.border), shadowElevation = 1.dp) {
-                Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 4.dp, vertical = 6.dp),
+        Surface(shape = RoundedCornerShape(topStart = 23.dp, topEnd = 23.dp), color = p.card,
+            border = BorderStroke(1.dp, p.border), shadowElevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().selectableGroup().padding(horizontal = 5.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     MemberTab.entries.forEach { tab ->
                         val active = selected == tab
                         val icon = remember(tab) { tab.icon() }
                         val isQr = tab == MemberTab.QR
-                        val nutritionSelected = active && tab == MemberTab.Nutrition
-                        val dark = p.background.luminance() < .5f
-                        val tint = when {
-                            nutritionSelected -> if (dark) NutritionMint else NutritionGreen
-                            active -> p.accent
-                            else -> p.muted
+                        val tint = if (active) p.accent else p.muted
+                        val iconBackground = when {
+                            active -> colors.primary
+                            isQr -> colors.secondary
+                            else -> Color.Transparent
                         }
-                        val activeBackground = if (nutritionSelected) tint.copy(alpha = .15f) else p.tint
                         Column(
-                            modifier = Modifier.weight(1f).heightIn(min = 64.dp)
+                            modifier = Modifier.weight(1f).heightIn(min = 62.dp)
                                 .selectable(active, role = Role.Tab, onClick = { onSelect(tab) })
                                 .testTag("member_tab_" + tab.name.lowercase()).padding(vertical = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(if (isQr) 16.dp else 12.dp),
-                                color = when { isQr -> colors.primary; active -> activeBackground; else -> Color.Transparent },
-                                border = if (isQr && active) BorderStroke(2.dp, p.text) else null,
+                                shape = RoundedCornerShape(if (isQr) 15.dp else 13.dp),
+                                color = iconBackground,
+                                shadowElevation = if (isQr) 2.dp else 0.dp,
                             ) {
-                                Box(Modifier.size(width = if (isQr) 48.dp else 42.dp, height = if (isQr) 44.dp else 28.dp),
+                                Box(Modifier.size(width = if (isQr) 44.dp else 45.dp, height = if (isQr) 36.dp else 32.dp),
                                     contentAlignment = Alignment.Center) {
-                                    Icon(icon, null, Modifier.size(if (isQr) 30.dp else 22.dp),
-                                        tint = if (isQr) colors.onPrimary else tint)
+                                    Icon(icon, null, Modifier.size(if (isQr) 26.dp else 23.dp),
+                                        tint = when {
+                                            active -> colors.onPrimary
+                                            isQr -> colors.onSecondary
+                                            else -> tint
+                                        })
                                 }
                             }
                             Text(tab.title(), color = tint, style = MaterialTheme.typography.labelSmall,
                                 textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
                         }
                     }
                 }
-            }
         }
     }
 }
@@ -459,7 +458,8 @@ private fun MemberNavigationLightPreview() {
 private fun MemberTab.icon(): ImageVector =
     ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp,
         viewportWidth = 24f, viewportHeight = 24f).apply {
-        path(fill = null, stroke = SolidColor(Color.White), strokeLineWidth = 1.8f) {
+        path(fill = null, stroke = SolidColor(Color.White), strokeLineWidth = 2.1f,
+            strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
             when (this@icon) {
                 MemberTab.Home -> {
                     moveTo(3f, 10f); lineTo(12f, 3f); lineTo(21f, 10f)

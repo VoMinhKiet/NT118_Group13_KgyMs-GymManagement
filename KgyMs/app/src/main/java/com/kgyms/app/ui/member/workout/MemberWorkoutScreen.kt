@@ -40,6 +40,7 @@ import com.kgyms.app.data.model.WorkoutSessionUiModel
 import com.kgyms.app.data.model.WorkoutSummaryUiModel
 import com.kgyms.app.data.model.runtimeSessionId
 import com.kgyms.app.ui.member.plan.PlanAppearance
+import com.kgyms.app.ui.member.MemberDashboardAppearance
 import com.kgyms.app.ui.member.plan.PersonalExerciseEditor
 import com.kgyms.app.ui.member.plan.PersonalPlanOverview
 import com.kgyms.app.ui.member.plan.PlanShortcuts
@@ -65,7 +66,6 @@ internal fun MemberWorkoutScreen(
     request: Int,
     onOverview: () -> Unit,
     onHome: () -> Unit,
-    onNutrition: () -> Unit = {},
     dataSource: MemberWorkoutDataSource? = null,
     catalog: WorkoutCatalog? = null,
     onPlayVideo: ((VideoSourceUiModel) -> Unit)? = null,
@@ -82,7 +82,6 @@ internal fun MemberWorkoutScreen(
                     request,
                     onOverview,
                     onHome,
-                    onNutrition,
                     dataSource ?: com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource,
                     catalog,
                     onPlayVideo,
@@ -102,7 +101,6 @@ private fun MemberWorkoutContent(
     request: Int,
     onOverview: () -> Unit,
     onHome: () -> Unit,
-    onNutrition: () -> Unit,
     dataSource: MemberWorkoutDataSource,
     catalog: WorkoutCatalog?,
     onPlayVideo: ((VideoSourceUiModel) -> Unit)?,
@@ -157,7 +155,6 @@ private fun MemberWorkoutContent(
         if (projected == null || projected === base) base else projected.safeCatalog()
     }
     val language = LocalProfileLanguage.current
-    val p = LocalProfilePalette.current
     val week = remember(clock) { workoutMonday(clock) }
     val weeklyTarget = LocalMemberPreferences.current?.weeklyTarget ?: personalPlans?.active?.config?.sessionsPerWeek ?: 0
     val personalIds = remember(archive) {
@@ -215,6 +212,8 @@ private fun MemberWorkoutContent(
         else -> tr("Kế hoạch", "Plan")
     }
 
+    WorkoutRouteAppearance(route) {
+    val p = LocalProfilePalette.current
     Column(Modifier.fillMaxSize().background(p.background).safeDrawingPadding().imePadding().testTag("plan_content_workout")) {
         if (route != "plan") {
             WorkoutHeader(title, back) {
@@ -231,7 +230,8 @@ private fun MemberWorkoutContent(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().testTag("workout_list"),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = if (route == "plan") 16.dp else 6.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = if (route == "plan") 16.dp else 6.dp,
+                    bottom = if (route == "assigned" || route == "chat") 24.dp else 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 when {
@@ -671,7 +671,6 @@ private fun MemberWorkoutContent(
                                 PlanShortcuts(
                                     onWorkouts = { navigate("hub") },
                                     onTrainer = { navigate("assigned") },
-                                    onNutrition = onNutrition,
                                 )
                             }
                         }
@@ -760,6 +759,13 @@ private fun MemberWorkoutContent(
             } else null,
         )
     }
+    }
+}
+
+@Composable
+private fun WorkoutRouteAppearance(route: String, content: @Composable () -> Unit) {
+    if (route == "assigned" || route == "chat") MemberDashboardAppearance(content = content)
+    else content()
 }
 
 @Composable

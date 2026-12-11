@@ -132,29 +132,41 @@ private fun lavenderMemberColorScheme(dark: Boolean): ColorScheme {
 
 @Composable
 internal fun memberElevatedSurface(default: Color): Color =
-    if (LocalProfilePalette.current === DashboardDarkPalette) memberDarkElevated else default
+    LocalMemberDesign.current?.neutralElevated
+        ?: if (LocalProfilePalette.current === DashboardDarkPalette) memberDarkElevated else default
 
 /** Keep the existing appearance of service screens hosted inside the Member shell. */
 @Composable
 internal fun PreserveMemberServiceAppearance(content: @Composable () -> Unit) {
     val inheritedPalette = LocalProfilePalette.current
-    val useServicePalette = inheritedPalette === DashboardDarkPalette
-    val palette = if (useServicePalette) serviceDarkPalette else inheritedPalette
-    val scheme = if (useServicePalette) remember { lavenderMemberColorScheme(dark = true) } else MaterialTheme.colorScheme
-    val ink = if (useServicePalette) palette.text else LocalContentColor.current
-    CompositionLocalProvider(LocalProfilePalette provides palette, LocalContentColor provides ink) {
-        MaterialTheme(colorScheme = scheme, content = content)
+    val inMemberDesign = LocalMemberDesign.current != null
+    val useServicePalette = inheritedPalette === DashboardDarkPalette || inMemberDesign
+    if (useServicePalette) {
+        val dark = inheritedPalette.background.luminance() < .5f
+        val palette = if (dark) serviceDarkPalette else DashboardLightPalette
+        val scheme = remember(dark) { lavenderMemberColorScheme(dark) }
+        CompositionLocalProvider(
+            LocalMemberDesign provides null,
+            LocalProfilePalette provides palette,
+            LocalContentColor provides palette.text,
+        ) {
+            MaterialTheme(colorScheme = scheme, content = content)
+        }
+    } else {
+        content()
     }
 }
 
 @Composable
+/** Previous Member presentation for shared consumers and screens outside the Member design scope. */
 internal fun MemberDashboardAppearance(
     dark: Boolean = LocalMemberPreferences.current?.dark ?: (LocalProfilePalette.current.background.luminance() < 0.5f),
     content: @Composable () -> Unit,
 ) {
     val p = if (dark) DashboardDarkPalette else DashboardLightPalette
     val colors = remember(dark) { memberColorScheme(dark) }
-    CompositionLocalProvider(LocalMemberVisualTheme provides true, LocalProfilePalette provides p, LocalContentColor provides p.text) {
+    CompositionLocalProvider(LocalMemberDesign provides null, LocalMemberVisualTheme provides true,
+        LocalProfilePalette provides p, LocalContentColor provides p.text) {
         MaterialTheme(colorScheme = colors, content = content)
     }
 }

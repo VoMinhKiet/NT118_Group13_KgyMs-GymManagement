@@ -12,6 +12,10 @@ import com.kgyms.app.viewmodel.qr.CheckInAccess
 import com.kgyms.app.ui.member.isMemberLightTheme
 import com.kgyms.app.ui.member.DashboardDarkPalette
 import com.kgyms.app.ui.member.MemberDarkSuccess
+import com.kgyms.app.ui.member.FitnessTone
+import com.kgyms.app.ui.member.LocalMemberDesign
+import com.kgyms.app.ui.member.MemberCardShape
+import com.kgyms.app.ui.member.memberDesign
 import com.kgyms.app.ui.member.PreserveMemberServiceAppearance
 import com.kgyms.app.ui.member.memberAccentBrush
 import androidx.compose.ui.window.Dialog
@@ -170,13 +174,15 @@ private fun QrCard(
 private fun QrPrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, loading: Boolean = false) {
     val p = LocalProfilePalette.current
     val dark = p === DashboardDarkPalette
-    val buttonContent = if (dark) MaterialTheme.colorScheme.onPrimary else Color.White
+    val design = LocalMemberDesign.current
+    val buttonContent = design?.onPrimary ?: if (dark) MaterialTheme.colorScheme.onPrimary else Color.White
     Button(
         onClick = onClick, enabled = enabled && !loading,
         colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = buttonContent),
         shape = RoundedCornerShape(18.dp), modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)
     ) {
-        if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = if (dark) p.muted else Color.White, strokeWidth = 2.dp)
+        if (loading) CircularProgressIndicator(Modifier.size(20.dp),
+            color = design?.onPrimary ?: if (dark) p.muted else Color.White, strokeWidth = 2.dp)
         else Text(text)
     }
 }
@@ -206,6 +212,7 @@ private fun QrHub(onCheckIn: () -> Unit, onPayment: () -> Unit, onHome: () -> Un
                 title = tr("Điểm danh", "Check in"),
                 detail = tr("Quét mã ở quầy để vào hoặc ra", "Scan the desk code to enter or leave"),
                 action = tr("Mở camera", "Open camera"),
+                tone = memberDesign().activity,
                 modifier = Modifier.weight(1f).fillMaxHeight().testTag("qr_checkin"),
                 onClick = onCheckIn
             )
@@ -214,6 +221,7 @@ private fun QrHub(onCheckIn: () -> Unit, onPayment: () -> Unit, onHome: () -> Un
                 title = tr("Thanh toán gói tập", "Pay for a package"),
                 detail = tr("Chọn gói rồi chuyển khoản bằng VietQR", "Pick a package and pay by VietQR"),
                 action = tr("Chọn gói", "Choose"),
+                tone = FitnessTone(p.accent, p.tint, p.accent),
                 modifier = Modifier.weight(1f).fillMaxHeight().testTag("qr_payment"),
                 onClick = onPayment
             )
@@ -228,21 +236,22 @@ private fun QrTile(
     title: String,
     detail: String,
     action: String,
+    tone: FitnessTone,
     modifier: Modifier,
     onClick: () -> Unit
 ) {
     val p = LocalProfilePalette.current
-    Surface(onClick = onClick, modifier = modifier.heightIn(min = 280.dp), shape = RoundedCornerShape(24.dp),
+    Surface(onClick = onClick, modifier = modifier.heightIn(min = 280.dp), shape = MemberCardShape,
         color = p.card, border = BorderStroke(1.dp, p.border)) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(88.dp).background(p.tint, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(painterResource(icon), null, Modifier.size(44.dp), tint = p.accent)
+            Box(Modifier.size(88.dp).background(tone.surface, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(painterResource(icon), null, Modifier.size(44.dp), tint = tone.ink)
             }
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             Text(detail, color = p.muted, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
             Spacer(Modifier.weight(1f))
-            Text("$action ›", color = p.accent, fontWeight = FontWeight.SemiBold)
+            Text("$action ›", color = tone.ink, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -388,9 +397,16 @@ private fun CheckInResultCard(result: QrCheckInResultUi, onScanAgain: () -> Unit
             tr("Bạn cần gói tập còn hạn hôm nay để vào phòng gym. Có thể mua vé ngày.",
                 "You need a membership valid today. You can buy a day pass.")
     }
-    QrCard(border = if (result.isSuccess) p.accent else p.border) {
+    val design = memberDesign()
+    val (ink, border) = when (result.outcome) {
+        CheckInOutcome.CheckedIn, CheckInOutcome.CheckedOut -> design.success.ink to design.success.fill
+        CheckInOutcome.NotCheckInCode, CheckInOutcome.InvalidCode -> p.danger to p.border
+        CheckInOutcome.NoActiveMembership -> design.energy.ink to p.border
+        CheckInOutcome.StaffNotRequired -> p.text to p.border
+    }
+    QrCard(border = border) {
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-            color = if (result.isSuccess) p.accent else p.text, modifier = Modifier.testTag("qr_checkin_result"))
+            color = ink, modifier = Modifier.testTag("qr_checkin_result"))
         Text(detail, color = p.muted)
         if (result.outcome == CheckInOutcome.NoActiveMembership) {
             QrPrimaryButton(tr("Mua vé ngày", "Buy day pass"), onBuyDayPass)

@@ -32,8 +32,13 @@ import com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource
 import com.kgyms.app.data.repository.MemoryPersonalPlanRepository
 import com.kgyms.app.data.repository.PersonalPlanStorage
 import com.kgyms.app.data.repository.SyncedPersonalPlanRepository
-import com.kgyms.app.ui.member.MemberDashboardAppearance
 import com.kgyms.app.ui.member.memberElevatedSurface
+import com.kgyms.app.ui.member.FitnessTone
+import com.kgyms.app.ui.member.MemberFeatureCard
+import com.kgyms.app.ui.member.MemberFeatureHighlight
+import com.kgyms.app.ui.member.MemberFeatureInk
+import com.kgyms.app.ui.member.MemberIconTile
+import com.kgyms.app.R
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.MemberShellAppearance as ProfileAppearance
 import com.kgyms.app.ui.member.profile.profileText as tr
@@ -162,15 +167,18 @@ internal fun PersonalPlanToday(now: Long, onCreate: () -> Unit, onOpen: (String)
     val history = LocalWorkoutHistory.current
     val largeText = LocalDensity.current.fontScale > 1.2f
     WorkoutPanel(Modifier.testTag("personal_today")) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(tr("Buổi tập hôm nay", "Today's workout"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.text)
-            if (state.active != null) {
-                TextButton(onClick = onView, modifier = Modifier.testTag("personal_today_view"), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-                    Text(tr("Xem lịch ›", "Plan ›"), color = palette.accent, style = MaterialTheme.typography.labelLarge)
+        MemberFeatureCard {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                MemberIconTile(R.drawable.home_icon_workout,
+                    FitnessTone(MemberFeatureHighlight, MemberFeatureInk.copy(alpha = .14f), MemberFeatureHighlight))
+                Text(tr("Buổi tập hôm nay", "Today's workout"), Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                if (state.active != null) {
+                    TextButton(onClick = onView, modifier = Modifier.testTag("personal_today_view"),
+                        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 3.dp)) {
+                        Text(tr("Xem lịch ›", "Plan ›"), color = MemberFeatureInk, style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
         }

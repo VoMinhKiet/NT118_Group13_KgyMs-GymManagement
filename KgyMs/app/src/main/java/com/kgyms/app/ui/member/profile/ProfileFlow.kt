@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.kgyms.app.ui.member.LocalMemberPreferences
 import com.kgyms.app.ui.member.PreserveMemberServiceAppearance
+import com.kgyms.app.ui.member.MemberDashboardAppearance
 import com.kgyms.app.ui.member.LocalMemberAvatar
 import com.kgyms.app.ui.member.rememberMemberAvatarState
 import com.kgyms.app.data.model.EmptyProfile
@@ -171,7 +172,9 @@ private fun ProfileFlowContent(
         }
         val isTrainer = trainerModel?.state?.collectAsState()?.value?.isTrainer == true
         var showInBody by rememberSaveable { mutableStateOf(false) }
-        if (showInBody && trainerUid != null) MyInBodyDialog(trainerUid) { showInBody = false }
+        if (showInBody && trainerUid != null) {
+            MemberDashboardAppearance { MyInBodyDialog(trainerUid) { showInBody = false } }
+        }
         androidx.compose.foundation.layout.Box(modifier) {
             holder.SaveableStateProvider(destination.name) {
                 when (destination) {

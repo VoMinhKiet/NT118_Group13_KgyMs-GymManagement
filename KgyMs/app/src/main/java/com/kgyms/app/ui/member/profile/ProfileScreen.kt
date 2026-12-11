@@ -40,6 +40,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kgyms.app.R
+import com.kgyms.app.ui.member.MemberFeatureCard
+import com.kgyms.app.ui.member.MemberFeatureMuted
 import com.kgyms.app.ui.theme.KgyMsTheme
 import com.kgyms.app.data.model.EmptyProfile
 import com.kgyms.app.data.model.ProfileUiData
@@ -77,9 +79,8 @@ fun ProfileScreen(
                 }
             }
             item {
-                val p = LocalProfilePalette.current
-                Surface(color = p.tint, shape = RoundedCornerShape(20.dp)) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                MemberFeatureCard {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     ProfileAvatar(
                         avatarUri = avatarUri,
                         initials = profile.initials,
@@ -89,7 +90,7 @@ fun ProfileScreen(
                     )
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(profile.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text(profile.email, color = p.muted, style = MaterialTheme.typography.bodySmall)
+                        Text(profile.email, color = MemberFeatureMuted, style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 }

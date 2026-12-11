@@ -1,6 +1,7 @@
 package com.kgyms.app.ui.member.workout
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -26,6 +27,10 @@ import com.kgyms.app.ui.components.InlineExerciseVideo
 import com.kgyms.app.ui.components.VideoLabels
 import com.kgyms.app.viewmodel.workout.ExerciseVideoStatus
 import com.kgyms.app.ui.member.MemberDarkSuccess
+import com.kgyms.app.ui.member.LocalMemberDesign
+import com.kgyms.app.ui.member.MemberCompactCardShape
+import com.kgyms.app.ui.member.FitnessTone
+import com.kgyms.app.ui.member.memberDesign
 import com.kgyms.app.ui.member.MemberContentPhoto
 import com.kgyms.app.ui.member.plan.planHeroImage
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
@@ -50,7 +55,8 @@ internal fun WorkoutHeader(
 
 @Composable
 internal fun exerciseSuccessInk(): Color =
-    if (LocalProfilePalette.current.background.luminance() < .5f) MemberDarkSuccess else Color(0xFF14745D)
+    LocalMemberDesign.current?.success?.ink
+        ?: if (LocalProfilePalette.current.background.luminance() < .5f) MemberDarkSuccess else Color(0xFF14745D)
 
 internal fun exercisePhoto(id: String): Int? = when (id) {
     "squat" -> R.drawable.exercise_goblet_squat
@@ -86,7 +92,8 @@ internal fun exercisePhoto(id: String): Int? = when (id) {
 internal fun ExerciseThumbnail(exercise: ExerciseUiModel, modifier: Modifier = Modifier) {
     val palette = LocalProfilePalette.current
     val photo = exercisePhoto(exercise.id)
-    val photoMatte = if (palette.background.luminance() < .5f) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFD6CCDE)
+    val photoMatte = LocalMemberDesign.current?.mediaMatte
+        ?: if (palette.background.luminance() < .5f) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFD6CCDE)
     Box(modifier.background(if (photo == null) palette.tint else photoMatte), contentAlignment = Alignment.Center) {
         if (photo != null) {
             MemberContentPhoto("exercise:${exercise.id}", photo, modifier = Modifier.fillMaxSize(), scale = ContentScale.Fit)
@@ -109,7 +116,8 @@ internal fun ExerciseCard(
 ) {
     val p = LocalProfilePalette.current
     Surface(onClick = onClick, enabled = enabled, modifier = modifier.testTag(tag),
-        color = p.card, shape = RoundedCornerShape(16.dp), shadowElevation = 1.dp) {
+        color = p.card, shape = MemberCompactCardShape,
+        border = BorderStroke(1.dp, p.border), shadowElevation = 1.dp) {
         Column {
             ExerciseThumbnail(exercise, Modifier.fillMaxWidth().aspectRatio(1.12f))
             Column(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -124,15 +132,16 @@ internal fun ExerciseCard(
 /** A workout photo may represent equipment rather than an individual movement. */
 @Composable
 internal fun WorkoutArtwork(workout: WorkoutSummaryUiModel?, modifier: Modifier = Modifier) {
-    val image = if (workout?.thumbnailRes == R.drawable.home_workout_upper_body)
-        R.drawable.home_workout_upper_body else planHeroImage()
+    val image = if (workout?.thumbnailRes == R.drawable.home_workout_upper_body) {
+        if (LocalMemberDesign.current != null) R.drawable.member_workout_upper_body else R.drawable.home_workout_upper_body
+    } else planHeroImage()
     Image(painterResource(image), null, modifier.clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Crop,
         alignment = Alignment.CenterEnd)
 }
 
 @Composable
 internal fun ExerciseMetrics(exercise: ExerciseUiModel) {
-    val p = LocalProfilePalette.current
+    val design = memberDesign()
     val amount = exercise.reps.trim()
     val quantity = amount.removeSuffix(" / side")
     val perSide = quantity != amount
@@ -144,20 +153,20 @@ internal fun ExerciseMetrics(exercise: ExerciseUiModel) {
         else -> tr("Lần / hiệp", "Reps / set")
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        @Composable fun RowScope.Metric(value: String, label: String) {
+        @Composable fun RowScope.Metric(value: String, label: String, tone: FitnessTone) {
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(p.tint)
+                Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(tone.surface)
                     .padding(horizontal = 4.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                Text(label, style = MaterialTheme.typography.labelSmall, color = p.muted, textAlign = TextAlign.Center)
+                Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = tone.ink)
+                Text(label, style = MaterialTheme.typography.labelSmall, color = tone.ink, textAlign = TextAlign.Center)
             }
         }
-        Metric(exercise.sets.toString(), tr("Hiệp", "Sets"))
-        if (quantity.isNotBlank()) Metric(quantity.removeSuffix(" s"), amountLabel)
-        if (exercise.restSeconds > 0) Metric(exercise.restSeconds.toString(), tr("Giây nghỉ", "Seconds rest"))
+        Metric(exercise.sets.toString(), tr("Hiệp", "Sets"), design.activity)
+        if (quantity.isNotBlank()) Metric(quantity.removeSuffix(" s"), amountLabel, design.success)
+        if (exercise.restSeconds > 0) Metric(exercise.restSeconds.toString(), tr("Giây nghỉ", "Seconds rest"), design.energy)
     }
 }
 
@@ -174,7 +183,7 @@ internal fun ExerciseGuideVideo(url: String) {
 @Composable
 internal fun GuideCover(exercise: ExerciseUiModel, onPlay: (() -> Unit)?, modifier: Modifier = Modifier) {
     val p = LocalProfilePalette.current
-    val playBackground = if (p.background.luminance() < .5f) p.background.copy(alpha = .76f) else Color(0xC529233D)
+    val playBackground = (if (p.background.luminance() < .5f) p.background else p.text).copy(alpha = .8f)
     val content: @Composable () -> Unit = {
         Box(Modifier.fillMaxWidth().aspectRatio(1.65f), contentAlignment = Alignment.Center) {
             ExerciseThumbnail(exercise, Modifier.matchParentSize())

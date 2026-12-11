@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -17,10 +18,14 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.kgyms.app.ui.member.DashboardDarkPalette
+import com.kgyms.app.ui.member.DashboardLightPalette
+import com.kgyms.app.ui.member.LocalMemberDesign
+import com.kgyms.app.ui.member.memberColorScheme
+import com.kgyms.app.ui.member.memberDesignColors
+import com.kgyms.app.ui.member.nutritionFoundationPalette
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 
-internal val NutritionGreen = Color(0xFF087846)
-internal val NutritionMint = Color(0xFF82E7AA)
 internal val NutritionGold = Color(0xFFFFC33F)
 internal val NutritionOrange = Color(0xFFFF7B29)
 
@@ -28,30 +33,31 @@ internal val NutritionOrange = Color(0xFFFF7B29)
 internal fun NutritionAppearance(content: @Composable () -> Unit) {
     val old = LocalProfilePalette.current
     val dark = old.background.luminance() < .5f
-    val primary = if (dark) NutritionMint else NutritionGreen
-    val palette = old.copy(
-        background = if (dark) Color(0xFF101A16) else Color(0xFFF8FBF8),
-        card = if (dark) Color(0xFF1B2A22) else Color.White,
-        border = if (dark) Color(0xFF334C3E) else Color(0xFFDEEAE1),
-        accent = primary,
-        tint = if (dark) Color(0xFF203E30) else Color(0xFFE5F5E9),
-        text = if (dark) Color(0xFFEFFAF2) else Color(0xFF112217),
-        muted = if (dark) Color(0xFFB5CABB) else Color(0xFF526659),
+    val inMemberDesign = LocalMemberDesign.current != null
+    val design = memberDesignColors(dark)
+    val inherited = if (inMemberDesign) {
+        if (dark) DashboardDarkPalette else DashboardLightPalette
+    } else old
+    val palette = nutritionFoundationPalette(dark).copy(
+        danger = inherited.danger, dangerBackground = inherited.dangerBackground,
+        avatarStart = inherited.avatarStart, avatarEnd = inherited.avatarEnd,
     )
-    val scheme = MaterialTheme.colorScheme.copy(
-        primary = primary,
-        onPrimary = if (dark) Color(0xFF072619) else Color.White,
+    // Preserve roles Nutrition inherited before the Member palette changed.
+    val base = if (inMemberDesign) remember(dark) { memberColorScheme(dark) } else MaterialTheme.colorScheme
+    val scheme = base.copy(
+        primary = palette.accent, onPrimary = design.onPrimary,
         primaryContainer = palette.tint, onPrimaryContainer = palette.text,
-        secondary = primary, onSecondary = if (dark) Color(0xFF072619) else Color.White,
+        secondary = palette.accent, onSecondary = design.onPrimary,
         secondaryContainer = palette.tint, onSecondaryContainer = palette.text,
         background = palette.background, onBackground = palette.text,
         surface = palette.card, onSurface = palette.text,
         surfaceVariant = palette.tint, onSurfaceVariant = palette.muted,
         surfaceContainerLow = palette.card, surfaceContainer = palette.card,
         surfaceContainerHigh = palette.tint, surfaceContainerHighest = palette.tint,
-        outline = primary, outlineVariant = palette.border, surfaceTint = Color.Transparent,
+        outline = palette.accent, outlineVariant = palette.border, surfaceTint = Color.Transparent,
     )
-    CompositionLocalProvider(LocalProfilePalette provides palette, LocalContentColor provides palette.text) {
+    CompositionLocalProvider(LocalMemberDesign provides null, LocalProfilePalette provides palette,
+        LocalContentColor provides palette.text) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
 }

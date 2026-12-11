@@ -4,7 +4,11 @@ package com.kgyms.app.ui.member.progress
 
 import com.kgyms.app.ui.member.MemberButton as Button
 import com.kgyms.app.ui.member.memberElevatedSurface
-import com.kgyms.app.ui.member.DashboardDarkPalette
+import com.kgyms.app.ui.member.memberDesign
+import com.kgyms.app.ui.member.MemberFeatureCard
+import com.kgyms.app.ui.member.MemberFeatureHighlight
+import com.kgyms.app.ui.member.MemberFeatureInk
+import com.kgyms.app.ui.member.MemberFeatureMuted
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -47,13 +51,12 @@ import java.util.TimeZone
 
 @Composable
 internal fun ProgressWeeklyCard(stats: ProgressAnalytics, date: DateFormat, load: ProgressLoad) {
-    val p = LocalProfilePalette.current
     val week = stats.currentWeek
     val target = stats.target
     val completed = week.completed
     val remaining = stats.remaining
 
-    ProfileCard {
+    MemberFeatureCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -63,18 +66,18 @@ internal fun ProgressWeeklyCard(stats: ProgressAnalytics, date: DateFormat, load
                 Text(
                     tr("Mục tiêu tuần này", "This week's goal"),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = p.text,
+                    fontWeight = FontWeight.Bold,
+                    color = MemberFeatureInk,
                 )
                 Text(
                     "${date.format(Date(week.start))} – ${date.format(Date(week.endExclusive - 1))}",
-                    color = p.muted,
+                    color = MemberFeatureMuted,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
             if (target > 0) {
                 Surface(
-                    color = p.tint,
+                    color = MemberFeatureInk.copy(alpha = .12f),
                     shape = RoundedCornerShape(999.dp),
                     modifier = Modifier.testTag("progress_weekly_target"),
                 ) {
@@ -83,7 +86,7 @@ internal fun ProgressWeeklyCard(stats: ProgressAnalytics, date: DateFormat, load
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Medium,
-                        color = p.accent,
+                        color = MemberFeatureInk,
                     )
                 }
             } else {
@@ -91,7 +94,7 @@ internal fun ProgressWeeklyCard(stats: ProgressAnalytics, date: DateFormat, load
                     tr("Chưa đặt mục tiêu", "No target yet"),
                     Modifier.testTag("progress_weekly_target"),
                     style = MaterialTheme.typography.labelMedium,
-                    color = p.muted,
+                    color = MemberFeatureMuted,
                 )
             }
         }
@@ -102,7 +105,7 @@ internal fun ProgressWeeklyCard(stats: ProgressAnalytics, date: DateFormat, load
                 ProgressLoad.Failed -> tr("Không thể tải kết quả tuần này.", "Could not load this week's results.")
                 else -> tr("Chưa có số liệu tuần này.", "This week's results are unavailable.")
             }
-            Text(unread, color = p.muted, style = MaterialTheme.typography.bodyMedium)
+            Text(unread, color = MemberFeatureMuted, style = MaterialTheme.typography.bodyMedium)
         } else {
             Row(Modifier.fillMaxWidth().testTag("progress_completed"),
                 horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -110,19 +113,19 @@ internal fun ProgressWeeklyCard(stats: ProgressAnalytics, date: DateFormat, load
                     val ratio = (completed.toFloat() / target).coerceIn(0f, 1f)
                     Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colorScheme.tertiary, trackColor = memberElevatedSurface(p.tint), strokeWidth = 7.dp)
-                        if (remaining == 0) Text("✓", color = exerciseSuccessInk(), style = MaterialTheme.typography.headlineSmall)
+                            color = MemberFeatureHighlight, trackColor = MemberFeatureInk.copy(alpha = .24f), strokeWidth = 8.dp)
+                        if (remaining == 0) Text("✓", color = MemberFeatureHighlight, style = MaterialTheme.typography.headlineSmall)
                     }
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(if (target > 0) "$completed / $target" else "$completed", Modifier.testTag("history_reported_unique"),
-                        style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = p.text)
+                        style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MemberFeatureInk)
                     Text(tr("buổi đã tập", "sessions"), Modifier.testTag("history_completed_label"),
-                        style = MaterialTheme.typography.bodySmall, color = p.muted)
+                        style = MaterialTheme.typography.bodySmall, color = MemberFeatureMuted)
                     if (remaining != null) Text(
                         if (remaining == 0) tr("Đạt mục tiêu!", "Goal reached!") else tr("Còn $remaining buổi", "$remaining left"),
                         Modifier.testTag("progress_weekly_remaining"),
-                        style = MaterialTheme.typography.labelLarge, color = if (remaining == 0) exerciseSuccessInk() else p.accent,
+                        style = MaterialTheme.typography.labelLarge, color = MemberFeatureHighlight,
                     )
                 }
             }
@@ -209,7 +212,7 @@ private fun ProgressPillBar(ratio: Float, modifier: Modifier = Modifier) {
                     .fillMaxHeight()
                     .fillMaxWidth(clamped)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (p === DashboardDarkPalette) MaterialTheme.colorScheme.tertiary else p.accent),
+                    .background(MaterialTheme.colorScheme.tertiary),
             )
         }
     }
@@ -218,6 +221,7 @@ private fun ProgressPillBar(ratio: Float, modifier: Modifier = Modifier) {
 @Composable
 internal fun ProgressActivityCard(weeks: List<ProgressWeek>, locale: Locale, zone: TimeZone, selected: Long, onSelect: (Long) -> Unit) {
     val p = LocalProfilePalette.current
+    val activity = memberDesign().activity
     val shortDate = remember(locale, zone) {
         SimpleDateFormat(if (locale.language == "vi") "d/M" else "M/d", locale).apply { timeZone = zone }
     }
@@ -273,10 +277,10 @@ internal fun ProgressActivityCard(weeks: List<ProgressWeek>, locale: Locale, zon
                         val end = longDate.format(Date(week.endExclusive - 1))
                         val description = if (count == null) tr("Tuần $start đến $end, chưa có số liệu", "Week $start to $end, data unavailable")
                         else tr("Tuần $start đến $end, $count buổi hoàn thành", "Week $start to $end, $count completed sessions")
-                        val barColor = if (active) MaterialTheme.colorScheme.tertiary else p.accent.copy(alpha = 0.45f)
+                        val barColor = if (active) activity.ink else activity.fill
                         Column(
                             modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
-                                .background(if (active) p.tint else p.card)
+                                .background(if (active) activity.surface else p.card)
                                 .selectable(active, role = Role.Tab, onClick = { onSelect(week.start) })
                                 .semantics { contentDescription = description }.testTag("progress_activity_week_${week.start}").padding(vertical = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -286,7 +290,7 @@ internal fun ProgressActivityCard(weeks: List<ProgressWeek>, locale: Locale, zon
                                 count?.toString() ?: "—",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isCurrent) p.accent else p.text,
+                                color = if (isCurrent) activity.ink else p.text,
                             )
                             Box(
                                 modifier = Modifier

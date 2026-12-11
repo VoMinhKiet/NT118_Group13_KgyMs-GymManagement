@@ -64,7 +64,10 @@ internal fun WorkoutHistorySummaryContent(state: WorkoutHistoryState, target: In
                 if (overGoal) Text(tr("Vượt mục tiêu ${achievement.exceeded} buổi", "${achievement.exceeded} sessions above target"),
                     Modifier.testTag("home_weekly_goal_exceeded"), color = exerciseSuccessInk(), style = MaterialTheme.typography.labelLarge)
             }
-            if(summary.unique!=null && target>0)LinearProgressIndicator(progress={achievement.progress},modifier=Modifier.fillMaxWidth())
+            if (summary.unique != null && target > 0) {
+                LinearProgressIndicator(progress = { achievement.progress }, modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.tertiary, trackColor = palette.border)
+            }
         }
     }
     WorkoutHistorySyncNotice(state)

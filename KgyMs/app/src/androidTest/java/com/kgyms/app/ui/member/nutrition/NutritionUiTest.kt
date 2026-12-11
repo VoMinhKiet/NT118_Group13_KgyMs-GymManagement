@@ -210,7 +210,7 @@ class NutritionUiTest {
     }
 
 
-    @Test fun homeAndPlanOpenTheSameSavedNutrition() {
+    @Test fun homeAndBottomTabOpenTheSameSavedNutrition() {
         val uid = "nutrition-nav-" + UUID.randomUUID()
         val store = MemoryJournal(NutritionJournal(legacy, pending = true))
         val repo = NutritionRepository(uid, store, null, { true })
@@ -234,8 +234,8 @@ class NutritionUiTest {
         compose.onNodeWithTag("nutrition_hub").assertIsDisplayed()
         choose(2, MealSlot.BREAKFAST, "bf_pho_ga")
         compose.onNodeWithTag("member_tab_plan").performClick()
-        compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("plan_nutrition"))
-        compose.onNodeWithTag("plan_nutrition").performClick()
+        compose.onNodeWithTag("plan_nutrition").assertDoesNotExist()
+        compose.onNodeWithTag("member_tab_nutrition").performClick()
         compose.onNodeWithTag("member_tab_nutrition").assertIsSelected()
         compose.onNodeWithTag("nutrition_dashboard").performScrollToNode(hasTestTag("nutrition_open_meal_plan"))
         compose.onNodeWithTag("nutrition_open_meal_plan").performClick()

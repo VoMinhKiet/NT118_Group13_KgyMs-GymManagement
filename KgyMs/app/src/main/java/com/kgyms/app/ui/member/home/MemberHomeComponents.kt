@@ -19,6 +19,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kgyms.app.R
 import com.kgyms.app.ui.member.LocalMemberAvatar
+import com.kgyms.app.ui.member.FitnessTone
+import com.kgyms.app.ui.member.MemberCardShape
+import com.kgyms.app.ui.member.MemberCompactCardShape
+import com.kgyms.app.ui.member.MemberIconTile
+import com.kgyms.app.ui.member.memberDesign
 import com.kgyms.app.ui.member.profile.LocalProfileLanguage
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.ProfileAvatar
@@ -32,8 +37,6 @@ import com.kgyms.app.data.model.HomeWeeklyGoal
 import com.kgyms.app.ui.member.recommendation.WeeklyAchievement
 import com.kgyms.app.ui.member.workout.exerciseSuccessInk
 import com.kgyms.app.data.model.MemberHomeUiData
-
-private val homeShape = RoundedCornerShape(24.dp)
 
 @Composable
 internal fun HomeHeader(home: MemberHomeUiData, onProfile: () -> Unit, onNotifications: () -> Unit) {
@@ -77,7 +80,7 @@ internal fun WeeklyGoalCard(goal: HomeWeeklyGoal, days: List<HomeActivityDay> = 
     val standaloneCount = achievement.exceeded > 0 || goal.target == 0
     val goalDescription = if (standaloneCount) tr("${goal.completed} buổi hoàn thành tuần này", "${goal.completed} workouts completed this week")
         else tr("${goal.completed} trên ${goal.target} buổi hoàn thành tuần này", "${goal.completed} of ${goal.target} workouts completed this week")
-    Surface(shape = homeShape, color = p.card, border = BorderStroke(1.dp, p.border)) {
+    Surface(shape = MemberCardShape, color = p.card, border = BorderStroke(1.dp, p.border)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -110,29 +113,33 @@ internal fun WeeklyGoalCard(goal: HomeWeeklyGoal, days: List<HomeActivityDay> = 
     }
 }
 
-private data class HomeShortcut(val id: String, val label: String, val icon: Int, val action: MemberHomeAction?)
+private data class HomeShortcut(
+    val id: String,
+    val label: String,
+    val icon: Int,
+    val tone: FitnessTone,
+    val action: MemberHomeAction?,
+)
 
 @Composable
 internal fun HomeQuickActions(onAction: (MemberHomeAction) -> Unit, onPT: () -> Unit) {
     val p = LocalProfilePalette.current
-    val colors = MaterialTheme.colorScheme
+    val design = memberDesign()
+    val primary = FitnessTone(p.accent, p.tint, p.accent)
     val shortcuts = listOf(
-        HomeShortcut("workouts", tr("Tập luyện", "Workouts"), R.drawable.home_icon_workout, MemberHomeAction.Workouts),
-        HomeShortcut("nutrition", tr("Dinh dưỡng", "Nutrition"), R.drawable.home_icon_nutrition, MemberHomeAction.Nutrition),
-        HomeShortcut("progress", tr("Tiến độ", "Progress"), R.drawable.home_icon_progress, MemberHomeAction.Progress),
-        HomeShortcut("pt", tr("HLV của tôi", "My PT"), R.drawable.home_icon_pt, null),
+        HomeShortcut("workouts", tr("Tập luyện", "Workouts"), R.drawable.home_icon_workout, design.activity, MemberHomeAction.Workouts),
+        HomeShortcut("nutrition", tr("Dinh dưỡng", "Nutrition"), R.drawable.home_icon_nutrition, primary, MemberHomeAction.Nutrition),
+        HomeShortcut("progress", tr("Tiến độ", "Progress"), R.drawable.home_icon_progress, design.energy, MemberHomeAction.Progress),
+        HomeShortcut("pt", tr("HLV của tôi", "My PT"), R.drawable.home_icon_pt, primary, null),
     )
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         shortcuts.forEach { shortcut ->
-            val tint = colors.primary
             Surface(onClick = { shortcut.action?.let(onAction) ?: onPT() },
                 modifier = Modifier.weight(1f).fillMaxHeight().testTag("home_action_${shortcut.id}"),
-                color = p.card, shape = RoundedCornerShape(20.dp)) {
+                color = p.card, shape = MemberCompactCardShape, border = BorderStroke(1.dp, p.border)) {
                 Column(Modifier.heightIn(min = 92.dp).padding(horizontal = 3.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.size(36.dp).background(p.tint, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                        Icon(painterResource(shortcut.icon), null, tint = tint, modifier = Modifier.size(20.dp))
-                    }
+                    MemberIconTile(shortcut.icon, shortcut.tone)
                     Text(shortcut.label, color = p.text, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
                 }
             }
