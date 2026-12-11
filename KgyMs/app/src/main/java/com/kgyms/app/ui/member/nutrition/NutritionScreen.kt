@@ -56,7 +56,6 @@ import kotlinx.coroutines.launch
 import com.kgyms.app.data.model.*
 import com.kgyms.app.ui.member.profile.LocalProfileLanguage
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
-import com.kgyms.app.ui.member.MemberPhoto
 import com.kgyms.app.ui.member.memberElevatedSurface
 import com.kgyms.app.ui.member.workout.WorkoutHeader
 import com.kgyms.app.ui.member.fitnessColors
@@ -876,9 +875,10 @@ private fun MealThumbnail(
     val tone = mealTone(slot)
     val photo = mealPhoto(meal?.id)
     if (photo != null) {
-        MemberPhoto(
-            resource = photo,
-            sourceWidth = 640,
+        NutritionPhoto(
+            id = meal?.let { "meal:${it.id}" },
+            bundled = photo,
+            width = 640,
             modifier = modifier.clip(RoundedCornerShape(18.dp)).background(tone.surface),
             scale = contentScale,
         )
