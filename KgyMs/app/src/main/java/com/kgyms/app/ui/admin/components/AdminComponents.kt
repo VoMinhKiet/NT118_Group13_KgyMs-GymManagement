@@ -83,7 +83,6 @@ object AdminColors {
     private fun pick(dark: Color, light: Color): Color =
         if (isDarkTheme) dark else light
 
-
     /*
      * ============================================================
      * PUBLIC COLORS
@@ -105,9 +104,6 @@ object AdminColors {
     /** Màu chữ/icon đặt trên nền Primary. */
     val OnPrimary: Color get() = Color.White
 
-    /** Biến thể sáng của Primary, dùng cho chữ trên nền Primary nhạt. */
-    val PrimaryLight: Color get() = pick(Color(0xFFF2B49A), Color(0xFFA0235C))
-
     /** Màu đậm của dải chuyển màu thương hiệu ở giao diện tối (cam đất nung → nâu cam). */
     val PrimaryDeep: Color get() = pick(Color(0xFFB4532F), Color(0xFFA0235C))
 
@@ -128,7 +124,6 @@ object AdminColors {
 
     val Border: Color get() = palette.border
 
-
     /*
      * ============================================================
      * CHANGE THEME
@@ -147,7 +142,6 @@ object AdminColors {
         isDarkTheme = !isDarkTheme
     }
 }
-
 
 /*
  * ================================================================
@@ -252,7 +246,6 @@ internal val AdminLightPalette = LegacyDashboardLightPalette
 val AdminBrandBrush: Brush
     get() = if (AdminColors.isDarkTheme) Brush.linearGradient(listOf(AdminColors.Primary, AdminColors.PrimaryDeep))
     else Brush.horizontalGradient(MemberPinkGradient)
-
 
 /*
  * ================================================================

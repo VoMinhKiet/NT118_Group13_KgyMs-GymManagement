@@ -37,13 +37,6 @@ object AppDates {
         set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
 
-    /** 23:59:00 của ngày chứa [millis]. */
-    fun endOfDay(millis: Long): Long = Calendar.getInstance().apply {
-        timeInMillis = millis
-        set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59)
-        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-    }.timeInMillis
-
     fun addDays(dayMillis: Long, days: Int): Long = Calendar.getInstance().apply {
         timeInMillis = dayMillis
         add(Calendar.DAY_OF_YEAR, days)

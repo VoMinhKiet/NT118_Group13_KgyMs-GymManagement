@@ -283,13 +283,13 @@ private fun MemberShell(
                     } else if (screen == "booking") {
                         val preferences = checkNotNull(LocalMemberPreferences.current)
                         MemberShellAppearance(preferences.dark, preferences.language) {
-                            PreserveMemberServiceAppearance {
+                            run {
                                 PtBookingScreen(onBack = { homeBooking = false }, onViewPackages = { homePackages = "trainer" })
                             }
                         }
                     } else if (screen.startsWith("packages:")) {
                         val packages = screen.removePrefix("packages:")
-                        PreserveMemberServiceAppearance {
+                        run {
                             MemberMembershipRoute(model, membershipState(model), { homePackages = null },
                                 onCheckout, openCatalog = packages != "owned",
                                 openTrainerOnly = packages == "trainer")

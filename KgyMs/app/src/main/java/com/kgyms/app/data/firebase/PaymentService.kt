@@ -44,9 +44,6 @@ class PaymentService(
     fun observeUserMemberships(uid: String): Flow<List<Membership>> =
         memberships.orderByChild("uid").equalTo(uid).observe { it.toMemberships() }
 
-    suspend fun getUserPayments(uid: String): List<Payment> =
-        payments.orderByChild("uid").equalTo(uid).get().await().toPayments()
-
     suspend fun getUserMemberships(uid: String): List<Membership> =
         memberships.orderByChild("uid").equalTo(uid).get().await().toMemberships()
 

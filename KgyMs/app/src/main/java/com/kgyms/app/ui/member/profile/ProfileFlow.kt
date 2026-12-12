@@ -14,7 +14,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.kgyms.app.ui.member.LocalMemberPreferences
-import com.kgyms.app.ui.member.PreserveMemberServiceAppearance
 import com.kgyms.app.ui.member.MemberDashboardAppearance
 import com.kgyms.app.ui.member.LocalMemberAvatar
 import com.kgyms.app.ui.member.rememberMemberAvatarState
@@ -30,7 +29,7 @@ import kotlinx.coroutines.launch
 import com.kgyms.app.viewmodel.membership.MembershipViewModel
 import com.kgyms.app.data.model.GymPackage
 import com.kgyms.app.data.local.FitnessGoalPreferences
-import com.kgyms.app.data.repository.UserRepository
+import com.kgyms.app.viewmodel.profile.EmailChangeViewModel
 import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.kgyms.app.viewmodel.profile.ChangePasswordViewModel
 import com.kgyms.app.viewmodel.profile.DeleteAccountViewModel
@@ -84,6 +83,7 @@ private fun ProfileFlowContent(
     val account = LocalMemberAccount.current
     val localScope = rememberCoroutineScope()
     val scope = account?.scope ?: localScope
+    val emailChange = viewModel<EmailChangeViewModel>()
     var active by remember { mutableStateOf(true) }
     DisposableEffect(Unit) { active = true; onDispose { active = false } }
     var stack by rememberSaveable { mutableStateOf(ProfileDestination.Profile.name) }
@@ -204,14 +204,14 @@ private fun ProfileFlowContent(
                             }
                         },
                     )
-                    ProfileDestination.TrainerSchedule -> PreserveMemberServiceAppearance {
+                    ProfileDestination.TrainerSchedule -> run {
                         if (trainerModel != null) TrainerScheduleScreen(trainerUid, trainerModel, back)
                     }
-                    ProfileDestination.Membership -> PreserveMemberServiceAppearance {
+                    ProfileDestination.Membership -> run {
                         if (membershipScreen != null) membershipScreen(profile, back)
                         else MemberMembershipRoute(membershipModel, membershipState, back, onPackageCheckout)
                     }
-                    ProfileDestination.MembershipCards -> PreserveMemberServiceAppearance {
+                    ProfileDestination.MembershipCards -> run {
                         MemberMembershipRoute(membershipModel, membershipState, back, null, ownedOnly = true)
                     }
                     ProfileDestination.Edit -> EditProfileScreen(
@@ -235,7 +235,7 @@ private fun ProfileFlowContent(
                                 if (!updatedEmail.equals(account.user?.email, ignoreCase = true)) {
                                     savingEmail = true
                                     try {
-                                        UserRepository().requestEmailChange(updatedEmail, account.uid)
+                                        emailChange.requestEmailChange(updatedEmail, account.uid)
                                         if (active) {
                                             if (stack.substringAfterLast('|') == ProfileDestination.Edit.name) {
                                                 holder.removeState(ProfileDestination.Edit.name)

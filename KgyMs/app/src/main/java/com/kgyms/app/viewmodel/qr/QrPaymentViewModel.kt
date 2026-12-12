@@ -74,7 +74,6 @@ data class QrPaymentDetailUi(
     val accountNo: String get() = PaymentReceiver.ACCOUNT_NO
     val accountName: String get() = PaymentReceiver.DISPLAY_NAME
     val isPending: Boolean get() = status == PaymentStatus.PENDING && !isExpired
-    val isPaid: Boolean get() = status == PaymentStatus.PAID
     val isCancelled: Boolean get() = status == PaymentStatus.CANCELLED
 }
 

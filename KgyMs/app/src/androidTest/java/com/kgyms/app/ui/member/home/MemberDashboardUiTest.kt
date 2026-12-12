@@ -23,7 +23,6 @@ import com.kgyms.app.ui.member.DashboardDarkPalette
 import com.kgyms.app.ui.member.DashboardLightPalette
 import com.kgyms.app.ui.member.MemberApp
 import com.kgyms.app.ui.member.MemberDashboardAppearance
-import com.kgyms.app.ui.member.PreserveMemberServiceAppearance
 import com.kgyms.app.ui.member.memberDesignColors
 import com.kgyms.app.ui.member.nutrition.NutritionAppearance
 import com.kgyms.app.ui.member.profile.DarkProfilePalette
@@ -175,12 +174,12 @@ class MemberDashboardUiTest {
         compose.setContent {
             MemberDashboardAppearance(dark) {
                 NutritionAppearance { previousNutrition = LocalProfilePalette.current }
-                PreserveMemberServiceAppearance { previousService = LocalProfilePalette.current }
+                run { previousService = LocalProfilePalette.current }
             }
             MemberShellAppearance(dark, "vi") {
                 member = LocalProfilePalette.current
                 NutritionAppearance { nutrition = LocalProfilePalette.current }
-                PreserveMemberServiceAppearance { service = LocalProfilePalette.current }
+                run { service = LocalProfilePalette.current }
             }
         }
         for (mode in listOf(false, true)) {

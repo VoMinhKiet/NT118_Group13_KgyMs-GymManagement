@@ -18,7 +18,6 @@ import com.kgyms.app.ui.member.FitnessTone
 import com.kgyms.app.ui.member.LocalMemberDesign
 import com.kgyms.app.ui.member.MemberCardShape
 import com.kgyms.app.ui.member.memberDesign
-import com.kgyms.app.ui.member.PreserveMemberServiceAppearance
 import com.kgyms.app.ui.member.memberAccentBrush
 import com.kgyms.app.ui.member.memberPtBrush
 import com.kgyms.app.ui.member.memberPtColor
@@ -126,7 +125,7 @@ internal fun MemberQrScreen(
             onBuyDayPass = { preselect = SpecialPackages.DAY_PASS; pageName = QrPage.Payment.name },
             onViewPackages = { preselect = null; pageName = QrPage.Payment.name }
         )
-        QrPage.Payment -> PreserveMemberServiceAppearance {
+        QrPage.Payment -> run {
             QrPaymentScreen(
                 preselectPackageId = preselect,
                 onPreselectHandled = { preselect = null },

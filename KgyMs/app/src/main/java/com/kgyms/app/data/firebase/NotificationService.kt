@@ -63,11 +63,6 @@ class NotificationService(
             }
         }
 
-    suspend fun getBroadcast(id: String): NotificationBroadcast? {
-        val snapshot = root.child("notificationBroadcasts").child(id).get().await()
-        return if (snapshot.exists()) snapshot.toBroadcast(id) else null
-    }
-
     /* ============================ CÀI ĐẶT NHẮC HẠN ============================ */
 
     fun observeExpirySettings(): Flow<ExpiryReminderSettings> =

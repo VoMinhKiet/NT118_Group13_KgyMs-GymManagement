@@ -22,7 +22,6 @@ internal enum class PlanActivationFailure { Offline, Conflict, AccessDenied, Inv
 
 @Stable
 internal class PersonalPlanState(val repository: PersonalPlanRepository) {
-    val syncTarget get() = (repository as? SyncedPersonalPlanRepository)?.target
     val syncRequests = MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1)
     val uid get() = repository.uid
     var archive by mutableStateOf(PersonalPlanArchive())

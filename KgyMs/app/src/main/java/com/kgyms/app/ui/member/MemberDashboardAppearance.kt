@@ -53,15 +53,6 @@ internal fun fitnessColors(): FitnessColors = LocalFitnessColors.current
 internal fun fitnessGridColumns(): Int =
     if (LocalConfiguration.current.screenWidthDp >= 360 && LocalDensity.current.fontScale <= 1.25f) 2 else 1
 
-/** Nutrition keeps its semantic food and macro colors within the Member theme. */
-@Composable
-internal fun MemberFitnessAppearance(content: @Composable () -> Unit) {
-    val dark = LocalMemberPreferences.current?.dark ?: (LocalProfilePalette.current.background.luminance() < .5f)
-    MemberDashboardAppearance(dark) {
-        CompositionLocalProvider(LocalFitnessColors provides if (dark) darkFitness else lightFitness, content = content)
-    }
-}
-
 internal val MemberDarkSuccess = Color(0xFF41D9A2)
 private val memberDarkElevated = Color(0xFF2C2C2C)
 
@@ -135,10 +126,6 @@ internal fun memberElevatedSurface(default: Color): Color =
     LocalMemberDesign.current?.neutralElevated
         ?: if (LocalProfilePalette.current === DashboardDarkPalette) memberDarkElevated else default
 
-/** Service screens (booking, packages, payment) now share the Member green design; kept as a no-op wrapper for callers. */
-@Composable
-internal fun PreserveMemberServiceAppearance(content: @Composable () -> Unit) = content()
-
 @Composable
 /** Previous Member presentation for shared consumers and screens outside the Member design scope. */
 internal fun MemberDashboardAppearance(
@@ -149,7 +136,7 @@ internal fun MemberDashboardAppearance(
     val colors = remember(dark) { memberColorScheme(dark) }
     CompositionLocalProvider(LocalMemberDesign provides null, LocalMemberVisualTheme provides true,
         LocalProfilePalette provides p, LocalContentColor provides p.text) {
-        MaterialTheme(colorScheme = colors, content = content)
+        MaterialTheme(colorScheme = colors) { MemberPressEffect(content) }
     }
 }
 

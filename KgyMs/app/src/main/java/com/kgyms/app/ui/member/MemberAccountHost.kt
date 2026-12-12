@@ -15,7 +15,7 @@ import com.kgyms.app.data.model.MemberProfileEdit
 import com.kgyms.app.data.model.User
 import com.kgyms.app.data.model.memberProfile
 import com.kgyms.app.data.repository.MemberAccountSession
-import com.kgyms.app.data.repository.MemberProfileRepository
+import com.kgyms.app.viewmodel.member.MemberSessionViewModel
 import com.kgyms.app.push.RequestNotificationPermissionOnce
 import com.kgyms.app.ui.member.workout.LocalExerciseVideos
 import com.kgyms.app.viewmodel.profile.AvatarViewModel
@@ -110,7 +110,10 @@ internal fun MemberAccountHost(
         return
     }
     key(owner) {
-        val session = remember { MemberAccountSession(owner, MemberProfileRepository(), { auth.currentUser?.uid }) }
+        val sessionHolder = viewModel<MemberSessionViewModel>(key = "member-session:$owner") {
+            MemberSessionViewModel(owner, { FirebaseAuth.getInstance().currentUser?.uid })
+        }
+        val session = remember(sessionHolder) { sessionHolder.openSession() }
         val scope = rememberCoroutineScope()
         val seed = initialUser
         val account = remember { MemberAccountState(session, scope, seed) }
