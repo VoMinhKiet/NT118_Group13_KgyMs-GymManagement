@@ -15,11 +15,14 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import com.kgyms.app.data.local.NutritionJournalPreferences
 import com.kgyms.app.data.local.NutritionLocalStore
+import com.kgyms.app.data.local.NutritionCalendarPreferences
 import com.kgyms.app.data.model.*
 import com.kgyms.app.data.repository.MemberAccountSession
 import com.kgyms.app.data.repository.MemberProfileDataSource
 import com.kgyms.app.data.repository.NutritionJournalStore
 import com.kgyms.app.data.repository.NutritionRepository
+import com.kgyms.app.data.repository.NutritionCalendarRepository
+import com.kgyms.app.data.repository.NutritionCalendarStore
 import com.kgyms.app.ui.member.LocalMemberAccount
 import com.kgyms.app.ui.member.MemberAccountState
 import com.kgyms.app.ui.member.MemberApp
@@ -36,13 +39,17 @@ class NutritionUiTest {
     @get:Rule val compose = createComposeRule()
 
     private val setup = NutritionSetup(NutritionGoal.MAINTAIN, NutritionActivity.LOW, NutritionDiet.REGULAR)
+    private val uidA = "calendar-A-${UUID.randomUUID()}"
+    private val uidB = "calendar-B-${UUID.randomUUID()}"
+    private val monday get() = nutritionWeekStart(nutritionToday())
+    private fun date(day: Int) = PlanDates.add(monday, day, "UTC")
     private val legacy = NutritionPlanData(setup, (0..6).associate { "$it:BREAKFAST" to "bf_oats" },
         NutritionMealCatalog.fingerprint(setup))
 
     @Test fun searchFilterReadRecipeChangeAndRemoveWithoutReconfiguring() {
         val store = MemoryJournal(NutritionJournal(legacy, pending = true))
-        val repo = NutritionRepository("A", store, null, { true })
-        host(repo, dark = false, language = "en")
+        val repo = NutritionRepository(uidA, store, null, { true })
+        val calendar = host(repo, dark = false, language = "en")
         compose.onNodeWithTag("nutrition_change_breakfast").performScrollTo().performClick()
         chooserItem("nutrition_selected_meal").assertTextContains("Selected:", substring = true)
         val search = compose.onNodeWithTag("nutrition_meal_search")
@@ -53,9 +60,9 @@ class NutritionUiTest {
         chooserItem("nutrition_no_matching_meals").assertIsDisplayed()
         chooserItem("nutrition_filter_All").performClick()
         chooserItem("nutrition_choice_bf_pho_ga").performClick()
-        compose.waitUntil(5_000) { repo.view.value.plan?.meals?.containsValue("bf_pho_ga") == true }
-        compose.onNodeWithTag("nutrition_meal_feedback").performScrollTo()
-            .assertTextEquals("Meal updated on this device").assertIsDisplayed()
+        compose.waitUntil(5_000) { calendar.state.value.data?.meals?.values?.any { it.mealId == "bf_pho_ga" } == true }
+        assertMeal(MealSlot.BREAKFAST, "bf_pho_ga")
+        compose.onNodeWithTag("nutrition_meal_feedback").assertDoesNotExist()
 
         compose.onNodeWithTag("nutrition_recipe_breakfast").performScrollTo().performClick()
         compose.onNodeWithTag("nutrition_meal_details").assertExists()
@@ -64,17 +71,15 @@ class NutritionUiTest {
         chooserItem("nutrition_selected_meal").assertTextContains("Chicken pho", substring = true)
         chooserItem("nutrition_remove_meal").performClick()
         compose.onNodeWithTag("nutrition_confirm_remove").performClick()
-        compose.waitUntil(5_000) { repo.view.value.plan?.meals?.size == 6 }
-        compose.onNodeWithTag("nutrition_meal_feedback").performScrollTo()
-            .assertTextEquals("Meal removed on this device").assertIsDisplayed()
+        compose.waitUntil(5_000) { calendar.state.value.data?.meals?.size == 6 }
+        compose.onNodeWithTag("nutrition_calendar_empty").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("nutrition_setup").assertDoesNotExist()
-        assertEquals(setup, repo.view.value.plan?.setup)
-        assertFalse(repo.view.value.plan?.meals?.containsValue("bf_pho_ga") == true)
+        assertEquals(legacy, store.value.plan)
     }
 
     @Test fun recipePortionPreviewScalesValuesWithoutChangingTheSavedMeal() {
         val store = MemoryJournal(NutritionJournal(legacy, pending = true))
-        val repo = NutritionRepository("A", store, null, { true })
+        val repo = NutritionRepository(uidA, store, null, { true })
         host(repo, dark = false, language = "en")
         selectDay(0)
         val recipe = checkNotNull(NutritionMealCatalog.byId("bf_oats")?.recipe)
@@ -100,7 +105,7 @@ class NutritionUiTest {
     }
 
     @Test fun searchStaysReachableAndCanResetFromNoResults() {
-        val repo = NutritionRepository("A", MemoryJournal(NutritionJournal(legacy)), null, { true })
+        val repo = NutritionRepository(uidA, MemoryJournal(NutritionJournal(legacy)), null, { true })
         host(repo, dark = false, language = "en")
         selectDay(0)
         compose.onNodeWithTag("nutrition_change_breakfast").performScrollTo().performClick()
@@ -119,7 +124,7 @@ class NutritionUiTest {
 
     @Test fun narrowVietnameseLayoutKeepsMacrosAndDatesReachableWithLargeText() {
         val dayPlan = legacy.copy(meals = mapOf("0:BREAKFAST" to "bf_oats"))
-        val repo = NutritionRepository("A", MemoryJournal(NutritionJournal(dayPlan)), null, { true })
+        val repo = NutritionRepository(uidA, MemoryJournal(NutritionJournal(dayPlan)), null, { true })
         compose.setContent {
             LaunchedEffect(repo) { repo.load() }
             val density = LocalDensity.current
@@ -137,16 +142,15 @@ class NutritionUiTest {
         }
         selectDay(6)
         compose.onNodeWithTag("nutrition_day_6").assertIsSelected()
-        compose.onNodeWithText("Chọn món ở một bữa bên dưới để xem dinh dưỡng tại đây.")
-            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("nutrition_calendar_empty").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("nutrition_energy").assertDoesNotExist()
-        compose.onNodeWithTag("nutrition_change_breakfast").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("nutrition_create_calendar").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun applyingTheMealFromItsRecipeSavesTheChosenSlot() {
         val store = MemoryJournal(NutritionJournal(legacy, pending = true))
-        val repo = NutritionRepository("A", store, null, { true })
-        host(repo, dark = false, language = "en")
+        val repo = NutritionRepository(uidA, store, null, { true })
+        val calendar = host(repo, dark = false, language = "en")
         compose.onNodeWithTag("nutrition_day_0").performScrollTo().performClick()
         compose.onNodeWithTag("nutrition_change_breakfast").performScrollTo().performClick()
         val choiceTag = "nutrition_choice_bf_pho_ga"
@@ -156,40 +160,84 @@ class NutritionUiTest {
         compose.onNodeWithTag("nutrition_details_change").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals("The recipe's primary action must save the chosen dish", "bf_pho_ga",
-            store.value.plan?.meals?.get("0:BREAKFAST"))
+            calendar.state.value.data?.meals?.get(DatedMealTarget(date(0), MealSlot.BREAKFAST))?.mealId)
+        assertEquals(legacy, store.value.plan)
         compose.onNodeWithTag("nutrition_meal_chooser").assertDoesNotExist()
     }
 
-    @Test fun conflictKeepsDevicePlanVisibleUntilExplicitChoiceInVietnameseDarkTheme() {
+    @Test fun oldWeeklyConflictIsResolvedBeforeImportInVietnameseDarkTheme() {
         val remotePlan = legacy.copy(meals = (0..6).associate { "$it:BREAKFAST" to "bf_pho_ga" })
         val remote = NutritionRemoteRecord(2, "a".repeat(32), 100, remotePlan)
         val store = MemoryJournal(NutritionJournal(legacy, pending = true, conflict = remote))
-        val repo = NutritionRepository("A", store, null, { true })
-        host(repo, dark = true, language = "vi")
+        val repo = NutritionRepository(uidA, store, null, { true })
+        val calendar = host(repo, dark = true, language = "vi")
         compose.onNodeWithTag("nutrition_sync_conflict").performScrollTo().performClick()
         compose.onNodeWithText("Số bữa có món khác nhau: 7").assertExists()
         assertEquals(legacy, repo.view.value.plan)
         compose.onNodeWithTag("nutrition_sync_keep_cloud").performClick()
         compose.waitUntil(5_000) { repo.view.value.plan == remotePlan }
+        compose.waitUntil(5_000) { calendar.state.value.data?.legacyImported == true }
+        assertEquals("bf_pho_ga", calendar.state.value.data!!.on(date(0)).getValue(MealSlot.BREAKFAST).mealId)
         assertFalse(store.value.pending)
         assertNull(repo.view.value.cloudConflict)
     }
 
-    @Test fun replacingThePlanWithTheCloudVersionHidesThePreviousMealFeedback() {
+    @Test fun resolvingTheOldCloudVersionKeepsDatedEditsAndImportsOtherDays() {
         val cloudPlan = legacy.copy(meals = legacy.meals + ("0:BREAKFAST" to "bf_pho_ga"))
         val cloud = NutritionRemoteRecord(2, "a".repeat(32), 100, cloudPlan)
         val store = MemoryJournal(NutritionJournal(legacy, pending = true, conflict = cloud))
-        val repo = NutritionRepository("A", store, null, { true })
-        host(repo, dark = false, language = "en")
+        val repo = NutritionRepository(uidA, store, null, { true })
+        val calendar = host(repo, dark = false, language = "en")
 
         choose(0, MealSlot.BREAKFAST, "bf_pancake_yen_mach")
-        compose.onNodeWithTag("nutrition_meal_feedback").performScrollTo()
-            .assertTextEquals("Meal updated on this device")
+        assertMeal(MealSlot.BREAKFAST, "bf_pancake_yen_mach")
         compose.onNodeWithTag("nutrition_sync_conflict").performScrollTo().performClick()
         compose.onNodeWithTag("nutrition_sync_keep_cloud").performClick()
         compose.waitUntil(5_000) { repo.view.value.plan == cloudPlan }
-        assertMeal(MealSlot.BREAKFAST, "bf_pho_ga")
+        compose.waitUntil(5_000) { calendar.state.value.data?.legacyImported == true }
+        assertMeal(MealSlot.BREAKFAST, "bf_pancake_yen_mach")
+        selectDay(1)
+        assertMeal(MealSlot.BREAKFAST, "bf_oats")
         compose.onNodeWithTag("nutrition_meal_feedback").assertDoesNotExist()
+    }
+
+    @Test fun datedPreviewOnlySavesOnConfirmationAndCanReplaceAndDeleteExactDates() {
+        val first = "2027-01-04"
+        val second = "2027-01-05"
+        val repo = NutritionRepository(uidA, MemoryJournal(NutritionJournal(legacy.copy(meals = emptyMap()))), null, { true })
+        val calendar = host(repo, false, "en", initialDate = first)
+        fun tag(name: String) = compose.onNodeWithTag(name)
+        tag("nutrition_calendar_empty").performScrollTo().assertIsDisplayed()
+        tag("nutrition_week_toolbar").performTouchInput { swipeLeft() }
+        tag("nutrition_week_range").assertTextContains("11/01/2027", substring = true)
+        tag("nutrition_previous_week").performClick()
+        tag("nutrition_day_0").assertIsSelected()
+        tag("nutrition_create_calendar").performScrollTo().performClick()
+        listOf("BREAKFAST", "DINNER", "SNACK").forEach { tag("nutrition_setup_slot_$it").performScrollTo().performClick() }
+        tag("nutrition_save_setup").performScrollTo().performClick()
+        tag("nutrition_calendar_preview").assertExists()
+        assertTrue(calendar.state.value.data!!.meals.isEmpty())
+        tag("nutrition_confirm_calendar").performClick()
+        compose.waitUntil { calendar.state.value.data?.meals?.size == 1 }
+        tag("nutrition_create_calendar").performScrollTo().performClick()
+        listOf("BREAKFAST", "DINNER", "SNACK").forEach { tag("nutrition_setup_slot_$it").performScrollTo().performClick() }
+        tag("nutrition_setup_to").performScrollTo().performClick()
+        compose.onNode(hasText("5") and hasClickAction() and hasAnyAncestor(hasTestTag("nutrition_setup_date_picker"))).performClick()
+        tag("nutrition_setup_date_confirm").performClick()
+        tag("nutrition_save_setup").performScrollTo().performClick()
+        tag("nutrition_preview_list").performScrollToNode(hasTestTag("nutrition_preview_${first}_LUNCH"))
+        compose.onNode(hasTestTag("nutrition_change_lunch") and hasAnyAncestor(hasTestTag("nutrition_preview_${first}_LUNCH")))
+            .performClick()
+        chooserItem("nutrition_choice_lu_tofu").performClick()
+        tag("nutrition_confirm_calendar").performClick()
+        tag("nutrition_overlap_replace").assertIsDisplayed().performClick()
+        compose.waitUntil { calendar.state.value.data?.meals?.size == 2 }
+        assertEquals("lu_tofu", calendar.state.value.data!!.on(first).getValue(MealSlot.LUNCH).mealId)
+        tag("nutrition_delete_range").performScrollTo().performClick()
+        tag("nutrition_delete_calendar_confirm").performClick()
+        compose.waitUntil { calendar.state.value.data?.meals?.size == 1 }
+        assertTrue(calendar.state.value.data!!.on(first).isEmpty())
+        assertTrue(MealSlot.LUNCH in calendar.state.value.data!!.on(second))
     }
 
     @Test fun realPreferencesImportLegacyOnceKeepItAndIsolateTheJournalByUid() = runBlocking<Unit> {
@@ -214,6 +262,9 @@ class NutritionUiTest {
         val uid = "nutrition-nav-" + UUID.randomUUID()
         val store = MemoryJournal(NutritionJournal(legacy, pending = true))
         val repo = NutritionRepository(uid, store, null, { true })
+        val calendar = NutritionCalendarRepository(uid, NutritionCalendarPreferences(
+            ApplicationProvider.getApplicationContext<Context>(), uid))
+        runBlocking { calendar.load(nutritionToday(), legacy) }
         val profiles = object : MemberProfileDataSource {
             override suspend fun load(uid: String) = User(uid = uid)
             override suspend fun save(uid: String, edit: MemberProfileEdit) = error("Unexpected profile write")
@@ -222,7 +273,8 @@ class NutritionUiTest {
             val scope = rememberCoroutineScope()
             val account = remember { MemberAccountState(MemberAccountSession(uid, profiles) { uid }, scope) }
             LaunchedEffect(repo) { repo.load() }
-            CompositionLocalProvider(LocalMemberAccount provides account, LocalNutritionRepository provides repo) {
+            CompositionLocalProvider(LocalMemberAccount provides account, LocalNutritionRepository provides repo,
+                LocalNutritionCalendar provides calendar) {
                 KgyMsTheme { MemberApp() }
             }
         }
@@ -240,9 +292,10 @@ class NutritionUiTest {
         compose.onNodeWithTag("nutrition_dashboard").performScrollToNode(hasTestTag("nutrition_open_meal_plan"))
         compose.onNodeWithTag("nutrition_open_meal_plan").performClick()
         compose.onNodeWithTag("nutrition_hub").assertIsDisplayed()
+        selectDay(2)
         compose.onNodeWithTag("nutrition_meal_name_breakfast").performScrollTo()
             .assert(hasText("Phở gà") or hasText("Chicken pho"))
-        assertEquals("bf_pho_ga", repo.view.value.plan?.meals?.get("2:BREAKFAST"))
+        assertEquals("bf_pho_ga", calendar.state.value.data?.on(date(2))?.get(MealSlot.BREAKFAST)?.mealId)
     }
 
 
@@ -271,13 +324,11 @@ class NutritionUiTest {
         edits.forEach { (day, slot, meal) ->
             choose(day, slot, meal)
             assertMeal(slot, meal)
-            if (slot != MealSlot.BREAKFAST) {
-                compose.onNodeWithTag("nutrition_meal_feedback").performScrollTo()
-                    .assertTextEquals("Meal added on this device").assertIsDisplayed()
-            }
+            compose.onNodeWithTag("nutrition_meal_feedback").assertDoesNotExist()
         }
-        val expected = legacy.meals + edits.associate { "${it.day}:${it.slot.name}" to it.id }
-        assertEquals(expected, runBlocking { NutritionJournalPreferences(context, uid).read() }.plan?.meals)
+        val expected = NutritionCalendar(monday).importLegacy(legacy).meals +
+            edits.associate { DatedMealTarget(date(it.day), it.slot) to ScheduledMeal(it.id, setup) }
+        assertEquals(expected, runBlocking { NutritionCalendarPreferences(context, uid).read() }?.meals)
         assertEquals(legacy, NutritionLocalStore(context, uid).read())
 
         compose.runOnIdle { visible = false }
@@ -291,27 +342,28 @@ class NutritionUiTest {
 
     @Test fun localWriteFailureKeepsPickerOpenAndRetrySavesTheSameSlot() {
         val store = MemoryJournal(NutritionJournal(legacy, pending = true))
-        val repo = NutritionRepository("A", store, null, { true })
-        host(repo, dark = true, language = "en")
+        val repo = NutritionRepository(uidA, store, null, { true })
+        val datedStore = MemoryCalendar()
+        val calendar = host(repo, dark = true, language = "en", store = datedStore)
         selectDay(1)
         compose.onNodeWithTag("nutrition_change_breakfast").performScrollTo().performClick()
-        store.failWrites = true
+        datedStore.failWrites = true
         chooserItem("nutrition_choice_bf_pho_ga").performTouchInput { click() }
         compose.onNodeWithTag("nutrition_meal_save_error").assertIsDisplayed()
         compose.onNodeWithTag("nutrition_meal_chooser").assertIsDisplayed()
-        assertEquals("bf_oats", store.value.plan?.meals?.get("1:BREAKFAST"))
-        store.failWrites = false
+        assertEquals("bf_oats", calendar.state.value.data?.on(date(1))?.get(MealSlot.BREAKFAST)?.mealId)
+        datedStore.failWrites = false
         compose.onNodeWithTag("nutrition_meal_save_retry").performClick()
         compose.onNodeWithTag("nutrition_meal_chooser").assertDoesNotExist()
         assertMeal(MealSlot.BREAKFAST, "bf_pho_ga")
-        assertEquals("bf_pho_ga", store.value.plan?.meals?.get("1:BREAKFAST"))
+        assertEquals("bf_pho_ga", calendar.state.value.data?.on(date(1))?.get(MealSlot.BREAKFAST)?.mealId)
         assertEquals("bf_oats", store.value.plan?.meals?.get("0:BREAKFAST"))
     }
 
     @Test fun switchingUidDismissesPickerAndShowsOnlyTheNewOwnersMeals() {
-        val repoA = NutritionRepository("A", MemoryJournal(NutritionJournal(legacy, pending = true)), null, { true })
+        val repoA = NutritionRepository(uidA, MemoryJournal(NutritionJournal(legacy, pending = true)), null, { true })
         val bMeals = legacy.copy(meals = mapOf("0:BREAKFAST" to "bf_pancake_yen_mach"))
-        val repoB = NutritionRepository("B", MemoryJournal(NutritionJournal(bMeals, pending = true)), null, { true })
+        val repoB = NutritionRepository(uidB, MemoryJournal(NutritionJournal(bMeals, pending = true)), null, { true })
         var owner by mutableStateOf(repoA)
         compose.setContent {
             val repository = owner
@@ -341,7 +393,10 @@ class NutritionUiTest {
 
     private fun choose(day: Int, slot: MealSlot, meal: String) {
         selectDay(day)
-        compose.onNodeWithTag("nutrition_change_${slot.name.lowercase()}").performScrollTo().performClick()
+        if (compose.onAllNodesWithTag("nutrition_calendar_empty").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithTag("nutrition_manual_add").performScrollTo().performClick()
+            compose.onNodeWithTag("nutrition_manual_${slot.name}").performClick()
+        } else compose.onNodeWithTag("nutrition_change_${slot.name.lowercase()}").performScrollTo().performClick()
         chooserItem("nutrition_choice_$meal").performTouchInput { click() }
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithTag("nutrition_meal_chooser").fetchSemanticsNodes().isEmpty()
@@ -353,15 +408,21 @@ class NutritionUiTest {
             .assertTextEquals(requireNotNull(NutritionMealCatalog.byId(mealId)).en).assertIsDisplayed()
     }
 
-    private fun host(repo: NutritionRepository, dark: Boolean, language: String) {
+    private fun host(repo: NutritionRepository, dark: Boolean, language: String, store: MemoryCalendar = MemoryCalendar(),
+        initialDate: String? = null): NutritionCalendarRepository {
+        val calendar = NutritionCalendarRepository(repo.uid, store)
         compose.setContent {
-            LaunchedEffect(repo) { repo.load() }
+            LaunchedEffect(repo) {
+                repo.load()
+                repo.view.collect { calendar.load(nutritionToday(), it.plan.takeUnless { _ -> it.cloudConflict != null }) }
+            }
             ProfileAppearance(dark, language) {
-                CompositionLocalProvider(LocalNutritionRepository provides repo) {
-                    NutritionScreen(repo.uid, onBack = {}, onHome = {})
+                CompositionLocalProvider(LocalNutritionRepository provides repo, LocalNutritionCalendar provides calendar) {
+                    NutritionScreen(repo.uid, onBack = {}, onHome = {}, initialDate = initialDate)
                 }
             }
         }
+        return calendar
     }
 
     private fun chooserItem(tag: String): SemanticsNodeInteraction {
@@ -371,8 +432,14 @@ class NutritionUiTest {
 
     private class MemoryJournal(@Volatile var value: NutritionJournal) : NutritionJournalStore {
         override suspend fun read() = value
+        override suspend fun save(value: NutritionJournal) { this.value = value }
+    }
+
+    private class MemoryCalendar : NutritionCalendarStore {
+        @Volatile private var value: NutritionCalendar? = null
         @Volatile var failWrites = false
-        override suspend fun save(value: NutritionJournal) {
+        override suspend fun read() = value
+        override suspend fun write(value: NutritionCalendar) {
             check(!failWrites) { "Simulated local write failure" }
             this.value = value
         }

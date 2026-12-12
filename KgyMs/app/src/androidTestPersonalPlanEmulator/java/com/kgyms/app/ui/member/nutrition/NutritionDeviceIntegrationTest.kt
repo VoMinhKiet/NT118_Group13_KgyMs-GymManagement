@@ -20,6 +20,7 @@ import com.google.firebase.database.FirebaseDatabase
 import com.kgyms.app.data.firebase.NutritionFirebaseService
 import com.kgyms.app.data.firebase.NutritionRemoteCodec
 import com.kgyms.app.data.local.NutritionJournalPreferences
+import com.kgyms.app.data.local.NutritionCalendarPreferences
 import com.kgyms.app.data.local.NutritionLocalStore
 import com.kgyms.app.data.model.*
 import com.kgyms.app.data.repository.NutritionRepository
@@ -87,17 +88,19 @@ class NutritionFirebaseUiTest {
                 }
             }
             waitFor(repo, NutritionSyncStatus.Offline)
-            compose.onNodeWithText("Offline").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("nutrition_hub").assertExists()
             choosePho()
             assertPho()
+            assertEquals(initialMeals, runBlocking { store.read() }.plan)
+            // Exercise the unchanged v1 transport separately from the v2 calendar UI.
+            assertTrue(runBlocking { repo.saveMeal(NutritionMealTarget(0, MealSlot.BREAKFAST), "bf_pho_ga") })
             assertTrue(runBlocking { store.read() }.pending)
             waitFor(repo, NutritionSyncStatus.Offline)
-            compose.onNodeWithText("Changes are saved on this device and have not synced.")
-                .performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("nutrition_sync_status").assertDoesNotExist()
 
             compose.runOnIdle { database.goOnline() }
             waitFor(repo, NutritionSyncStatus.Error)
-            compose.onNodeWithText("Sync failed").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Could not sync the old weekly menu").performScrollTo().assertIsDisplayed()
             assertPho()
             assertTrue(runBlocking { store.read() }.pending)
 
@@ -111,7 +114,7 @@ class NutritionFirebaseUiTest {
             compose.onNodeWithTag("nutrition_sync_conflict").performScrollTo().performClick()
             compose.onNodeWithTag("nutrition_sync_keep_device").performClick()
             waitFor(repo, NutritionSyncStatus.Synced)
-            compose.onNodeWithText("Meal plan synced").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("nutrition_sync_status").assertDoesNotExist()
             assertPho()
 
             val synced = runBlocking { store.read() }
@@ -126,7 +129,7 @@ class NutritionFirebaseUiTest {
                 screenRepo = null
             }
             assertNull(auth.currentUser)
-            compose.onNodeWithText("Please sign in to save a personal meal plan.").assertIsDisplayed()
+            compose.onNodeWithText("Sign in to plan your meals.").assertIsDisplayed()
             assertFalse(runBlocking { repo.saveMeal(NutritionMealTarget(0, MealSlot.BREAKFAST), "bf_oats") })
 
             val nextUid = createDemoUser()
@@ -143,6 +146,7 @@ class NutritionFirebaseUiTest {
             compose.runOnIdle { screenRepo = second }
             waitFor(second, NutritionSyncStatus.Synced)
             compose.onNodeWithTag("nutrition_day_0").performScrollTo().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("nutrition_meal_name_breakfast").fetchSemanticsNodes().isNotEmpty() }
             val nextMeal = requireNotNull(NutritionMealCatalog.byId("bf_pancake_yen_mach"))
             compose.onNodeWithTag("nutrition_meal_name_breakfast").performScrollTo()
                 .assertTextEquals(nextMeal.en)
@@ -205,6 +209,7 @@ class NutritionProcessRestartTest {
         check(context.packageName == APP_ID)
         val marker = context.getSharedPreferences(uid + "-test-marker", Context.MODE_PRIVATE)
         val store = NutritionJournalPreferences(context, uid)
+        val datedStore = NutritionCalendarPreferences(context, uid)
         if (phase == "save") {
             assertTrue(NutritionLocalStore(context, uid).save(initialMeals))
         } else {
@@ -213,11 +218,12 @@ class NutritionProcessRestartTest {
             assertNotEquals("Both phases must run in different processes", priorPid, Process.myPid())
         }
         val repo = NutritionRepository(uid, store, null, { true })
+        val reopenedMonday = runBlocking { datedStore.read() }?.migrationMonday
         compose.setContent {
             LaunchedEffect(repo) { repo.load() }
             ProfileAppearance(false, "en") {
                 CompositionLocalProvider(LocalNutritionRepository provides repo) {
-                    NutritionScreen(uid, onBack = {}, onHome = {})
+                    NutritionScreen(uid, onBack = {}, onHome = {}, initialDate = reopenedMonday)
                 }
             }
         }
@@ -228,7 +234,9 @@ class NutritionProcessRestartTest {
             compose.onNodeWithTag("nutrition_day_0").performScrollTo().performClick()
         }
         assertPhoVisible(compose)
-        assertEquals("bf_pho_ga", runBlocking { store.read() }.plan?.meals?.get("0:BREAKFAST"))
+        val calendar = requireNotNull(runBlocking { datedStore.read() })
+        assertEquals("bf_pho_ga", calendar.on(calendar.migrationMonday).getValue(MealSlot.BREAKFAST).mealId)
+        assertEquals(initialMeals, runBlocking { store.read() }.plan)
         assertEquals(initialMeals, NutritionLocalStore(context, uid).read())
     }
 }

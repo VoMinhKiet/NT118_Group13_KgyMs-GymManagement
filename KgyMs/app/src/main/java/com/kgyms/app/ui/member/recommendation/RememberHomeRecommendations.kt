@@ -7,7 +7,8 @@ import com.kgyms.app.data.model.MealSlot
 import com.kgyms.app.data.model.NutritionMealCatalog
 import com.kgyms.app.data.model.PlanDates
 import com.kgyms.app.data.reference.WorkoutReferenceCatalog
-import com.kgyms.app.ui.member.nutrition.LocalNutritionRepository
+import com.kgyms.app.ui.member.nutrition.LocalNutritionCalendar
+import com.kgyms.app.data.model.DatedMealTarget
 import com.kgyms.app.ui.member.plan.LocalPersonalPlans
 import com.kgyms.app.ui.member.progress.LocalWorkoutHistory
 import java.util.TimeZone
@@ -31,15 +32,17 @@ internal fun rememberHomeRecommendations(uid: String?, clock: Long): HomeRecomme
     val slot = choice?.let(MealSlot::valueOf) ?: time.defaultMeal
     val plan = LocalPersonalPlans.current?.takeIf { it.uid == uid }?.active
     val archive = LocalWorkoutHistory.current?.takeIf { it.uid == uid }?.archive
-    val repository = LocalNutritionRepository.current?.takeIf { it.uid == uid }
-    val menu = repository?.view?.collectAsState()?.value?.plan
+    val repository = LocalNutritionCalendar.current?.takeIf { it.uid == uid }
+    val menu = repository?.state?.collectAsState()?.value?.data
     val catalog = remember { WorkoutReferenceCatalog.snapshot().exercises }
     val planDay = remember(plan?.config?.zoneId, clock) { plan?.config?.zoneId?.let { PlanDates.date(clock, it) } }
     val workouts = remember(uid, time.day, planDay, plan, archive, catalog) {
         RecommendationEngine.workout(uid, System.currentTimeMillis(), plan, archive, catalog)
     }
-    val meals = remember(time.weekday, slot, menu) {
-        RecommendationEngine.nutrition(time.weekday, slot, menu, NutritionMealCatalog.meals)
+    val menuDate = remember(time.day, zone.id) { PlanDates.date(clock, zone.id) }
+    val meals = remember(menuDate, slot, menu) {
+        val planned = menu?.meals?.get(DatedMealTarget(menuDate, slot))
+        RecommendationEngine.nutrition(slot, planned?.mealId, planned?.setup ?: menu?.lastSetup, NutritionMealCatalog.meals)
     }
     LaunchedEffect(state, time.day, workouts, meals) { state.update(time.day, workouts, meals) }
     val result by state.view.collectAsState()

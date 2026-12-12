@@ -101,14 +101,12 @@ internal object RecommendationEngine {
     }
 
     fun nutrition(
-        weekday: Int,
         slot: MealSlot,
-        menu: NutritionPlanData?,
+        plannedId: String?,
+        setup: NutritionSetup?,
         catalog: List<NutritionMeal>,
     ): MealCandidates {
-        val setup = menu?.setup
         val available = catalog.filter { it.slot == slot && (setup?.diet != NutritionDiet.VEGETARIAN || it.vegetarian) }
-        val plannedId = menu?.meals?.get(NutritionMealTarget(weekday, slot).key)
         val planned = available.firstOrNull { it.id == plannedId }
         val reference = planned?.nutritionPerServing
         val options = available.asSequence().filter { it.id != planned?.id }.distinctBy { it.id }.map { meal ->

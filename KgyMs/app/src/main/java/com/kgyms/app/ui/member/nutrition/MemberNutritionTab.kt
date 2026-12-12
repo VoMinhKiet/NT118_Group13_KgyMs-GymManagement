@@ -38,8 +38,6 @@ internal fun rememberNutritionIntakeRepository(uid: String?): NutritionIntakeRep
     return repository
 }
 
-private fun nutritionToday() = PlanDates.date(System.currentTimeMillis(), TimeZone.getDefault().id)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MemberNutritionTab(
@@ -49,7 +47,9 @@ internal fun MemberNutritionTab(
 ) {
     NutritionAppearance {
         val scope = rememberCoroutineScope()
-        val mealPlan = LocalNutritionRepository.current?.takeIf { it.uid == uid }?.view?.collectAsState()?.value?.plan
+        val calendarRepository = LocalNutritionCalendar.current?.takeIf { it.uid == uid }
+            ?: rememberNutritionCalendar(uid, LocalNutritionRepository.current)
+        val mealCalendar = calendarRepository?.state?.collectAsState()?.value?.data
         val diary = intake?.state?.collectAsState()?.value ?: NutritionIntakeState()
         LaunchedEffect(intake) { intake?.load() }
         val today by produceState(nutritionToday()) {
@@ -62,46 +62,75 @@ internal fun MemberNutritionTab(
         var chosenDate by rememberSaveable { mutableStateOf<String?>(null) }
         val date = chosenDate ?: today
         LaunchedEffect(intake, date) { intake?.watch(date) }
-        val scheduled = remember(mealPlan, date, today) {
-            val day = PlanDates.weekday(date, "UTC")
-            val monday = PlanDates.add(today, -PlanDates.weekday(today, "UTC"), "UTC")
-            val sunday = PlanDates.add(monday, 6, "UTC")
-            if (date !in monday..sunday || mealPlan == null) emptyMap()
-            else MealSlot.entries.mapNotNull { slot -> mealPlan.meals[NutritionMealTarget(day, slot).key]?.let { slot to it } }.toMap()
-        }
+        val scheduled = remember(mealCalendar, date) { mealCalendar?.on(date)?.mapValues { it.value.mealId }.orEmpty() }
         var page by rememberSaveable { mutableStateOf("dashboard") }
         var foodId by rememberSaveable { mutableStateOf<String?>(null) }
         var foodParent by rememberSaveable { mutableStateOf("dashboard") }
-        var defaultSlot by rememberSaveable { mutableStateOf<MealSlot?>(null) }
+        var addSlot by rememberSaveable { mutableStateOf<MealSlot?>(null) }
+        var addDate by rememberSaveable { mutableStateOf<String?>(null) }
         var handledRequest by rememberSaveable { mutableIntStateOf(0) }
         var menuFromOutside by rememberSaveable { mutableStateOf(false) }
         var calendar by rememberSaveable { mutableStateOf(false) }
         var goal by rememberSaveable { mutableStateOf(false) }
         var editingId by rememberSaveable { mutableStateOf<String?>(null) }
         var pendingId by rememberSaveable { mutableStateOf<String?>(null) }
-        var pendingDate by rememberSaveable { mutableStateOf<String?>(null) }
         var pendingQuantity by rememberSaveable { mutableDoubleStateOf(0.0) }
+        var foodSaving by remember { mutableStateOf(false) }
+        var foodSaveFailed by remember { mutableStateOf(false) }
+        var plannedSaving by remember { mutableStateOf(emptySet<PlannedMealIntake>()) }
+        var plannedFailed by remember { mutableStateOf(emptySet<PlannedMealIntake>()) }
         val pageState = rememberSaveableStateHolder()
 
+        fun clearFood() {
+            foodId?.let { pageState.removeState("food:$it") }
+            foodId = null
+            pendingId = null
+            foodSaveFailed = false
+        }
+        fun clearAddContext() {
+            addDate = null
+            addSlot = null
+        }
+        fun startAdd(slot: MealSlot?) {
+            addDate = date
+            addSlot = slot
+        }
+        fun returnToDiary(savedDate: String) {
+            clearFood()
+            pageState.removeState("library")
+            clearAddContext()
+            chosenDate = savedDate.takeUnless { it == today }
+            page = "dashboard"
+        }
+        suspend fun saveFood(id: String, date: String, slot: MealSlot, food: NutritionFood, amount: Double): Boolean {
+            val repository = intake ?: return false
+            val owner = uid ?: return false
+            val entry = NutritionIntakeEntry.fromFood(id, owner, date, slot, food, amount)
+            return repository.add(entry).also { saved ->
+                if (saved && page == "food" && pendingId == id) returnToDiary(date)
+            }
+        }
         LaunchedEffect(request) {
             if (request != handledRequest) {
                 handledRequest = request
-                if (!openMenu) foodId?.let { pageState.removeState("food:$it") }
+                clearFood()
+                pageState.removeState("library")
+                clearAddContext()
                 page = if (openMenu) "menu" else "dashboard"
                 menuFromOutside = openMenu
-                foodId = null
-                pendingId = null
             }
         }
         fun back() {
             when (page) {
                 "food" -> {
-                    foodId?.let { pageState.removeState("food:$it") }
+                    if (foodSaving) return
+                    clearFood()
                     page = foodParent
-                    foodId = null
+                    if (page == "dashboard") clearAddContext()
                 }
                 "library" -> {
                     pageState.removeState("library")
+                    clearAddContext()
                     page = "dashboard"
                 }
                 "menu" -> {
@@ -121,11 +150,9 @@ internal fun MemberNutritionTab(
 
         when (page) {
             "menu" -> pageState.SaveableStateProvider("menu") {
-                NutritionScreen(uid, ::back, onHome = {
-                    page = "dashboard"
-                    menuFromOutside = false
-                    onHome()
-                })
+                CompositionLocalProvider(LocalNutritionCalendar provides calendarRepository) {
+                    NutritionScreen(uid, ::back, onHome = onHome, initialDate = date)
+                }
             }
             "library" -> pageState.SaveableStateProvider("library") {
                 NutritionFoodLibrary(::back) { openFood(it, "library") }
@@ -133,11 +160,31 @@ internal fun MemberNutritionTab(
             "food" -> {
                 val food = foodId?.let(NutritionFoodCatalog::find)
                 if (food != null) pageState.SaveableStateProvider("food:${food.id}") {
-                    NutritionFoodDetails(food, diary.data != null, ::back) { amount ->
-                        if (pendingId == null) {
-                            pendingId = UUID.randomUUID().toString()
-                            pendingDate = date
-                            pendingQuantity = amount
+                    val targetDate = addDate
+                    val targetSlot = addSlot
+                    NutritionFoodDetails(food, diary.data != null && targetDate != null, ::back,
+                        saving = foodSaving, saveFailed = foodSaveFailed,
+                        logDestination = if (targetSlot != null && targetDate != null) {
+                            "${tr(targetSlot.vi, targetSlot.en)} · ${PlanDates.display(targetDate)}"
+                        } else null,
+                    ) { amount ->
+                        if (intake != null && uid != null && targetDate != null && !foodSaving) {
+                            val id = pendingId ?: UUID.randomUUID().toString().also { pendingId = it }
+                            if (targetSlot == null) {
+                                pendingQuantity = amount
+                            } else {
+                                foodSaving = true
+                                foodSaveFailed = false
+                                scope.launch {
+                                    try {
+                                        if (!saveFood(id, targetDate, targetSlot, food, amount) && pendingId == id) {
+                                            foodSaveFailed = true
+                                        }
+                                    } finally {
+                                        foodSaving = false
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -145,8 +192,23 @@ internal fun MemberNutritionTab(
             else -> pageState.SaveableStateProvider("dashboard") {
                 NutritionDashboard(date, today, diary, intake != null, scheduled,
                     onDate = { calendar = true },
-                    onLibrary = { defaultSlot = it; page = "library" },
-                    onFood = { id, slot -> defaultSlot = slot; openFood(id, "dashboard") },
+                    onLibrary = { startAdd(it); page = "library" },
+                    onFood = { id -> startAdd(null); openFood(id, "dashboard") },
+                    plannedSaving = plannedSaving,
+                    plannedFailed = plannedFailed,
+                    onLogPlanned = { source ->
+                        if (intake != null && source !in plannedSaving) {
+                            plannedSaving = plannedSaving + source
+                            plannedFailed = plannedFailed - source
+                            scope.launch {
+                                try {
+                                    if (!intake.logPlannedMeal(source)) plannedFailed = plannedFailed + source
+                                } finally {
+                                    plannedSaving = plannedSaving - source
+                                }
+                            }
+                        }
+                    },
                     onEntry = { editingId = it },
                     onGoal = { goal = true },
                     onMenu = { menuFromOutside = false; page = "menu" },
@@ -161,9 +223,11 @@ internal fun MemberNutritionTab(
                 confirmButton = { TextButton(onClick = {
                     picker.selectedDateMillis?.let { chosenDate = PlanDates.pickerDate(it).takeUnless { it == today } }
                     calendar = false
-                }, enabled = picker.selectedDateMillis != null) { Text(tr("Xem ngày", "View date")) } },
+                }, enabled = picker.selectedDateMillis != null, modifier = Modifier.testTag("nutrition_date_confirm")) {
+                    Text(tr("Xem ngày", "View date"))
+                } },
                 dismissButton = { TextButton(onClick = { chosenDate = null; calendar = false }) { Text(tr("Hôm nay", "Today")) } },
-            ) { DatePicker(picker) }
+            ) { DatePicker(picker, modifier = Modifier.testTag("nutrition_date_picker")) }
         }
         if (intake != null && goal && diary.data != null) {
             NutritionGoalDialog(diary.data.energyGoal, onClose = { goal = false }, onSave = intake::setGoal)
@@ -176,23 +240,13 @@ internal fun MemberNutritionTab(
         }
         val addFood = foodId?.let(NutritionFoodCatalog::find)
         val addId = pendingId
-        val addDate = pendingDate
-        if (intake != null && uid != null && addId != null && addFood != null && addDate != null) {
+        val targetDate = addDate
+        if (page == "food" && addSlot == null && intake != null && uid != null &&
+            addId != null && addFood != null && targetDate != null) {
             ConfirmIntakeDialog(
-                addFood, addDate, pendingQuantity, defaultSlot ?: addFood.meal?.slot,
-                onClose = { pendingId = null },
-                onConfirm = { slot ->
-                    intake.add(NutritionIntakeEntry.fromFood(addId, uid, addDate, slot, addFood, pendingQuantity)).also { saved ->
-                        if (saved) {
-                            pendingId = null
-                            pageState.removeState("food:${addFood.id}")
-                            pageState.removeState("library")
-                            foodId = null
-                            page = "dashboard"
-                            chosenDate = addDate.takeUnless { it == today }
-                        }
-                    }
-                },
+                addFood, targetDate, pendingQuantity, addFood.meal?.slot,
+                onClose = { if (pendingId == addId) pendingId = null },
+                onConfirm = { slot -> saveFood(addId, targetDate, slot, addFood, pendingQuantity) },
             )
         }
     }

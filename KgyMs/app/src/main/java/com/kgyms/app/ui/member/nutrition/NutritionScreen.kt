@@ -11,6 +11,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -26,12 +27,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
@@ -53,29 +57,27 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.kgyms.app.data.model.*
+import com.kgyms.app.data.repository.NutritionCalendarSave
 import com.kgyms.app.ui.member.profile.LocalProfileLanguage
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
+import com.kgyms.app.ui.member.profile.profileText as tr
 import com.kgyms.app.ui.member.memberElevatedSurface
 import com.kgyms.app.ui.member.workout.WorkoutHeader
 import com.kgyms.app.ui.member.MemberContentPhoto
 import com.kgyms.app.ui.member.fitnessColors
 import com.kgyms.app.ui.member.fitnessGridColumns
 import com.kgyms.app.ui.member.FitnessTone
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
-private data class MealWrite(val target: NutritionMealTarget, val mealId: String?)
-private enum class MealFeedback { Added, Changed, Removed }
+private data class MealWrite(val target: DatedMealTarget, val mealId: String?)
 private const val MAX_PREVIEW_SERVINGS = 12
 
 private data class NutritionColors(
     val accent: Color,
     val accentSoft: Color,
     val mint: Color,
-    val onMint: Color,
 )
 
 @Composable
@@ -86,14 +88,13 @@ private fun nutritionColors(): NutritionColors {
         accent = p.accent,
         accentSoft = p.tint,
         mint = tones.mint.surface,
-        onMint = tones.mint.ink,
     )
 }
 
 /** Drop-in Nutrition entry screen. Parent MemberShell supplies the existing bottom navigation. */
 @Composable
-internal fun NutritionScreen(uid: String?, onBack: () -> Unit, onHome: () -> Unit) {
-    NutritionAppearance { NutritionContent(uid, onBack, onHome) }
+internal fun NutritionScreen(uid: String?, onBack: () -> Unit, onHome: () -> Unit = onBack, initialDate: String? = null) {
+    NutritionAppearance { NutritionContent(uid, onBack, onHome, initialDate) }
 }
 
 @Composable
@@ -119,299 +120,341 @@ internal fun NutritionRecipeScreen(mealId: String, onBack: () -> Unit, onOpenMen
 }
 
 @Composable
-private fun NutritionContent(uid: String?, onBack: () -> Unit, onHome: () -> Unit) {
+private fun NutritionContent(uid: String?, onBack: () -> Unit, onHome: () -> Unit, initialDate: String?) {
     val en = LocalProfileLanguage.current == "en"
-    val palette = LocalProfilePalette.current
-    val nutrition = nutritionColors()
-    val repository = LocalNutritionRepository.current?.takeIf { it.uid == uid }
-    var editingSetup by remember(uid) { mutableStateOf(false) }
-    var saveError by remember(uid) { mutableStateOf(false) }
-    var savingPlan by remember(uid, repository) { mutableStateOf(false) }
-    var showConflict by remember(uid) { mutableStateOf(false) }
-    var selectedDay by rememberSaveable(uid) {
-        mutableIntStateOf(mondayIndex(System.currentTimeMillis()))
+    val p = LocalProfilePalette.current
+    val legacy = LocalNutritionRepository.current?.takeIf { it.uid == uid }
+    val repository = LocalNutritionCalendar.current?.takeIf { it.uid == uid } ?: rememberNutritionCalendar(uid, legacy)
+    val state = repository?.state?.collectAsState()?.value
+    val legacyView = legacy?.view?.collectAsState()?.value
+    val calendar = state?.data
+    val scope = rememberCoroutineScope()
+    val today by produceState(nutritionToday()) {
+        while (true) {
+            delay(30_000)
+            value = nutritionToday()
+        }
     }
-    var choosing by remember(uid, repository) { mutableStateOf<NutritionMealTarget?>(null) }
-    var openedRecipe by remember(uid, repository) { mutableStateOf<Pair<NutritionMealTarget, NutritionMeal>?>(null) }
+    var selected by rememberSaveable(uid, initialDate) { mutableStateOf(initialDate ?: today) }
+    val setupState = rememberSaveableStateHolder()
+    var from by rememberSaveable(uid) { mutableStateOf(selected) }
+    var to by rememberSaveable(uid) { mutableStateOf(selected) }
+    var setupOpen by rememberSaveable(uid) { mutableStateOf(false) }
+    var draft by remember(uid) { mutableStateOf<NutritionCalendarDraft?>(null) }
+    var choosing by remember(uid, repository) { mutableStateOf<DatedMealTarget?>(null) }
+    var openedRecipe by remember(uid, repository) { mutableStateOf<Pair<DatedMealTarget, NutritionMeal>?>(null) }
     var pendingMeal by remember(uid, repository) { mutableStateOf<MealWrite?>(null) }
-    val savingMeal = pendingMeal != null
     var failedMeal by remember(uid, repository) { mutableStateOf<MealWrite?>(null) }
-    var feedback by remember(uid, repository) { mutableStateOf<Pair<MealWrite, MealFeedback>?>(null) }
-    var confirmRegenerate by remember(uid) { mutableStateOf(false) }
+    var showOverlap by remember(uid) { mutableStateOf(false) }
+    var chooseManualSlot by remember(uid) { mutableStateOf(false) }
+    var deleteRange by remember(uid) { mutableStateOf<Pair<String, String>?>(null) }
+    var showConflict by remember(uid) { mutableStateOf(false) }
+    var working by remember(uid) { mutableStateOf(false) }
+    var error by remember(uid) { mutableStateOf(false) }
 
-    if (repository == null) {
-        Column(
-            Modifier.fillMaxSize().background(palette.background).statusBarsPadding().padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(if (en) "Nutrition" else "Dinh dưỡng", color = palette.text,
-                style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            val message = if (uid == null) {
-                if (en) "Please sign in to save a personal meal plan." else "Bạn cần đăng nhập để lưu thực đơn cá nhân."
-            } else {
-                if (en) "Nutrition storage is currently unavailable." else "Chưa thể mở nơi lưu thực đơn."
-            }
-            Text(message, color = palette.muted)
-            TextButton(onClick = onHome) {
-                Text(if (en) "Back to Home" else "Về Trang chủ", color = nutrition.accent)
+    fun exitStep() {
+        if (working) return
+        if (draft != null) {
+            draft = null
+            error = false
+        } else if (setupOpen) {
+            setupOpen = false
+            error = false
+        } else onBack()
+    }
+    androidx.activity.compose.BackHandler(enabled = setupOpen || draft != null || working) { exitStep() }
+
+    if (repository == null || calendar == null) {
+        Column(Modifier.fillMaxSize().background(p.background).statusBarsPadding().padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            NutritionHeader(en, onBack)
+            when {
+                repository == null -> {
+                    Text(tr("Đăng nhập để lên thực đơn cá nhân.", "Sign in to plan your meals."))
+                    TextButton(onClick = onHome) { Text(tr("Về trang chủ", "Back to Home")) }
+                }
+                state?.failed == true -> {
+                    Text(tr("Không đọc được thực đơn trên thiết bị.", "Could not load the saved calendar."), color = p.danger)
+                    TextButton(onClick = {
+                        scope.launch { repository.load(today, legacyView?.plan.takeUnless { legacyView?.cloudConflict != null }) }
+                    }) { Text(tr("Thử lại", "Retry")) }
+                }
+                else -> LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
         return
     }
 
-    val view by repository.view.collectAsState()
-    val saved = view.plan ?: NutritionPlanData()
-    val scope = rememberCoroutineScope()
-
-    val update: ((NutritionPlanData) -> NutritionPlanData, () -> Unit) -> Unit = update@{ change, done ->
-        if (savingPlan) return@update
-        savingPlan = true
-        saveError = false
-        scope.launch {
-            try {
-                saveError = !repository.save(change)
-                if (!saveError) done()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                saveError = true
-            } finally {
-                savingPlan = false
-            }
-        }
+    fun openSetup() {
+        setupState.removeState("settings")
+        from = selected
+        to = selected
+        error = false
+        setupOpen = true
     }
-
+    fun openPicker(target: DatedMealTarget) {
+        failedMeal = null
+        openedRecipe = null
+        choosing = target
+    }
     val submitMeal: (MealWrite) -> Unit = submit@{ request ->
         if (pendingMeal != null) return@submit
-        val previousId = view.plan?.meals?.get(request.target.key)
+        val preview = draft
+        if (preview != null) {
+            val id = request.mealId ?: return@submit
+            draft = preview.change(request.target, id)
+            choosing = null
+            return@submit
+        }
+        val preferences = calendar.meals[request.target]?.setup
+            ?: calendar.on(request.target.date).values.firstOrNull()?.setup ?: calendar.lastSetup ?: defaultMenuSetup
         pendingMeal = request
         failedMeal = null
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                if (repository.saveMeal(request.target, request.mealId)) {
-                    if (previousId != request.mealId) {
-                        feedback = request to when {
-                            request.mealId == null -> MealFeedback.Removed
-                            previousId == null -> MealFeedback.Added
-                            else -> MealFeedback.Changed
-                        }
-                    }
-                    choosing = null
-                    openedRecipe = null
-                } else {
-                    failedMeal = request
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                failedMeal = request
+                val meal = request.mealId?.let { ScheduledMeal(it, preferences) }
+                if (repository.edit(request.target, meal)) choosing = null
+                else failedMeal = request
             } finally {
                 pendingMeal = null
             }
         }
     }
-    val openPicker: (NutritionMealTarget) -> Unit = { target ->
-        failedMeal = null
-        feedback = null
-        openedRecipe = null
-        choosing = target
-    }
-    val status: @Composable () -> Unit = {
-        NutritionSyncBanner(en, view, onRetry = { scope.launch { repository.retry() } },
-            onConflict = { showConflict = true })
-    }
-    val now by produceState(localDayStart()) {
-        while (true) {
-            delay(60_000)
-            value = localDayStart()
-        }
-    }
-    val weekDates = remember(now) { currentWeekDates(now) }
-    val checkingFirstPlan = view.plan == null && view.status in listOf(NutritionSyncStatus.Loading, NutritionSyncStatus.Syncing)
-    if (!view.editable || checkingFirstPlan) {
-        Column(Modifier.fillMaxSize().background(palette.background).statusBarsPadding()
-            .verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            NutritionHeader(en, onBack)
-            status()
-        }
-        return
-    }
-
-    if (saved.setup == null || editingSetup) {
-        NutritionSetupContent(
-            existing = saved.setup,
-            en = en,
-            onHome = onHome,
-            onCancel = if (saved.setup != null) ({
-                editingSetup = false
-                saveError = false
-            }) else null,
-
-            onSave = { profile ->
-                update({ current ->
-                    if (current.setup == null) NutritionPlanData(
-                        setup = profile,
-                        meals = NutritionMealCatalog.suggest(profile),
-                        generatedFor = NutritionMealCatalog.fingerprint(profile),
-                    ) else current.copy(setup = profile)
-                }, { editingSetup = false })
-            },
-            status = status,
-            error = saveError,
-            isSaving = savingPlan,
-        )
-    } else {
-        val profile = checkNotNull(saved.setup)
-        val dayNutrition = remember(saved.meals, selectedDay) { saved.dayNutrition(selectedDay) }
-        val mealAnchors = remember { MealSlot.entries.associateWith { BringIntoViewRequester() } }
-        val needsRegeneration = remember(saved.meals, saved.generatedFor, profile) {
-            saved.generatedFor != NutritionMealCatalog.fingerprint(profile) ||
-                (profile.diet == NutritionDiet.VEGETARIAN && saved.meals.values.any {
-                    NutritionMealCatalog.byId(it)?.vegetarian == false
-                })
-        }
-        Column(
-            Modifier.fillMaxSize().background(palette.background).statusBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp)
-                .testTag("nutrition_hub"),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            NutritionHeader(en, onBack)
-            status()
-            DayPicker(en, selectedDay, weekDates) {
-                if (selectedDay != it) feedback = null
-                selectedDay = it
+    val saveDraft: (NutritionOverlapPolicy?) -> Unit = save@{ policy ->
+        val preview = draft ?: return@save
+        if (working) return@save
+        working = true
+        error = false
+        scope.launch {
+            try {
+                when (repository.save(preview, policy)) {
+                    NutritionCalendarSave.NeedsOverlapChoice -> showOverlap = true
+                    NutritionCalendarSave.Failed -> error = true
+                    NutritionCalendarSave.Saved -> {
+                        selected = preview.from
+                        draft = null
+                        setupOpen = false
+                        showOverlap = false
+                    }
+                }
+            } finally {
+                working = false
             }
-            SelectedDayHeading(dayLabel(en, weekDates[selectedDay], now))
-            DayNutritionCard(en, dayNutrition)
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MealSlot.entries.forEach { slot ->
-                    val tone = mealTone(slot)
-                    Surface(
-                        onClick = { scope.launch { mealAnchors.getValue(slot).bringIntoView() } },
-                        color = tone.surface, contentColor = tone.ink,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("nutrition_jump_${slot.name.lowercase(Locale.ROOT)}"),
-                    ) {
-                        Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                            Text((if (en) slot.en else slot.vi), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+    val shownDraft = draft
+    when {
+        shownDraft != null -> CalendarPreview(en, shownDraft, working, error && !showOverlap, ::exitStep,
+            onSave = { saveDraft(null) }, onChange = ::openPicker)
+        setupOpen -> setupState.SaveableStateProvider("settings") {
+            NutritionSetupContent(calendar.on(selected).values.firstOrNull()?.setup ?: calendar.lastSetup,
+            en, from, to, { from = it; if (to < it) to = it }, { to = it },
+            onCancel = ::exitStep, busy = working, error = error,
+            onPreview = { slots, preferences ->
+                val start = from
+                val end = to
+                working = true
+                error = false
+                scope.launch {
+                    try {
+                        draft = withContext(kotlinx.coroutines.Dispatchers.Default) {
+                            NutritionCalendarDraft.generate(start, end, slots, preferences)
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        error = true
+                    } finally {
+                        working = false
+                    }
+                }
+            })
+        }
+        else -> {
+            val day = calendar.on(selected)
+            val dates = remember(selected) {
+                val monday = nutritionWeekStart(selected)
+                nutritionDateRange(monday, PlanDates.add(monday, 6, "UTC")).toList()
+            }
+            val plannedDays = remember(calendar, dates) { dates.filter { calendar.on(it).isNotEmpty() }.toSet() }
+            val summary = remember(day) { summarizePlannedMeals(day.values.map { it.mealId }) }
+            val mealAnchors = remember { MealSlot.entries.associateWith { BringIntoViewRequester() } }
+            Column(Modifier.fillMaxSize().background(p.background).statusBarsPadding()
+                .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp).testTag("nutrition_hub"),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                NutritionHeader(en, onBack)
+                if (state?.failed == true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr("Chưa cập nhật được lịch đã lưu.", "Could not update the saved calendar."),
+                            color = p.danger, modifier = Modifier.weight(1f))
+                        TextButton(onClick = {
+                            scope.launch { repository.load(today, legacyView?.plan.takeUnless { legacyView?.cloudConflict != null }) }
+                        }) { Text(tr("Thử lại", "Retry")) }
+                    }
+                }
+                if (legacy != null && legacyView != null &&
+                    (!calendar.legacyImported || legacyView.pendingSync || legacyView.cloudConflict != null)) {
+                    NutritionSyncBanner(en, legacyView, onRetry = { scope.launch { legacy.retry() } }, onConflict = { showConflict = true })
+                }
+                fun shiftWeek(delta: Int) { selected = PlanDates.add(selected, delta * 7, "UTC") }
+                WeekToolbar(dates.first(), dates.last(), ::shiftWeek)
+                DayPicker(en, dates.indexOf(selected), dates, today, plannedDays, ::shiftWeek) { selected = dates[it] }
+                SelectedDayHeading(dateHeading(selected, today))
+                if (day.isEmpty()) {
+                    Surface(shape = RoundedCornerShape(18.dp), color = p.card, border = BorderStroke(1.dp, p.border),
+                        modifier = Modifier.fillMaxWidth().testTag("nutrition_calendar_empty")) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(tr("Chưa có thực đơn", "No meals planned"), style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold)
+                            Button(onClick = ::openSetup, modifier = Modifier.fillMaxWidth().testTag("nutrition_create_calendar")) {
+                                Text(tr("Lên thực đơn", "Plan meals"))
+                            }
+                            TextButton(onClick = { chooseManualSlot = true }, modifier = Modifier.testTag("nutrition_manual_add")) {
+                                Text(tr("Thêm món thủ công", "Add a meal manually"))
+                            }
                         }
                     }
+                } else {
+                    DayNutritionCard(en, summary)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MealSlot.entries.forEach { slot ->
+                            val tone = mealTone(slot)
+                            Surface(onClick = { scope.launch { mealAnchors.getValue(slot).bringIntoView() } },
+                                color = tone.surface, contentColor = tone.ink, shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("nutrition_jump_${slot.name.lowercase(Locale.ROOT)}")) {
+                                Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                                    Text(tr(slot.vi, slot.en), style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                        }
+                    }
+                    MealSlot.entries.forEach { slot ->
+                        val target = DatedMealTarget(selected, slot)
+                        val meal = day[slot]?.mealId?.let(NutritionMealCatalog::byId)
+                        MealCard(en, slot, meal, onRecipe = { if (meal != null) openedRecipe = target to meal },
+                            onChange = { openPicker(target) }, modifier = Modifier.bringIntoViewRequester(mealAnchors.getValue(slot)))
+                    }
+                    Button(onClick = ::openSetup, modifier = Modifier.fillMaxWidth().testTag("nutrition_create_calendar")) {
+                        Text(tr("Lên thực đơn", "Plan meals"))
+                    }
                 }
-            }
-            MealSlot.entries.forEach { slot ->
-                val target = NutritionMealTarget(selectedDay, slot)
-                val mealId = saved.meals[target.key]
-                val meal = mealId?.let(NutritionMealCatalog::byId)
-                MealCard(
-                    en = en, slot = slot, meal = meal,
-                    modifier = Modifier.bringIntoViewRequester(mealAnchors.getValue(slot)),
-                    onRecipe = { if (meal != null) openedRecipe = target to meal },
-                    onChange = { openPicker(target) },
-                    feedback = feedback?.takeIf { it.first.target == target && it.first.mealId == mealId }?.second,
-                )
-            }
-            ProfileSummary(en, profile, onEdit = { editingSetup = true })
-            if (needsRegeneration) {
-                PreferenceChangedCard(en) {
-                    saveError = false
-                    confirmRegenerate = true
+                if (calendar.meals.isNotEmpty()) {
+                    TextButton(onClick = { error = false; deleteRange = selected to selected },
+                        modifier = Modifier.testTag("nutrition_delete_range")) {
+                        Text(tr("Xóa thực đơn theo ngày", "Delete meals by date"), color = p.danger)
+                    }
                 }
+                if (error && deleteRange == null) Text(tr("Chưa lưu được. Hãy thử lại.", "Could not save. Try again."), color = p.danger)
             }
-            if (saveError) Text(
-                if (en) "Could not save changes. Please try again."
-                else "Không lưu được thay đổi. Vui lòng thử lại.",
-                color = palette.danger,
-            )
-            Spacer(Modifier.height(6.dp))
         }
     }
 
-
     choosing?.let { target ->
-        val setup = saved.setup ?: return@let
+        val selectedMeal = if (shownDraft != null) shownDraft.meals[target] else calendar.meals[target]
+        val preferences = selectedMeal?.setup
+            ?: calendar.on(target.date).values.firstOrNull()?.setup ?: calendar.lastSetup ?: defaultMenuSetup
         key(target) {
-            MealChooser(
-                en = en,
-                slot = target.slot,
-                day = dayLabel(en, weekDates[target.day], now),
-                setup = setup,
-                selectedId = saved.meals[target.key],
-                pendingId = pendingMeal?.takeIf { it.target == target }?.mealId,
-                failedId = failedMeal?.takeIf { it.target == target }?.mealId,
-                isSaving = savingMeal,
+            MealChooser(en, target.slot, dateHeading(target.date, today), preferences, selectedMeal?.mealId,
+                pendingId = pendingMeal?.mealId, failedId = failedMeal?.mealId, isSaving = pendingMeal != null,
                 onRetry = failedMeal?.let { request -> { submitMeal(request) } },
-                onDismiss = {
-                    if (!savingMeal) {
-                        choosing = null
-                        failedMeal = null
-                    }
-                },
+                onDismiss = { if (pendingMeal == null) { choosing = null; failedMeal = null } },
                 onChoose = { submitMeal(MealWrite(target, it)) },
-                onRemove = { submitMeal(MealWrite(target, null)) },
-            )
+                onRemove = if (shownDraft == null) ({ submitMeal(MealWrite(target, null)) }) else null)
         }
     }
     openedRecipe?.let { (target, meal) ->
-        ModalBottomSheet(
-            onDismissRequest = { openedRecipe = null },
+        ModalBottomSheet(onDismissRequest = { openedRecipe = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = memberElevatedSurface(palette.card),
-            contentColor = palette.text,
-        ) {
-            MealRecipeContent(
-                en = en, meal = meal,
-                onBack = { openedRecipe = null },
-                primaryLabel = if (en) "Change meal" else "Đổi món",
-                onPrimary = { openPicker(target) },
-                backLabel = if (en) "Close" else "Đóng",
-            )
+            containerColor = memberElevatedSurface(p.card), contentColor = p.text) {
+            MealRecipeContent(en, meal, onBack = { openedRecipe = null }, onPrimary = { openPicker(target) },
+                primaryLabel = tr("Đổi món", "Change meal"), backLabel = tr("Đóng", "Close"))
         }
     }
-
-    val cloud = view.cloudConflict
-    if (showConflict && cloud != null) NutritionConflictDialog(en, saved, cloud.plan,
+    if (chooseManualSlot) AlertDialog(
+        onDismissRequest = { chooseManualSlot = false },
+        title = { Text(tr("Thêm món · ${PlanDates.display(selected)}", "Add meal · ${PlanDates.display(selected)}")) },
+        text = {
+            Column {
+                MealSlot.entries.forEach { slot ->
+                    TextButton(onClick = {
+                        chooseManualSlot = false
+                        openPicker(DatedMealTarget(selected, slot))
+                    }, modifier = Modifier.testTag("nutrition_manual_${slot.name}")) { Text(tr(slot.vi, slot.en)) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { chooseManualSlot = false }) { Text(tr("Hủy", "Cancel")) } },
+    )
+    if (showOverlap) AlertDialog(
+        onDismissRequest = { if (!working) showOverlap = false },
+        title = { Text(tr("Có bữa đã lên lịch", "Some meals already exist")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(tr("Giữ món cũ hoặc thay các bữa trùng trong bản xem trước. Các bữa và ngày khác được giữ nguyên.",
+                    "Keep existing meals or replace the overlapping slots. Other dates and meals are retained."))
+                if (error) Text(tr("Chưa lưu được. Hãy thử lại.", "Could not save. Try again."), color = p.danger)
+            }
+        },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                TextButton(onClick = { saveDraft(NutritionOverlapPolicy.KeepExisting) },
+                    enabled = !working, modifier = Modifier.testTag("nutrition_overlap_keep")) { Text(tr("Giữ món cũ", "Keep existing")) }
+                TextButton(onClick = { saveDraft(NutritionOverlapPolicy.ReplaceOverlaps) },
+                    enabled = !working, modifier = Modifier.testTag("nutrition_overlap_replace")) { Text(tr("Thay món trùng", "Replace overlaps")) }
+                TextButton(onClick = { showOverlap = false }, enabled = !working) { Text(tr("Hủy", "Cancel")) }
+            }
+        },
+    )
+    deleteRange?.let { range ->
+        AlertDialog(
+            onDismissRequest = { if (!working) deleteRange = null },
+            title = { Text(tr("Xóa thực đơn trong khoảng này?", "Delete planned meals in this range?")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DateRangeFields(range.first, range.second, { deleteRange = it to maxOf(it, range.second) },
+                        { deleteRange = range.first to it }, !working, "nutrition_delete")
+                    Text(tr("Nhật ký đã ăn được giữ nguyên.", "Your food diary is retained."), style = MaterialTheme.typography.bodySmall)
+                    if (error) Text(tr("Chưa xóa được. Hãy thử lại.", "Could not delete. Try again."), color = p.danger)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !working && range.first <= range.second,
+                    modifier = Modifier.testTag("nutrition_delete_calendar_confirm"),
+                    onClick = {
+                        working = true
+                        error = false
+                        scope.launch {
+                            try {
+                                if (repository.delete(range.first, range.second)) deleteRange = null else error = true
+                            } finally {
+                                working = false
+                            }
+                        }
+                    }) { Text(tr("Xác nhận xóa", "Confirm deletion"), color = p.danger) }
+            },
+            dismissButton = { TextButton(onClick = { deleteRange = null; error = false }, enabled = !working) { Text(tr("Hủy", "Cancel")) } },
+        )
+    }
+    val cloud = legacyView?.cloudConflict
+    val legacyPlan = legacyView?.plan
+    if (showConflict && legacy != null && cloud != null && legacyPlan != null) NutritionConflictDialog(en, legacyPlan, cloud.plan,
         onDismiss = { showConflict = false },
         onResolve = { keepDevice ->
             scope.launch {
                 try {
-                    saveError = !repository.resolveConflict(cloud, keepDevice)
-                    if (!saveError) showConflict = false
+                    error = !legacy.resolveConflict(cloud, keepDevice)
+                    if (!error) showConflict = false
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    saveError = true
+                    error = true
                 }
             }
         },
     )
-    if (confirmRegenerate) AlertDialog(
-        onDismissRequest = { if (!savingPlan) confirmRegenerate = false },
-        title = { Text(if (en) "Replace your meal plan?" else "Thay thế thực đơn hiện tại?") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (en) "Your current selections will be replaced with new suggestions."
-                    else "Các món bạn đã chọn sẽ được thay bằng gợi ý mới. Thao tác không ảnh hưởng hồ sơ cá nhân.")
-                if (saveError) Text(if (en) "Could not save. Please try again." else "Không thể lưu. Vui lòng thử lại.",
-                    color = palette.danger)
-            }
-        },
-        confirmButton = { TextButton(enabled = !savingPlan, onClick = {
-            update({ current ->
-                val setup = checkNotNull(current.setup)
-                current.copy(meals = NutritionMealCatalog.suggest(setup),
-                    generatedFor = NutritionMealCatalog.fingerprint(setup))
-            }, { confirmRegenerate = false })
-        }) {
-            Text(if (savingPlan) if (en) "Saving…" else "Đang lưu…" else if (en) "Replace" else "Tạo lại")
-        } },
-        dismissButton = { TextButton(enabled = !savingPlan, onClick = { confirmRegenerate = false }) {
-            Text(if (en) "Cancel" else "Hủy", color = nutrition.accent)
-        } },
-    )
 }
+
+private val defaultMenuSetup = NutritionSetup(NutritionGoal.MAINTAIN, NutritionActivity.MODERATE, NutritionDiet.REGULAR)
 
 @Composable
 private fun NutritionHeader(en: Boolean, onBack: () -> Unit) {
@@ -419,184 +462,147 @@ private fun NutritionHeader(en: Boolean, onBack: () -> Unit) {
 }
 
 @Composable
-private fun PreferenceChangedCard(en: Boolean, onRegenerate: () -> Unit) {
-    val p = LocalProfilePalette.current
-    val colors = nutritionColors()
-    Surface(color = colors.accentSoft, shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, colors.accent.copy(alpha = .28f)),
-        modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(if (en) "Preferences changed" else "Thiết lập đã thay đổi",
-                fontWeight = FontWeight.SemiBold, color = p.text)
-            TextButton(onClick = onRegenerate, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                Text(if (en) "Generate new suggestions" else "Tạo lại gợi ý",
-                    color = colors.accent)
-            }
+private fun Modifier.swipeMealWeek(shiftWeek: (Int) -> Unit): Modifier {
+    val shift by rememberUpdatedState(shiftWeek)
+    return pointerInput(Unit) {
+        var distance = 0f
+        detectHorizontalDragGestures(onDragStart = { distance = 0f }, onDragEnd = {
+            if (distance >= 48.dp.toPx()) shift(-1)
+            if (distance <= -48.dp.toPx()) shift(1)
+        }) { change, delta -> change.consume(); distance += delta }
+    }
+}
+
+@Composable
+private fun WeekToolbar(first: String, last: String, onShift: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().testTag("nutrition_week_toolbar").swipeMealWeek(onShift), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { onShift(-1) }, modifier = Modifier.testTag("nutrition_previous_week")) {
+            Icon(painterResource(R.drawable.home_icon_arrow), tr("Tuần trước", "Previous week"), Modifier.size(20.dp).rotate(180f))
         }
-    }
-}
-
-private fun mondayIndex(timeMillis: Long): Int {
-    val calendar = Calendar.getInstance().apply { this.timeInMillis = timeMillis }
-    return (calendar.get(Calendar.DAY_OF_WEEK) + 5) % 7
-}
-
-private fun localDayStart(): Long = Calendar.getInstance().run {
-    set(Calendar.HOUR_OF_DAY, 0)
-    set(Calendar.MINUTE, 0)
-    set(Calendar.SECOND, 0)
-    set(Calendar.MILLISECOND, 0)
-    timeInMillis
-}
-
-private fun currentWeekDates(timeMillis: Long): List<Long> {
-    val monday = Calendar.getInstance().apply {
-        this.timeInMillis = timeMillis
-        set(Calendar.HOUR_OF_DAY, 12)
-        set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-        add(Calendar.DAY_OF_YEAR, -mondayIndex(timeMillis))
-    }
-    return (0..6).map { offset ->
-        (monday.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, offset) }.timeInMillis
+        Text("${PlanDates.display(first)} – ${PlanDates.display(last)}", Modifier.weight(1f).testTag("nutrition_week_range"),
+            textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        IconButton(onClick = { onShift(1) }, modifier = Modifier.testTag("nutrition_next_week")) {
+            Icon(painterResource(R.drawable.home_icon_arrow), tr("Tuần sau", "Next week"), Modifier.size(20.dp))
+        }
     }
 }
 
 @Composable
 private fun SelectedDayHeading(title: String) {
-    val p = LocalProfilePalette.current
-    Text(title, color = p.text, style = MaterialTheme.typography.titleMedium,
+    Text(title, style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold, modifier = Modifier.testTag("nutrition_selected_day"))
 }
 
-private fun dayLabel(en: Boolean, selected: Long, now: Long): String =
-    if (sameLocalDay(selected, now)) {
-        if (en) "Today" else "Hôm nay"
-    } else {
-        val locale = if (en) Locale.ENGLISH else Locale.forLanguageTag("vi-VN")
-        SimpleDateFormat("EEEE, dd/MM", locale).format(Date(selected))
-            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
-    }
+@Composable
+private fun dateHeading(date: String, today: String): String =
+    if (date == today) tr("Hôm nay", "Today") + " · ${PlanDates.display(date)}" else PlanDates.display(date)
 
-private fun sameLocalDay(first: Long, second: Long): Boolean {
-    val a = Calendar.getInstance().apply { timeInMillis = first }
-    val b = Calendar.getInstance().apply { timeInMillis = second }
-    return a.get(Calendar.ERA) == b.get(Calendar.ERA) &&
-        a.get(Calendar.YEAR) == b.get(Calendar.YEAR) &&
-        a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
+@Composable
+private fun DateRangeFields(from: String, to: String, setFrom: (String) -> Unit, setTo: (String) -> Unit,
+    enabled: Boolean, tag: String) {
+    var picking by rememberSaveable { mutableStateOf<String?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf(Triple("from", tr("Từ ngày", "From"), from), Triple("to", tr("Đến ngày", "To"), to)).forEach { (key, label, value) ->
+            OutlinedButton(onClick = { picking = key }, enabled = enabled,
+                modifier = Modifier.fillMaxWidth().testTag("${tag}_$key")) {
+                Text(label, Modifier.weight(1f))
+                Text(PlanDates.display(value), fontWeight = FontWeight.SemiBold)
+            }
+        }
+        if (to < from) Text(tr("Ngày kết thúc phải từ ngày bắt đầu trở đi.", "End date must be on or after the start date."),
+            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+    }
+    picking?.let { field ->
+        key(field) {
+            val picker = rememberDatePickerState(initialSelectedDateMillis = PlanDates.pickerMillis(if (field == "from") from else to))
+            DatePickerDialog(onDismissRequest = { picking = null },
+                confirmButton = {
+                    TextButton(onClick = {
+                        picker.selectedDateMillis?.let(PlanDates::pickerDate)?.let(if (field == "from") setFrom else setTo)
+                        picking = null
+                    }, enabled = picker.selectedDateMillis != null, modifier = Modifier.testTag("${tag}_date_confirm")) {
+                        Text(tr("Chọn ngày", "Choose date"))
+                    }
+                },
+                dismissButton = { TextButton(onClick = { picking = null }) { Text(tr("Hủy", "Cancel")) } }) {
+                DatePicker(picker, modifier = Modifier.testTag("${tag}_date_picker"))
+            }
+        }
+    }
 }
 
 @Composable
 private fun NutritionSetupContent(
-    existing: NutritionSetup?, en: Boolean, onHome: () -> Unit,
-    onCancel: (() -> Unit)?, onSave: (NutritionSetup) -> Unit, error: Boolean,
-    isSaving: Boolean,
-    status: @Composable () -> Unit,
+    existing: NutritionSetup?, en: Boolean, from: String, to: String, setFrom: (String) -> Unit, setTo: (String) -> Unit,
+    onCancel: () -> Unit, busy: Boolean, error: Boolean, onPreview: (Set<MealSlot>, NutritionSetup) -> Unit,
 ) {
     val p = LocalProfilePalette.current
-    val colors = nutritionColors()
-    var goal by remember(existing) { mutableStateOf(existing?.goal) }
-    var activity by remember(existing) { mutableStateOf(existing?.activity) }
-    var diet by remember(existing) { mutableStateOf(existing?.diet) }
-    Column(
-        Modifier.fillMaxSize().background(p.background).statusBarsPadding()
-            .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)
-            .testTag("nutrition_setup"),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { onCancel?.invoke() ?: onHome() }, enabled = !isSaving,
-                modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(if (en) "‹ Back" else "‹ Trở lại", color = colors.accent)
-            }
-            Text(if (en) "NUTRITION" else "DINH DƯỠNG",
-                style = MaterialTheme.typography.labelMedium, color = colors.accent)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(if (existing == null) {
-                if (en) "Set up your nutrition" else "Thiết lập dinh dưỡng"
-            } else {
-                if (en) "Update your preferences" else "Chỉnh sửa thiết lập"
-            }, color = p.text, style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold)
-            Text(if (en) "Choose a goal, activity level and eating style. No body measurements are needed."
-                else "Chọn mục tiêu, mức vận động và chế độ ăn. Bạn không cần nhập lại thông tin cơ thể.",
-                color = p.muted, style = MaterialTheme.typography.bodyMedium)
-        }
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = colors.mint,
-            border = BorderStroke(1.dp, colors.onMint.copy(alpha = .18f)),
-        ) {
-            Row(Modifier.fillMaxWidth().padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = RoundedCornerShape(14.dp), color = colors.onMint.copy(alpha = .12f)) {
-                    Icon(painterResource(R.drawable.home_icon_nutrition), null,
-                        tint = colors.onMint, modifier = Modifier.padding(10.dp).size(24.dp))
+    var goal by rememberSaveable { mutableStateOf(existing?.goal) }
+    var activity by rememberSaveable { mutableStateOf(existing?.activity) }
+    var diet by rememberSaveable { mutableStateOf(existing?.diet) }
+    var slots by rememberSaveable { mutableStateOf(ArrayList(MealSlot.entries)) }
+    Column(Modifier.fillMaxSize().background(p.background).statusBarsPadding()
+        .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp).testTag("nutrition_setup"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        WorkoutHeader(tr("Lên thực đơn", "Plan meals"), onCancel, "nutrition_setup_back")
+        DateRangeFields(from, to, setFrom, setTo, !busy, "nutrition_setup")
+        Text(tr("Bữa cần lên lịch", "Meals to plan"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        MealSlot.entries.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { slot ->
+                    FilterChip(slot in slots, {
+                        slots = ArrayList(if (slot in slots) slots - slot else slots + slot)
+                    }, { Text(tr(slot.vi, slot.en)) }, enabled = !busy,
+                        modifier = Modifier.testTag("nutrition_setup_slot_${slot.name}"))
                 }
-                Text(if (en) "Three quick choices create a simple seven-day collection of meal ideas."
-                    else "Ba lựa chọn nhanh giúp tạo bộ gợi ý món ăn trong 7 ngày.",
-                    color = p.text, style = MaterialTheme.typography.bodyMedium)
             }
         }
-        status()
-        ChoiceGroup(
-            index = "01",
-            title = if (en) "What's your goal?" else "Mục tiêu của bạn",
-            selected = goal,
-            values = NutritionGoal.entries,
-            label = { goalLabel(it, en) },
-            enabled = !isSaving,
-            onChange = { goal = it },
-        )
-        ChoiceGroup(
-            index = "02",
-            title = if (en) "How active are you?" else "Mức độ vận động",
-            selected = activity,
-            values = NutritionActivity.entries,
-            label = { activityLabel(it, en) },
-            enabled = !isSaving,
-            onChange = { activity = it },
-        )
-        ChoiceGroup(
-            index = "03",
-            title = if (en) "Your eating style" else "Chế độ ăn",
-            selected = diet,
-            values = NutritionDiet.entries,
-            label = { dietLabel(it, en) },
-            enabled = !isSaving,
-            onChange = { diet = it },
-        )
-        if (error) Text(
-            if (en) "Could not save. Please try again." else "Không thể lưu. Vui lòng thử lại.",
-            color = p.danger,
-        )
-        Button(
-            onClick = {
-                val g = goal
-                val a = activity
-                val d = diet
-                if (g != null && a != null && d != null) onSave(NutritionSetup(g, a, d))
-            },
-            enabled = !isSaving && goal != null && activity != null && diet != null,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("nutrition_save_setup"),
-            shape = RoundedCornerShape(18.dp),
-        ) {
-            Text(if (isSaving) {
-                if (en) "Saving on this device…" else "Đang lưu trên thiết bị…"
-            } else if (existing == null) {
-                if (en) "Save and view meals" else "Lưu và xem thực đơn"
-            } else {
-                if (en) "Save changes" else "Lưu thay đổi"
-            }, fontWeight = FontWeight.SemiBold)
+        ChoiceGroup("01", tr("Mục tiêu của bạn", "What's your goal?"), goal, NutritionGoal.entries,
+            { goalLabel(it, en) }, !busy, { goal = it })
+        ChoiceGroup("02", tr("Mức độ vận động", "How active are you?"), activity, NutritionActivity.entries,
+            { activityLabel(it, en) }, !busy, { activity = it })
+        ChoiceGroup("03", tr("Chế độ ăn", "Your eating style"), diet, NutritionDiet.entries,
+            { dietLabel(it, en) }, !busy, { diet = it })
+        if (error) Text(tr("Chưa thể tạo bản xem trước. Hãy kiểm tra khoảng ngày.", "Could not create the preview. Check the dates."),
+            color = p.danger)
+        Button(onClick = {
+            val g = goal
+            val a = activity
+            val d = diet
+            if (g != null && a != null && d != null) onPreview(slots.toSet(), NutritionSetup(g, a, d))
+        }, enabled = !busy && from <= to && slots.isNotEmpty() && goal != null && activity != null && diet != null,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("nutrition_save_setup")) {
+            Text(if (busy) tr("Đang tạo…", "Preparing…") else tr("Xem trước thực đơn", "Preview meals"))
         }
-        Text(if (en) "You can edit these choices later. Existing meals stay unchanged until you explicitly regenerate them."
-            else "Bạn có thể chỉnh sửa sau. Thực đơn hiện có chỉ thay đổi khi bạn chủ động tạo lại.",
-            style = MaterialTheme.typography.bodySmall, color = p.muted)
-        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun CalendarPreview(en: Boolean, draft: NutritionCalendarDraft, working: Boolean, error: Boolean,
+    onBack: () -> Unit, onSave: () -> Unit, onChange: (DatedMealTarget) -> Unit) {
+    val p = LocalProfilePalette.current
+    val byDate = remember(draft) { draft.meals.entries.groupBy { it.key.date }.toList() }
+    Column(Modifier.fillMaxSize().background(p.background).statusBarsPadding().padding(horizontal = 16.dp)
+        .testTag("nutrition_calendar_preview")) {
+        WorkoutHeader(tr("Xem trước thực đơn", "Preview meal plan"), onBack, "nutrition_preview_back")
+        Text("${PlanDates.display(draft.from)} – ${PlanDates.display(draft.to)}", color = p.muted)
+        LazyColumn(Modifier.weight(1f).testTag("nutrition_preview_list"),
+            contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            byDate.forEach { (date, meals) ->
+                item("day:$date") { Text(PlanDates.display(date), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+                items(meals, key = { "${it.key.date}:${it.key.slot}" }) { (target, item) ->
+                    Box(Modifier.testTag("nutrition_preview_${target.date}_${target.slot.name}")) {
+                        MealCard(en, target.slot, NutritionMealCatalog.byId(item.mealId), onRecipe = null,
+                            onChange = { if (!working) onChange(target) })
+                    }
+                }
+            }
+        }
+        if (error) Text(tr("Chưa lưu được. Hãy thử lại.", "Could not save. Try again."), color = p.danger)
+        Button(onClick = onSave, enabled = !working && draft.meals.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).heightIn(min = 52.dp).testTag("nutrition_confirm_calendar")) {
+            Text(if (working) tr("Đang lưu…", "Saving…") else tr("Lưu thực đơn", "Save meal plan"))
+        }
     }
 }
 
@@ -677,42 +683,23 @@ private fun dietLabel(value: NutritionDiet, en: Boolean): String = when (value) 
 }
 
 @Composable
-private fun ProfileSummary(en: Boolean, profile: NutritionSetup, onEdit: () -> Unit) {
-    val p = LocalProfilePalette.current
-    val colors = nutritionColors()
-    Surface(shape = RoundedCornerShape(18.dp), color = p.card, contentColor = p.text,
-        border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(if (en) "Eating goal" else "Mục tiêu ăn uống", color = p.muted,
-                    style = MaterialTheme.typography.labelMedium)
-                Text("${goalLabel(profile.goal, en)} · ${dietLabel(profile.diet, en)}",
-                    style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-            }
-            TextButton(onClick = onEdit, modifier = Modifier.heightIn(min = 48.dp).testTag("nutrition_edit_setup")) {
-                Text(if (en) "Edit" else "Chỉnh sửa", color = colors.accent)
-            }
-        }
-    }
-}
-
-@Composable
 private fun DayPicker(
     en: Boolean,
     selectedDay: Int,
-    dates: List<Long>,
+    dates: List<String>,
+    today: String,
+    plannedDays: Set<String>,
+    onShift: (Int) -> Unit,
     onSelect: (Int) -> Unit,
 ) {
     val p = LocalProfilePalette.current
     val colors = nutritionColors()
     val labels = if (en) listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
         else listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN")
-    val today = System.currentTimeMillis()
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("nutrition_day_picker")) {
         val gap = 4.dp
         val density = LocalDensity.current
-        val minWidth = 48.dp * density.fontScale.coerceAtLeast(1f)
+        val minWidth = 42.dp * density.fontScale.coerceAtLeast(1f)
         val itemWidth = maxOf(minWidth, (maxWidth - gap * 6) / 7)
         val viewportWidth = with(density) { maxWidth.roundToPx() }
         val itemStep = with(density) { (itemWidth + gap).roundToPx() }
@@ -725,20 +712,20 @@ private fun DayPicker(
                 end > scroll.value + viewportWidth -> scroll.scrollTo((end - viewportWidth).coerceAtLeast(0))
             }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(scroll).selectableGroup(),
+        val fits = itemWidth * 7 + gap * 6 <= maxWidth
+        val gestures = if (fits) Modifier.swipeMealWeek(onShift) else Modifier.horizontalScroll(scroll)
+        Row(Modifier.fillMaxWidth().then(gestures).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Top) {
-            dates.take(7).forEachIndexed { index, millis ->
+            dates.forEachIndexed { index, date ->
                 val selected = index == selectedDay
-                val isToday = sameLocalDay(millis, today)
-                val calendar = remember(millis) {
-                    Calendar.getInstance().apply { timeInMillis = millis }
-                }
-                val dateText = "${calendar.get(Calendar.DAY_OF_MONTH)}/${calendar.get(Calendar.MONTH) + 1}"
-                val description = if (en) {
+                val isToday = date == today
+                val hasPlan = date in plannedDays
+                val dateText = PlanDates.display(date).take(5)
+                val description = (if (en) {
                     "${labels[index]}, $dateText" + if (isToday) ", today" else ""
                 } else {
                     "${labels[index]}, ngày $dateText" + if (isToday) ", hôm nay" else ""
-                }
+                }) + if (hasPlan) tr(", có thực đơn", ", meals planned") else ""
                 Column(
                     Modifier.width(itemWidth).heightIn(min = 68.dp)
                         .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(index) })
@@ -753,9 +740,10 @@ private fun DayPicker(
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = if (selected) MaterialTheme.colorScheme.primary else p.card,
-                        border = if (selected) null else BorderStroke(
+                        border = if (selected && !isToday) null else BorderStroke(
                             if (isToday) 1.5.dp else 1.dp,
-                            if (isToday) colors.accent else p.border,
+                            if (isToday && selected) MaterialTheme.colorScheme.onPrimary
+                            else if (isToday) colors.accent else p.border,
                         ),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
                     ) {
@@ -768,7 +756,7 @@ private fun DayPicker(
                         }
                     }
                     Box(Modifier.size(4.dp).background(
-                        if (selected) colors.accent else Color.Transparent,
+                        if (hasPlan) colors.accent else Color.Transparent,
                         CircleShape,
                     ))
                 }
@@ -782,9 +770,8 @@ private fun MealCard(
     en: Boolean,
     slot: MealSlot,
     meal: NutritionMeal?,
-    onRecipe: () -> Unit,
+    onRecipe: (() -> Unit)?,
     onChange: () -> Unit,
-    feedback: MealFeedback?,
     modifier: Modifier = Modifier,
 ) {
     val p = LocalProfilePalette.current
@@ -796,7 +783,7 @@ private fun MealCard(
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 val recipeLabel = if (en) "View recipe" else "Xem công thức"
                 MealThumbnail(meal, slot, Modifier.size(68.dp).then(
-                    if (meal != null) Modifier.clickable(onClickLabel = recipeLabel, onClick = onRecipe) else Modifier,
+                    if (meal != null && onRecipe != null) Modifier.clickable(onClickLabel = recipeLabel, onClick = onRecipe) else Modifier,
                 ))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     MealTypeChip(if (en) slot.en else slot.vi, slot)
@@ -810,20 +797,8 @@ private fun MealCard(
                     }
                 }
             }
-            if (feedback != null) {
-                Text(
-                    when (feedback) {
-                        MealFeedback.Added -> if (en) "Meal added on this device" else "Đã thêm món trên thiết bị"
-                        MealFeedback.Changed -> if (en) "Meal updated on this device" else "Đã đổi món trên thiết bị"
-                        MealFeedback.Removed -> if (en) "Meal removed on this device" else "Đã bỏ món trên thiết bị"
-                    },
-                    Modifier.padding(top = 8.dp).testTag("nutrition_meal_feedback")
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                    color = colors.accent, style = MaterialTheme.typography.bodySmall,
-                )
-            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                if (meal != null) {
+                if (meal != null && onRecipe != null) {
                     TextButton(onClick = onRecipe, modifier = Modifier.weight(1f).testTag("nutrition_recipe_$tag"),
                         contentPadding = PaddingValues(horizontal = 4.dp)) {
                         Text(if (en) "View recipe" else "Xem công thức", color = colors.accent)
@@ -908,7 +883,7 @@ private fun MealChooser(
     onRetry: (() -> Unit)?,
     onDismiss: () -> Unit,
     onChoose: (String) -> Unit,
-    onRemove: () -> Unit,
+    onRemove: (() -> Unit)?,
 ) {
     val p = LocalProfilePalette.current
     val colors = nutritionColors()
@@ -1007,7 +982,7 @@ private fun MealChooser(
                             Text((if (en) "Selected: " else "Đang chọn: ") + name.orEmpty(),
                                 Modifier.weight(1f).testTag("nutrition_selected_meal"),
                                 color = colors.accent, style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = { confirmRemove = true }, enabled = !isSaving,
+                            if (onRemove != null) TextButton(onClick = { confirmRemove = true }, enabled = !isSaving,
                                 modifier = Modifier.testTag("nutrition_remove_meal")) {
                                 Text(if (en) "Remove meal" else "Bỏ món", color = p.danger)
                             }
@@ -1051,7 +1026,7 @@ private fun MealChooser(
         title = { Text(if (en) "Remove this meal?" else "Bỏ món này?") },
         confirmButton = { TextButton(onClick = {
             confirmRemove = false
-            onRemove()
+            onRemove?.invoke()
         }, modifier = Modifier.testTag("nutrition_confirm_remove")) {
             Text(if (en) "Remove" else "Bỏ món", color = p.danger)
         } },
@@ -1105,7 +1080,7 @@ private fun MealWriteNotice(en: Boolean, isSaving: Boolean, onRetry: (() -> Unit
     when {
         isSaving -> {
             LinearProgressIndicator(Modifier.fillMaxWidth().testTag("nutrition_meal_saving"))
-            Text(if (en) "Saving on this device…" else "Đang lưu trên thiết bị…",
+            Text(if (en) "Saving…" else "Đang lưu…",
                 style = MaterialTheme.typography.bodySmall, color = palette.muted)
         }
         onRetry != null -> {

@@ -27,34 +27,14 @@ internal fun NutritionSyncBanner(
     onConflict: () -> Unit,
 ) {
     val palette = LocalProfilePalette.current
-    val savedOnDevice = if (en) "Saved on this device" else "Đã lưu trên thiết bị"
     val label = when (view.status) {
-        NutritionSyncStatus.Loading -> if (en) "Loading your meal plan…" else "Đang tải thực đơn…"
-        NutritionSyncStatus.Device -> if (view.plan == null) return else
-            if (view.pendingSync) {
-                if (en) "Waiting to sync" else "Đang chờ đồng bộ"
-            } else savedOnDevice
-        NutritionSyncStatus.Syncing -> if (en) "Syncing meal plan…" else "Đang đồng bộ thực đơn…"
-        NutritionSyncStatus.Synced -> if (en) "Meal plan synced" else "Đã đồng bộ thực đơn"
-        NutritionSyncStatus.Empty -> return
-        NutritionSyncStatus.Offline -> if (en) "Offline" else "Ngoại tuyến"
+        NutritionSyncStatus.Loading, NutritionSyncStatus.Device, NutritionSyncStatus.Syncing,
+        NutritionSyncStatus.Synced, NutritionSyncStatus.Empty, NutritionSyncStatus.Offline -> return
         NutritionSyncStatus.Error -> if (view.editable) {
-            if (en) "Sync failed" else "Đồng bộ thất bại"
-        } else if (en) "Could not load meal plan" else "Không tải được thực đơn"
+            if (en) "Could not sync the old weekly menu" else "Chưa đồng bộ được thực đơn tuần cũ"
+        } else if (en) "Could not load the old weekly menu" else "Không tải được thực đơn tuần cũ"
         NutritionSyncStatus.Incompatible -> if (en) "Saved data could not be read safely" else "Chưa thể đọc an toàn dữ liệu đã lưu"
-        NutritionSyncStatus.Conflict -> if (en) "Two different meal plans" else "Hai bản thực đơn khác nhau"
-    }
-    val detail = when {
-        view.plan == null && view.status == NutritionSyncStatus.Offline ->
-            if (en) "Connect to check for your saved plan." else "Kết nối mạng để kiểm tra thực đơn đã lưu."
-        view.plan != null && view.status in setOf(NutritionSyncStatus.Offline, NutritionSyncStatus.Error) ->
-            if (view.pendingSync) {
-                if (en) "Changes are saved on this device and have not synced."
-                else "Thay đổi đã lưu trên thiết bị và chưa đồng bộ."
-            } else if (en) "You can still use the plan saved on this device."
-            else "Bạn vẫn có thể sử dụng thực đơn đã lưu trên thiết bị."
-        view.pendingSync && view.status in setOf(NutritionSyncStatus.Device, NutritionSyncStatus.Syncing) -> savedOnDevice
-        else -> null
+        NutritionSyncStatus.Conflict -> if (en) "Two saved versions of the old weekly menu" else "Thực đơn tuần cũ có hai phiên bản"
     }
     Surface(color = palette.card, shape = MaterialTheme.shapes.large, border = BorderStroke(1.dp, palette.border),
         modifier = Modifier.fillMaxWidth().testTag("nutrition_sync_status")
@@ -62,11 +42,7 @@ internal fun NutritionSyncBanner(
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(label, color = if (view.status == NutritionSyncStatus.Error) palette.danger else palette.text,
                 style = MaterialTheme.typography.titleSmall)
-            if (detail != null) Text(detail, color = palette.muted, style = MaterialTheme.typography.bodySmall)
-            if (view.status == NutritionSyncStatus.Loading || view.status == NutritionSyncStatus.Syncing) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
-            if (view.status in listOf(NutritionSyncStatus.Error, NutritionSyncStatus.Incompatible, NutritionSyncStatus.Offline)) {
+            if (view.status in listOf(NutritionSyncStatus.Error, NutritionSyncStatus.Incompatible)) {
                 TextButton(onClick = onRetry, modifier = Modifier.testTag("nutrition_sync_retry")) {
                     Text(if (en) "Retry" else "Thử lại")
                 }
@@ -91,12 +67,12 @@ internal fun NutritionConflictDialog(
     val palette = LocalProfilePalette.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (en) "Choose a meal plan" else "Chọn bản thực đơn") },
+        title = { Text(if (en) "Choose the old weekly menu" else "Chọn bản thực đơn tuần cũ") },
         text = {
             Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (en) "Both versions are still available. The version you choose will be used across your devices."
-                    else "Cả hai bản vẫn được giữ. Bản bạn chọn sẽ được dùng trên các thiết bị.")
+                Text(if (en) "This choice applies to the old weekly menu. Meals already scheduled by date are kept."
+                    else "Lựa chọn này áp dụng cho thực đơn tuần cũ. Các món đã lên lịch theo ngày vẫn được giữ.")
                 ConflictSummary(en, if (en) "This device" else "Thiết bị này", device)
                 ConflictSummary(en, "Firebase", cloud)
 

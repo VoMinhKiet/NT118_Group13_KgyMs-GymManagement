@@ -161,6 +161,9 @@ internal fun NutritionFoodDetails(
     food: NutritionFood,
     canLog: Boolean,
     onBack: () -> Unit,
+    saving: Boolean = false,
+    saveFailed: Boolean = false,
+    logDestination: String? = null,
     onAdd: (Double) -> Unit,
 ) {
     val p = LocalProfilePalette.current
@@ -266,16 +269,24 @@ internal fun NutritionFoodDetails(
                 Spacer(Modifier.height(5.dp))
             }
             if (canLog) {
+                if (logDestination != null) {
+                    Text(logDestination, style = MaterialTheme.typography.labelMedium, color = p.muted,
+                        modifier = Modifier.padding(top = 6.dp).testTag("nutrition_log_destination"))
+                }
+                if (saveFailed) Text(tr("Chưa lưu được. Hãy thử lại.", "Could not save. Try again."),
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 val shape = RoundedCornerShape(16.dp)
-                val tint = if (quantity == null) listOf(p.tint, p.tint) else listOf(Color(0xFFFFBA63), NutritionOrange)
-                Button(onClick = { quantity?.let(onAdd) }, enabled = quantity != null, shape = shape,
+                val ready = quantity != null && !saving
+                val tint = if (ready) listOf(Color(0xFFFFBA63), NutritionOrange) else listOf(p.tint, p.tint)
+                Button(onClick = { quantity?.let(onAdd) }, enabled = ready, shape = shape,
                     colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent,
                         contentColor = Color(0xFF341900), disabledContainerColor = Color.Transparent, disabledContentColor = p.muted),
                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).heightIn(min = 52.dp)
                         .clip(shape).background(Brush.verticalGradient(tint)).testTag("nutrition_food_add")) {
                     Icon(Icons.Default.Add, null, Modifier.size(20.dp))
                     Spacer(Modifier.width(5.dp))
-                    Text(tr("Thêm vào bữa ăn", "Add to meal"), fontWeight = FontWeight.ExtraBold)
+                    Text(if (saving) tr("Đang lưu…", "Saving…") else tr("Thêm vào bữa ăn", "Add to meal"),
+                        fontWeight = FontWeight.ExtraBold)
                 }
             }
         }

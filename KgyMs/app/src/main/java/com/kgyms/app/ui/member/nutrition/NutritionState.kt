@@ -4,9 +4,34 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.kgyms.app.data.firebase.NutritionFirebaseService
 import com.kgyms.app.data.local.NutritionJournalPreferences
+import com.kgyms.app.data.local.NutritionCalendarPreferences
+import com.kgyms.app.data.model.PlanDates
+import com.kgyms.app.data.repository.NutritionCalendarRepository
 import com.kgyms.app.data.repository.NutritionRepository
+import java.util.TimeZone
 
 internal val LocalNutritionRepository = staticCompositionLocalOf<NutritionRepository?> { null }
+internal val LocalNutritionCalendar = staticCompositionLocalOf<NutritionCalendarRepository?> { null }
+
+internal fun nutritionToday(): String = PlanDates.date(System.currentTimeMillis(), TimeZone.getDefault().id)
+
+@Composable
+internal fun rememberNutritionCalendar(uid: String?, legacy: NutritionRepository?): NutritionCalendarRepository? {
+    val context = LocalContext.current.applicationContext
+    val calendar = remember(context, uid) {
+        uid?.takeIf(String::isNotBlank)?.let { NutritionCalendarRepository(it, NutritionCalendarPreferences(context, it)) }
+    }
+    val ownerLegacy = legacy?.takeIf { it.uid == uid }
+    LaunchedEffect(calendar, ownerLegacy) {
+        if (calendar != null) {
+            if (ownerLegacy == null) calendar.load(nutritionToday(), null)
+            else ownerLegacy.view.collect { view ->
+                calendar.load(nutritionToday(), view.plan.takeUnless { view.cloudConflict != null })
+            }
+        }
+    }
+    return calendar
+}
 
 @Composable
 internal fun rememberNutritionRepository(uid: String?): NutritionRepository? {

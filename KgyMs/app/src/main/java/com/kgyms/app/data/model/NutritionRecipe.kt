@@ -56,6 +56,10 @@ internal data class NutritionDaySummary(val selectedMeals: Int, val missingMeals
 internal fun NutritionPlanData.dayNutrition(day: Int): NutritionDaySummary {
     require(day in 0..6)
     val ids = MealSlot.entries.mapNotNull { meals["$day:${it.name}"] }
+    return summarizePlannedMeals(ids)
+}
+
+internal fun summarizePlannedMeals(ids: List<String>): NutritionDaySummary {
     val known = ids.mapNotNull { NutritionMealCatalog.byId(it)?.nutritionPerServing }
     return NutritionDaySummary(ids.size, ids.size - known.size,
         known.takeIf { it.isNotEmpty() }?.fold(NutritionValues.ZERO) { total, value -> total + value })

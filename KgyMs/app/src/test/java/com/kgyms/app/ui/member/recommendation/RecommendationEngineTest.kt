@@ -23,8 +23,8 @@ class RecommendationEngineTest {
     private fun setup(goal: NutritionGoal, diet: NutritionDiet = NutritionDiet.REGULAR) =
         NutritionSetup(goal, NutritionActivity.MODERATE, diet)
 
-    private fun meal(slot: MealSlot, menu: NutritionPlanData? = null) =
-        RecommendationEngine.nutrition(time.weekday, slot, menu, catalog)
+    private fun meal(slot: MealSlot, planned: ScheduledMeal? = null) =
+        RecommendationEngine.nutrition(slot, planned?.mealId, planned?.setup, catalog)
 
     @Test fun memberATrainingDayUsesOnlyEligibleUnmarkedExercises() {
         val today = session("A-today", monday, "press", "row", "squat", "tempo-squat")
@@ -40,8 +40,7 @@ class RecommendationEngineTest {
     @Test fun memberBRestDayPreviewsNextSessionAndKeepsVegetarianLunch() {
         val next = session("B-next", "2026-11-10", "bridge", "squat", "tempo-squat")
         val b = plan("B", WorkoutLevel.Beginner, next)
-        val vegetarianMenu = NutritionPlanData(setup(NutritionGoal.MAINTAIN, NutritionDiet.VEGETARIAN),
-            mapOf(NutritionMealTarget(time.weekday, MealSlot.LUNCH).key to "lu_tofu"))
+        val vegetarianMenu = ScheduledMeal("lu_tofu", setup(NutritionGoal.MAINTAIN, NutritionDiet.VEGETARIAN))
         val workout = RecommendationEngine.workout("B", now, b, null, exercises)
         val lunch = meal(MealSlot.LUNCH, vegetarianMenu)
         assertEquals(WorkoutMoment.Rest, workout.moment)
@@ -83,9 +82,10 @@ class RecommendationEngineTest {
     }
 
     @Test fun nutritionUsesRealSavedMealThenScoresAlternativesWithoutMutatingThePlan() {
-        val target = NutritionMealTarget(time.weekday, MealSlot.LUNCH).key
-        val saved = NutritionPlanData(setup(NutritionGoal.MUSCLE_GAIN), mapOf(target to "lu_chicken"))
-        val result = RecommendationEngine.nutrition(time.weekday, MealSlot.LUNCH, saved, catalog)
+        val target = DatedMealTarget(monday, MealSlot.LUNCH)
+        val scheduled = ScheduledMeal("lu_chicken", setup(NutritionGoal.MUSCLE_GAIN))
+        val saved = NutritionCalendar(monday, meals = mapOf(target to scheduled))
+        val result = meal(MealSlot.LUNCH, saved.meals[target])
         assertEquals("lu_chicken", result.planned?.id)
         assertTrue(result.options.all { it.item.slot == MealSlot.LUNCH && it.id != "lu_chicken" })
         assertTrue(result.options.any { it.score > 3 })
@@ -97,7 +97,7 @@ class RecommendationEngineTest {
         state.refreshMeal()
         assertNotEquals(initial, state.view.value?.meal?.id)
         assertEquals("lu_chicken", state.view.value?.plannedMeal?.id)
-        assertEquals(mapOf(target to "lu_chicken"), saved.meals)
+        assertEquals(mapOf(target to scheduled), saved.meals)
     }
 
     @Test fun nutritionWithoutSetupFiltersEachSlotAndDoesNotInventATarget() {
@@ -176,8 +176,7 @@ class RecommendationEngineTest {
         val alpha = HomeRecommendationState(recommendationOwnerKey("A"), store("A"))
         val beta = HomeRecommendationState(recommendationOwnerKey("B"), store("B"))
         val former = workoutWithoutPlan()
-        val saved = NutritionPlanData(setup(NutritionGoal.MAINTAIN),
-            mapOf(NutritionMealTarget(time.weekday, MealSlot.LUNCH).key to "lu_chicken"))
+        val saved = ScheduledMeal("lu_chicken", setup(NutritionGoal.MAINTAIN))
         alpha.update(time.day, former, meal(MealSlot.LUNCH, saved))
         val beforeB = store("B").read()
         assertTrue(beforeB.exposures.isEmpty())
@@ -185,7 +184,7 @@ class RecommendationEngineTest {
         val betaJournal = store("B").encoded
         val newPlan = plan("A", WorkoutLevel.Intermediate, session("ex-only", monday, "plank"))
         val changed = RecommendationEngine.workout("A", now, newPlan, null, exercises)
-        alpha.update(time.day, changed, meal(MealSlot.LUNCH, saved.copy(meals = mapOf("0:LUNCH" to "lu_tofu"))))
+        alpha.update(time.day, changed, meal(MealSlot.LUNCH, saved.copy(mealId = "lu_tofu")))
         assertEquals(listOf("plank"), alpha.view.value?.workouts?.map { it.id })
         assertEquals("lu_tofu", alpha.view.value?.plannedMeal?.id)
         assertEquals(betaJournal, store("B").encoded)

@@ -27,8 +27,8 @@ private fun NutritionDashboardPreview() {
         NutritionAppearance {
             Surface(Modifier.fillMaxSize(), color = LocalProfilePalette.current.background) {
                 NutritionDashboard(PREVIEW_DAY, PREVIEW_DAY, NutritionIntakeState(NutritionIntake(listOf(entry), energyGoal = 2100)),
-                    hasAccount = true, planned = mapOf(MealSlot.BREAKFAST to "bf_oats"), onDate = {}, onLibrary = {}, onFood = { _, _ -> },
-                    onEntry = {}, onGoal = {}, onMenu = {}, onRetry = {})
+                    hasAccount = true, planned = mapOf(MealSlot.BREAKFAST to "bf_oats"), onDate = {}, onLibrary = {}, onFood = {},
+                    onEntry = {}, onGoal = {}, onMenu = {}, onRetry = {}, onLogPlanned = {})
             }
         }
     }
