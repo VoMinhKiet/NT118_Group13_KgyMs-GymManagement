@@ -54,6 +54,22 @@ class MemberRepository(
         }
     }
 
+    /**
+     * Chuyển các gói còn ghi "active" nhưng đã quá ngày kết thúc sang "expired" để dữ liệu thô
+     * khớp với những gì hội viên và admin đang thấy. Đọc lại dữ liệu mới nhất ngay lúc quét,
+     * chỉ đụng tới trạng thái, không sửa ngày hay số buổi. Trả về số gói đã chuyển.
+     */
+    suspend fun expireOverdueMemberships(): Int {
+        val today = com.kgyms.app.data.util.AppDates.startOfDay()
+        val overdue = paymentService.getAllMemberships().filter { ms ->
+            ms.id.isNotBlank() && !ms.id.startsWith("_") && ms.status == com.kgyms.app.data.model.MembershipStatus.ACTIVE &&
+                (com.kgyms.app.data.util.AppDates.parseDay(ms.endDate) ?: Long.MAX_VALUE) < today
+        }
+        if (overdue.isEmpty()) return 0
+        paymentService.updatePaths(overdue.associate { "memberships/${it.id}/status" to com.kgyms.app.data.model.MembershipStatus.EXPIRED })
+        return overdue.size
+    }
+
     suspend fun assignMemberCode(member: MemberProfile): String {
         val code = memberService.assignMemberCode(member.uid)
         activityLogRepository.log(ActivityLogAction.ACCOUNT, "cấp mã hội viên $code cho ${member.displayName}")

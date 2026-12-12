@@ -70,7 +70,8 @@ data class DashboardUiState(
 /** Tổng quan Admin: mọi số liệu tính realtime từ Firebase. */
 class DashboardViewModel(
     private val repository: DashboardRepository = DashboardRepository(),
-    private val bookings: PtBookingRepository = PtBookingRepository()
+    private val bookings: PtBookingRepository = PtBookingRepository(),
+    private val members: com.kgyms.app.data.repository.MemberRepository = com.kgyms.app.data.repository.MemberRepository()
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -79,6 +80,8 @@ class DashboardViewModel(
     val state: StateFlow<DashboardUiState> = _state.asStateFlow()
 
     init {
+        // Dọn gói đã quá hạn; lỗi mạng hay thiếu quyền thì bỏ qua, lần mở Tổng quan sau sẽ thử lại.
+        viewModelScope.launch(Dispatchers.IO) { runCatching { members.expireOverdueMemberships() } }
         viewModelScope.launch(Dispatchers.Default) { // tính toán ở luồng nền, không chặn giao diện
             // Lịch hẹn cần admin đọc riêng; lỗi (vd chưa deploy rules) không làm hỏng Tổng quan.
             val pendingBookings = bookings.observeAll()

@@ -49,6 +49,9 @@ class PaymentService(
 
     /* ============================ ADMIN ============================ */
 
+    /** Đọc một lần toàn bộ gói (không lắng nghe) cho tác vụ dọn dẹp. */
+    suspend fun getAllMemberships(): List<Membership> = memberships.get().await().toMemberships()
+
     fun observeAllPayments(): Flow<List<Payment>> = payments.observe { it.toPayments() }
 
     fun observeAllMemberships(): Flow<List<Membership>> = memberships.observe { it.toMemberships() }
