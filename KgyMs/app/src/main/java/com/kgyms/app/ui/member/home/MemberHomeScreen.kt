@@ -117,7 +117,7 @@ private fun MemberHomeDashboard(
                     onOpen = { onAction(MemberHomeAction.PersonalSession(it)) },
                     onView = { onAction(MemberHomeAction.PersonalSchedule) })
             }
-            item(key = "actions") { HomeQuickActions(onAction, { onAction(MemberHomeAction.AssignedWorkout) }) }
+            item(key = "actions") { HomeQuickActions(onAction, { onAction(MemberHomeAction.Booking) }) }
             item(key = "services") {
                 HomeMemberServices(account?.uid.takeIf { hasDefaultFirebase }, membership,
                     onBooking = { onAction(MemberHomeAction.Booking) },

@@ -139,10 +139,12 @@ private fun MemberWorkoutContent(
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     val videos = exerciseVideoCatalog()
+    // Admin thêm/sửa/ẩn bài thì đọc lại catalog.
+    val library = LocalExerciseVideos.current?.library?.collectAsState()?.value
     val scrollHolder = rememberSaveableStateHolder()
     LaunchedEffect(request) { if (handled != request) { stack = listOf(entry); handled = request; dialog = null } }
     val clock by produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); delay(60_000) } }
-    val snapshot = remember(clock, dataSource, catalog, retry) { runCatching { catalog ?: dataSource.snapshot(clock) } }
+    val snapshot = remember(clock, dataSource, catalog, retry, library) { runCatching { catalog ?: dataSource.snapshot(clock) } }
     val base = remember(snapshot) { snapshot.getOrNull()?.safeCatalog() ?: WorkoutCatalog(emptyList(), emptyList(), emptyList(), null, null, emptyList()) }
     val personalPlans = com.kgyms.app.ui.member.plan.LocalPersonalPlans.current
     val history = com.kgyms.app.ui.member.progress.LocalWorkoutHistory.current
@@ -570,7 +572,7 @@ private fun MemberWorkoutContent(
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("workout_search"),
                             )
-                            FilterStrip(tr("Nhóm cơ", "Muscle"), muscle, data.exercises.map { it.muscleGroup }.distinctBy { it.en }.map { it.en to it.localized() }) { muscle = it }
+                            FilterStrip(tr("Nhóm cơ", "Muscle"), muscle, data.exercises.filterNot { it.hiddenFromLibrary }.map { it.muscleGroup }.distinctBy { it.en }.map { it.en to it.localized() }) { muscle = it }
                             var moreFilters by rememberSaveable { mutableStateOf(false) }
                             TextButton(onClick = { moreFilters = !moreFilters }) {
                                 Text(if (moreFilters) tr("Ẩn bộ lọc", "Hide filters") else tr("Thêm bộ lọc", "More filters"))
