@@ -179,7 +179,7 @@ private fun QrCard(
 @Composable
 private fun QrPrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, loading: Boolean = false) {
     val p = LocalProfilePalette.current
-    val dark = p === DashboardDarkPalette
+    val dark = !isMemberLightTheme()
     val design = LocalMemberDesign.current
     val buttonContent = design?.onPrimary ?: if (dark) MaterialTheme.colorScheme.onPrimary else Color.White
     Button(
@@ -758,7 +758,7 @@ private fun PaymentDetail(
 
 @Composable
 private fun successColor(): Color = when {
-    LocalProfilePalette.current === DashboardDarkPalette -> MemberDarkSuccess
+    !isMemberLightTheme() && LocalMemberDesign.current == null -> MemberDarkSuccess
     isMemberLightTheme() -> Color(0xFF1B7F4B)
     else -> Color(0xFF4CD28A)
 }
@@ -767,7 +767,7 @@ private fun successColor(): Color = when {
 private fun CheckBadge(size: Dp) {
     val color = successColor()
     val palette = LocalProfilePalette.current
-    val mark = if (palette === DashboardDarkPalette) palette.background else Color.White
+    val mark = if (!isMemberLightTheme()) palette.background else Color.White
     Canvas(Modifier.size(size)) {
         val s = this.size.minDimension
         drawCircle(color)

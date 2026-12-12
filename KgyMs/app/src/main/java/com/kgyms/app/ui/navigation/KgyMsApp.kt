@@ -26,7 +26,7 @@ import com.kgyms.app.viewmodel.settings.LanguageViewModel
 import com.kgyms.app.ui.localization.AppLanguageController
 import com.kgyms.app.ui.localization.LocalAppLanguage
 import com.kgyms.app.ui.localization.pickText
-import com.kgyms.app.ui.member.MemberDashboardAppearance
+import com.kgyms.app.ui.member.MemberDesignAppearance
 import androidx.compose.ui.graphics.luminance
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -407,7 +407,7 @@ private fun RoutePage(
         val insets = if (authInsets) Modifier.safeDrawingPadding().imePadding() else Modifier
         Box(Modifier.fillMaxSize().then(insets).testTag("route_$route")) { content() }
     }
-    if (memberOnboarding) MemberDashboardAppearance(dark) {
+    if (memberOnboarding) MemberDesignAppearance(dark) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, content = page)
     } else page()
 }

@@ -135,27 +135,9 @@ internal fun memberElevatedSurface(default: Color): Color =
     LocalMemberDesign.current?.neutralElevated
         ?: if (LocalProfilePalette.current === DashboardDarkPalette) memberDarkElevated else default
 
-/** Keep the existing appearance of service screens hosted inside the Member shell. */
+/** Service screens (booking, packages, payment) now share the Member green design; kept as a no-op wrapper for callers. */
 @Composable
-internal fun PreserveMemberServiceAppearance(content: @Composable () -> Unit) {
-    val inheritedPalette = LocalProfilePalette.current
-    val inMemberDesign = LocalMemberDesign.current != null
-    val useServicePalette = inheritedPalette === DashboardDarkPalette || inMemberDesign
-    if (useServicePalette) {
-        val dark = inheritedPalette.background.luminance() < .5f
-        val palette = if (dark) serviceDarkPalette else DashboardLightPalette
-        val scheme = remember(dark) { lavenderMemberColorScheme(dark) }
-        CompositionLocalProvider(
-            LocalMemberDesign provides null,
-            LocalProfilePalette provides palette,
-            LocalContentColor provides palette.text,
-        ) {
-            MaterialTheme(colorScheme = scheme, content = content)
-        }
-    } else {
-        content()
-    }
-}
+internal fun PreserveMemberServiceAppearance(content: @Composable () -> Unit) = content()
 
 @Composable
 /** Previous Member presentation for shared consumers and screens outside the Member design scope. */

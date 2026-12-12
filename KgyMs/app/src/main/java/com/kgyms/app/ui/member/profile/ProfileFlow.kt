@@ -175,7 +175,7 @@ private fun ProfileFlowContent(
         val isTrainer = trainerModel?.state?.collectAsState()?.value?.isTrainer == true
         var showInBody by rememberSaveable { mutableStateOf(false) }
         if (showInBody && trainerUid != null) {
-            MemberDashboardAppearance { MyInBodyDialog(trainerUid) { showInBody = false } }
+            com.kgyms.app.ui.member.MemberDesignAppearance { MyInBodyDialog(trainerUid) { showInBody = false } }
         }
         androidx.compose.foundation.layout.Box(modifier) {
             // Mở màn sâu hơn thì trượt vào, quay lại thì trượt ra (so độ sâu của ngăn xếp).
