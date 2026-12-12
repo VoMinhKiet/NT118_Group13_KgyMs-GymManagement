@@ -41,6 +41,8 @@ import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -131,6 +133,8 @@ private const val HEAL_MS = 220             // vết nứt liền lại từ mé
 private const val CANCEL_FADE_MS = 150      // huỷ nhấn (cuộn danh sách): tạ mờ đi
 private const val DEBRIS_MS = 440f          // mảnh vụn bay rồi rơi
 private const val DEBRIS_COUNT = 10
+private const val MAX_CRACK_ROWS = 5       // giới hạn lưới vết nứt: thẻ/ô rất lớn không làm tính toán phình ra
+private const val MAX_CRACK_COLS = 7
 private const val DEBRIS_FIELDS = 10        // góc bay, tốc độ, tốc độ xoay, cỡ, 3 cặp (góc, bán kính) đỉnh
 private const val DUMBBELL_ALPHA = 0.45f    // tạ là nền mờ, không lấn chữ
 private const val DUMBBELL_ASPECT = 2.05f   // rộng / cao của quả tạ
@@ -161,10 +165,11 @@ private class DumbbellIndicationNode(
     private val content: Color,
 ) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
 
-    private val holdPop = Animatable(1f)
-    private val fall = Animatable(0f)
-    private val fade = Animatable(0f)          // độ hiện của tạ lúc giữ / lúc huỷ
-    private val impactClock = Animatable(0f)   // số ms kể từ lúc tạ chạm nút
+    // Khởi tạo lười: hàng trăm nút trong danh sách không tốn bộ nhớ cho tới khi được chạm.
+    private val holdPop by lazy(LazyThreadSafetyMode.NONE) { Animatable(1f) }
+    private val fall by lazy(LazyThreadSafetyMode.NONE) { Animatable(0f) }
+    private val fade by lazy(LazyThreadSafetyMode.NONE) { Animatable(0f) }          // độ hiện của tạ lúc giữ / lúc huỷ
+    private val impactClock by lazy(LazyThreadSafetyMode.NONE) { Animatable(0f) }   // số ms kể từ lúc tạ chạm nút
     private var phase = Phase.Idle
     private var touch = Offset.Unspecified
     private var seed = 0
@@ -172,11 +177,16 @@ private class DumbbellIndicationNode(
     private var plan: CrackPlan? = null
     private var planSize = Size.Zero
     private var planSeed = -1
-    private val debris = FloatArray(DEBRIS_COUNT * DEBRIS_FIELDS)
+    private val debris by lazy(LazyThreadSafetyMode.NONE) { FloatArray(DEBRIS_COUNT * DEBRIS_FIELDS) }
     private var job: Job? = null
-    private val clipShapePath = Path()
-    private val shard = Path()
-    private val layerPaint = Paint()
+    private val clipShapePath by lazy(LazyThreadSafetyMode.NONE) { Path() }
+    private val shard by lazy(LazyThreadSafetyMode.NONE) { Path() }
+    private val layerPaint by lazy(LazyThreadSafetyMode.NONE) { Paint() }
+    // Kích thước, tâm và cỡ tạ ghi lại lúc giữ tay để dựng vết nứt ở luồng nền trong lúc tạ rơi.
+    private var lastSize = Size.Zero
+    private var lastCenter = Offset.Zero
+    private var lastDbH = 0f
+    private var lastDp = 1f
 
     override fun onAttach() {
         coroutineScope.launch {
@@ -210,15 +220,33 @@ private class DumbbellIndicationNode(
     private fun onRelease() {
         if (phase != Phase.Hold) return
         job?.cancel()
+        val planSize0 = lastSize
+        val center0 = lastCenter
+        val dbH0 = lastDbH
+        val dp0 = lastDp
+        val seed0 = seed
         job = coroutineScope.launch {
             holdPop.snapTo(1f)
             setPhase(Phase.Fall)
+            // Tính vết nứt (Voronoi) ở luồng nền song song với lúc tạ rơi, để khung hình lúc đập không bị khựng.
+            val planJob = if (planSize0.minDimension > 0f) async(Dispatchers.Default) {
+                buildCrackPlan(planSize0, center0, dbH0 * DENT_RATIO, dp0, Random(seed0))
+            } else null
             fall.animateTo(1f, tween(ADMIN_DUMBBELL_FALL_MS, easing = LinearEasing))
             impactHaptic()
+            if (planJob != null) {
+                plan = planJob.await()
+                planSize = planSize0
+                planSeed = seed0
+                seedDebris(Random(seed0 + 7))
+            }
             setPhase(Phase.Crack)
             val total = CRACK_HOLD_MS + HEAL_MS
             impactClock.animateTo(total.toFloat(), tween(total, easing = LinearEasing))
             setPhase(Phase.Idle)
+            // Trả bộ nhớ của vết nứt ngay sau khi xong.
+            plan = null
+            planSeed = -1
         }
     }
 
@@ -271,6 +299,10 @@ private class DumbbellIndicationNode(
         val cx = if (w > half * 2f) p.x.coerceIn(half, w - half) else w / 2f
         val cy = if (h > dbH) p.y.coerceIn(dbH / 2f, h - dbH / 2f) else h / 2f
         val center = Offset(cx, cy)
+        lastSize = size
+        lastCenter = center
+        lastDbH = dbH
+        lastDp = 1.dp.toPx()
 
         when (phase) {
             Phase.Hold, Phase.Fall -> drawFalling(center, dbH)
@@ -493,9 +525,9 @@ private fun buildCrackPlan(size: Size, impact: Offset, dentRadius: Float, dp: Fl
     val h = size.height
     fun jitter(range: Float) = (random.nextFloat() * 2f - 1f) * range
 
-    val rows = if (h < 34f * dp) 1 else max(2, (h / (48f * dp)).roundToInt())
+    val rows = if (h < 34f * dp) 1 else max(2, (h / (48f * dp)).roundToInt()).coerceAtMost(MAX_CRACK_ROWS)
     val rowH = h / rows
-    val cols = max(2, (w / (rowH * 2f)).roundToInt())
+    val cols = max(2, (w / (rowH * 2f)).roundToInt()).coerceAtMost(MAX_CRACK_COLS)
     val colW = w / cols
     val grid = ArrayList<Offset>(rows * cols)
     for (r in 0 until rows) for (c in 0 until cols) {

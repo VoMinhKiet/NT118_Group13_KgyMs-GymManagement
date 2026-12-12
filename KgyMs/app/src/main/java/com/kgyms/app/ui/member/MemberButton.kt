@@ -4,6 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import com.kgyms.app.ui.admin.components.AdminMuscleIndication
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
@@ -27,6 +31,18 @@ import androidx.compose.ui.graphics.luminance
 
 /** Existing style for shared callers outside the scoped Member theme. */
 internal val MemberPinkGradient = listOf(Color(0xFFC2185B), Color(0xFFF06292))
+
+/** Bật hiệu ứng quả tạ đập vỡ cho cả vùng không thuộc giao diện Member (ví dụ nhóm đăng nhập). */
+internal val LocalPressEffect = staticCompositionLocalOf { false }
+
+@Composable
+internal fun pressEffectOn(): Boolean = LocalMemberVisualTheme.current || LocalPressEffect.current
+
+/** Mọi thứ bấm được bên trong có hiệu ứng quả tạ đập vỡ như Admin (thay cho ripple). */
+@Composable
+internal fun MemberPressEffect(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalIndication provides AdminMuscleIndication.Default, LocalPressEffect provides true, content = content)
+}
 
 @Composable
 internal fun isMemberLightTheme(): Boolean = MaterialTheme.colorScheme.background.luminance() > 0.5f
@@ -54,7 +70,7 @@ internal fun MemberButton(
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
-    if (LocalMemberVisualTheme.current) {
+    if (pressEffectOn()) {
         val resolved = colors ?: ButtonDefaults.buttonColors()
         val container = if (enabled) resolved.containerColor else resolved.disabledContainerColor
         val textColor = if (enabled) resolved.contentColor else resolved.disabledContentColor
@@ -100,7 +116,7 @@ internal fun MemberOutlinedButton(
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
-    if (LocalMemberVisualTheme.current) {
+    if (pressEffectOn()) {
         val (source, muscle) = rememberAdminMuscle(shape, content = if (enabled) colors.contentColor else colors.disabledContentColor)
         OutlinedButton(
             onClick = onClick, modifier = muscle.then(modifier), enabled = enabled, shape = shape, colors = colors,
@@ -122,7 +138,7 @@ internal fun MemberTextButton(
     contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
-    if (LocalMemberVisualTheme.current) {
+    if (pressEffectOn()) {
         val (source, muscle) = rememberAdminMuscle(shape, content = if (enabled) colors.contentColor else colors.disabledContentColor)
         TextButton(
             onClick = onClick, modifier = muscle.then(modifier), enabled = enabled, shape = shape, colors = colors,
@@ -142,7 +158,7 @@ internal fun MemberIconButton(
     colors: IconButtonColors = IconButtonDefaults.iconButtonColors(),
     content: @Composable () -> Unit,
 ) {
-    if (LocalMemberVisualTheme.current) {
+    if (pressEffectOn()) {
         val (source, muscle) = rememberAdminMuscle(CircleShape, content = if (enabled) colors.contentColor else colors.disabledContentColor)
         IconButton(onClick = onClick, modifier = muscle.then(modifier), enabled = enabled, colors = colors, interactionSource = source, content = content)
     } else {

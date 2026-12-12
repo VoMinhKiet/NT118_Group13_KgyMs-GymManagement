@@ -27,6 +27,7 @@ import com.kgyms.app.ui.localization.AppLanguageController
 import com.kgyms.app.ui.localization.LocalAppLanguage
 import com.kgyms.app.ui.localization.pickText
 import com.kgyms.app.ui.member.MemberDesignAppearance
+import com.kgyms.app.ui.member.MemberPressEffect
 import androidx.compose.ui.graphics.luminance
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -409,5 +410,6 @@ private fun RoutePage(
     }
     if (memberOnboarding) MemberDesignAppearance(dark) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, content = page)
-    } else page()
+    } else if (route == "admin" || route == "member") page()
+    else MemberPressEffect(page)
 }

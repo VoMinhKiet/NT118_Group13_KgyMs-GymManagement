@@ -2,6 +2,9 @@ package com.kgyms.app.ui.components
 
 import com.kgyms.app.ui.member.MemberPinkGradient
 import com.kgyms.app.ui.member.LocalMemberVisualTheme
+import com.kgyms.app.ui.member.pressEffectOn
+import com.kgyms.app.ui.admin.components.adminStripesOverlay
+import com.kgyms.app.ui.admin.components.rememberAdminMuscle
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
@@ -32,11 +35,14 @@ fun KgyMsButton(
     textColor: Color = if (isOutlined) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onPrimary,
     enabled: Boolean = true
 ) {
+    val effect = pressEffectOn()
     if (isOutlined) {
+        val (outlineSource, outlineMuscle) = rememberAdminMuscle(RoundedCornerShape(28.dp), content = textColor)
         OutlinedButton(
             onClick = onClick,
             enabled = enabled,
-            modifier = modifier
+            interactionSource = if (effect) outlineSource else null,
+            modifier = (if (effect) outlineMuscle else Modifier).then(modifier)
                 .fillMaxWidth()
                 .height(56.dp),
             colors = ButtonDefaults.outlinedButtonColors(
@@ -52,20 +58,24 @@ fun KgyMsButton(
             )
         }
     } else {
-        val gradient = !LocalMemberVisualTheme.current && enabled && backgroundColor == MaterialTheme.colorScheme.primary &&
+        val (fillSource, fillMuscle) = rememberAdminMuscle(RoundedCornerShape(28.dp), if (enabled) backgroundColor else backgroundColor.copy(alpha = 0.38f), textColor)
+        val gradient = !effect && !LocalMemberVisualTheme.current && enabled && backgroundColor == MaterialTheme.colorScheme.primary &&
             MaterialTheme.colorScheme.background.luminance() > 0.5f
         Button(
             onClick = onClick,
             enabled = enabled,
-            modifier = modifier
+            interactionSource = if (effect) fillSource else null,
+            modifier = (if (effect) fillMuscle else Modifier).then(modifier)
                 .fillMaxWidth()
                 .height(56.dp)
+                .then(if (effect && enabled) Modifier.adminStripesOverlay(Color.White, alpha = 0.10f, radius = 28.dp) else Modifier)
                 .then(
                     if (gradient) Modifier.background(Brush.horizontalGradient(MemberPinkGradient), RoundedCornerShape(28.dp))
                     else Modifier
                 ),
             colors = ButtonDefaults.buttonColors(
-                containerColor = if (gradient) Color.Transparent else backgroundColor,
+                containerColor = if (gradient || effect) Color.Transparent else backgroundColor,
+                disabledContainerColor = if (effect) Color.Transparent else ButtonDefaults.buttonColors().disabledContainerColor,
                 contentColor = textColor
             ),
             shape = RoundedCornerShape(28.dp)

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.kgyms.app.R
 import com.kgyms.app.ui.components.KgyMsTextField
 import com.kgyms.app.ui.localization.appText
+import com.kgyms.app.ui.member.MemberIconButton as IconButton
 
 private val ValidColor = Color(0xFF2E9E5B)
 

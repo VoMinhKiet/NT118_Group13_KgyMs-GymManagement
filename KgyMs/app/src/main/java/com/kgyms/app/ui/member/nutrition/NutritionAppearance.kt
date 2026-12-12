@@ -56,7 +56,7 @@ internal fun NutritionAppearance(content: @Composable () -> Unit) {
     )
     CompositionLocalProvider(LocalMemberDesign provides null, LocalProfilePalette provides palette,
         LocalContentColor provides palette.text) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        MaterialTheme(colorScheme = scheme) { com.kgyms.app.ui.member.MemberPressEffect(content) }
     }
 }
 

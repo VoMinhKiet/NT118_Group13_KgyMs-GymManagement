@@ -155,7 +155,7 @@ internal fun MemberDesignAppearance(
             LocalProfilePalette provides design.palette,
             LocalContentColor provides design.palette.text,
         ) {
-            MaterialTheme(colorScheme = scheme, content = content)
+            MaterialTheme(colorScheme = scheme) { MemberPressEffect(content) }
         }
     }
 }
