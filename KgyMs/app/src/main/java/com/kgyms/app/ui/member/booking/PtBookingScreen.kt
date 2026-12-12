@@ -37,6 +37,7 @@ import com.kgyms.app.viewmodel.booking.PtBookingViewModel
 import com.kgyms.app.viewmodel.booking.PtOption
 import com.kgyms.app.viewmodel.booking.ptOptions
 import kotlinx.coroutines.delay
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 /** "PT của tôi": HLV được phân công, nhắn tin/giáo án, lịch sắp tới và đặt lịch mới. */
 @Composable

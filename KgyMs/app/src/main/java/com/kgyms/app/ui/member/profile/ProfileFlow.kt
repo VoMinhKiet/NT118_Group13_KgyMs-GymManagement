@@ -8,7 +8,6 @@ import com.kgyms.app.viewmodel.trainer.TrainerScheduleViewModel
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -37,6 +36,7 @@ import com.kgyms.app.viewmodel.profile.ChangePasswordViewModel
 import com.kgyms.app.viewmodel.profile.DeleteAccountViewModel
 import com.kgyms.app.viewmodel.membership.MembershipValidity
 import com.kgyms.app.viewmodel.profile.EmailChangeError
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 internal enum class ProfileDestination {
     Profile, Membership, MembershipCards, Edit, Goals, Notifications, Settings, Password, Appearance, Privacy, Help, Contact, Complaint, TrainerSchedule,

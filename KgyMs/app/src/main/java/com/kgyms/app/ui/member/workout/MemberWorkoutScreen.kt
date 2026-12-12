@@ -59,6 +59,8 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.kgyms.app.ui.member.MemberOutlinedButton as OutlinedButton
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 @Composable
 internal fun MemberWorkoutScreen(

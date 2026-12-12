@@ -30,6 +30,7 @@ import com.kgyms.app.data.model.ExerciseUiModel
 import com.kgyms.app.data.model.SessionStatus
 import com.kgyms.app.data.model.WorkoutSummaryUiModel
 import com.kgyms.app.data.model.WorkoutText
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 @Composable internal fun WorkoutText.localized() = inLanguage(LocalProfileLanguage.current)
 

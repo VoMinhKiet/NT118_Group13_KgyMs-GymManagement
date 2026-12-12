@@ -6,7 +6,6 @@ import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -15,6 +14,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kgyms.app.viewmodel.profile.ContactSupportViewModel
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 private data class FaqEntry(val key: String, val category: String, val question: String, val answer: String)
 

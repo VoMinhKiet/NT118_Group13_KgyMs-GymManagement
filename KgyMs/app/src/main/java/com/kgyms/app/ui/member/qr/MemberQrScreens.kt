@@ -73,6 +73,8 @@ import com.kgyms.app.viewmodel.qr.QrPaymentDetailUi
 import com.kgyms.app.viewmodel.qr.QrPaymentMessage
 import com.kgyms.app.viewmodel.qr.QrPaymentUiState
 import com.kgyms.app.viewmodel.qr.QrPaymentViewModel
+import com.kgyms.app.ui.member.MemberOutlinedButton as OutlinedButton
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 private enum class QrPage { Hub, CheckIn, Payment }
 

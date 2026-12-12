@@ -56,6 +56,8 @@ import com.kgyms.app.utils.PersonalPlanEditor
 import com.kgyms.app.utils.PersonalPlanGenerator
 import kotlinx.coroutines.launch
 import java.util.TimeZone
+import com.kgyms.app.ui.member.MemberOutlinedButton as OutlinedButton
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 @Composable
 private fun storageNotice(state: PersonalPlanState): String? = if (state.repository is SyncedPersonalPlanRepository) when (state.syncStatus) {

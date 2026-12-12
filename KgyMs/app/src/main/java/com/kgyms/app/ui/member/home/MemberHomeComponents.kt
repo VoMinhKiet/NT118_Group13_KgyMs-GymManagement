@@ -37,6 +37,7 @@ import com.kgyms.app.data.model.HomeWeeklyGoal
 import com.kgyms.app.ui.member.recommendation.WeeklyAchievement
 import com.kgyms.app.ui.member.workout.exerciseSuccessInk
 import com.kgyms.app.data.model.MemberHomeUiData
+import com.kgyms.app.ui.member.MemberIconButton as IconButton
 
 @Composable
 internal fun HomeHeader(home: MemberHomeUiData, onProfile: () -> Unit, onNotifications: () -> Unit) {

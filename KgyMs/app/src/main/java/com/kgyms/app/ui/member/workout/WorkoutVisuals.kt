@@ -35,6 +35,7 @@ import com.kgyms.app.ui.member.MemberContentPhoto
 import com.kgyms.app.ui.member.plan.planHeroImage
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.profileText as tr
+import com.kgyms.app.ui.member.MemberIconButton as IconButton
 
 @Composable
 internal fun WorkoutHeader(

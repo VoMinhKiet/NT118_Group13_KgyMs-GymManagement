@@ -49,6 +49,8 @@ import com.kgyms.app.ui.member.progress.LocalWorkoutHistory
 import com.kgyms.app.ui.member.workout.ExerciseCard
 import com.kgyms.app.ui.member.workout.exerciseSuccessInk
 import com.kgyms.app.ui.member.workout.localized
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
+import com.kgyms.app.ui.member.MemberIconButton as IconButton
 
 @Composable
 internal fun PlanAppearance(content: @Composable () -> Unit) = MemberDesignAppearance(content = content)

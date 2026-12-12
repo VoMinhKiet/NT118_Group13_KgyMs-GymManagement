@@ -35,6 +35,8 @@ import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.profileText as tr
 import com.kgyms.app.ui.member.workout.WorkoutHeader
 import kotlin.math.roundToInt
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
+import com.kgyms.app.ui.member.MemberIconButton as IconButton
 
 @Composable
 internal fun NutritionFoodLibrary(onBack: () -> Unit, onFood: (String) -> Unit) {

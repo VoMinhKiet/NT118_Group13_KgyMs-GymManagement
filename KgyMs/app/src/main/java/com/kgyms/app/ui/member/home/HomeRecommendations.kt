@@ -42,6 +42,8 @@ import com.kgyms.app.ui.member.workout.exerciseVideoCatalog
 import com.kgyms.app.ui.member.workout.localized
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
+import com.kgyms.app.ui.member.MemberIconButton as IconButton
 
 @Composable
 internal fun HomeWorkoutRecommendations(binding: HomeRecommendationBinding, onAction: (MemberHomeAction) -> Unit) {

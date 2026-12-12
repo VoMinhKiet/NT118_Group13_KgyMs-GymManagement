@@ -23,6 +23,7 @@ import com.kgyms.app.viewmodel.workout.ExerciseVideoViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 internal val LocalMemberAccount = staticCompositionLocalOf<MemberAccountState?> { null }
 

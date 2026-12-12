@@ -23,6 +23,7 @@ import com.kgyms.app.push.NotificationPermissionState
 import com.kgyms.app.push.rememberNotificationPermissionState
 import com.kgyms.app.data.repository.LanguageRepository
 import kotlinx.coroutines.launch
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 @Composable
 internal fun SettingsScreen(dark: Boolean, language: String, onBack: () -> Unit, onNavigate: (ProfileDestination) -> Unit, onDeleteAccount: () -> Unit) {

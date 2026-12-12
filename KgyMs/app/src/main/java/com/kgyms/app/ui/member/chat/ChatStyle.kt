@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import com.kgyms.app.ui.member.memberAccentBrush
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.profileText as tr
+import com.kgyms.app.ui.member.MemberIconButton as IconButton
 
 /** Hình tròn chữ cái đầu tên (lấy hai từ cuối, hợp với tên tiếng Việt). */
 @Composable

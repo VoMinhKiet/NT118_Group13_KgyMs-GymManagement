@@ -49,6 +49,7 @@ import com.kgyms.app.ui.member.decodeMemberAvatar
 import com.kgyms.app.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 
 @Composable

@@ -7,7 +7,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -25,6 +24,7 @@ import com.kgyms.app.viewmodel.profile.DeleteAccountError
 import com.kgyms.app.viewmodel.profile.DeleteAccountViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 /** Xác nhận xóa tài khoản: nhập lại mật khẩu (hoặc chọn lại Google) và chờ hết đếm ngược. */
 @Composable

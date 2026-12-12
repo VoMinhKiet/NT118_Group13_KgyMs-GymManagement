@@ -24,6 +24,7 @@ import com.kgyms.app.ui.member.profile.ProfilePage
 import com.kgyms.app.ui.member.profile.ProfileSectionTitle
 import com.kgyms.app.ui.member.profile.profileText as tr
 import com.kgyms.app.viewmodel.trainer.TrainerScheduleViewModel
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 private enum class Ask { Reject, Propose, Complete, Absent }
 

@@ -48,6 +48,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import com.kgyms.app.ui.member.MemberOutlinedButton as OutlinedButton
 
 @Composable
 internal fun ProgressWeeklyCard(stats: ProgressAnalytics, date: DateFormat, load: ProgressLoad) {

@@ -37,6 +37,8 @@ import com.kgyms.app.data.model.PackageType
 import com.kgyms.app.viewmodel.membership.*
 import java.text.NumberFormat
 import java.util.Locale
+import com.kgyms.app.ui.member.MemberOutlinedButton as OutlinedButton
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 /** onCheckout is a handoff only. The default route has no purchase or payment operation. */
 @OptIn(ExperimentalMaterial3Api::class)
