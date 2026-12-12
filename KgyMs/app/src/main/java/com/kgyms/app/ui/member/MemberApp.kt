@@ -207,17 +207,17 @@ private fun MemberShell(
         when {
             selected == MemberTab.Nutrition -> closeNutrition()
             selected == MemberTab.Plan && planSection == MemberPlanSection.Progress.name -> closeProgress()
-            selected == MemberTab.Plan && planSection == MemberPlanSection.Workout.name -> {
-                workoutEntry = "plan"
-                workoutRequest++
-                planSection = MemberPlanSection.Overview.name
-            }
             else -> select(MemberTab.Home)
         }
     }
     val bar: @Composable () -> Unit = {
         MemberBottomBar(selected) { tab ->
             if (tab == MemberTab.Home) homeDiscovery = emptyList()
+            // Rời tab Kế hoạch khi đang ở Tiến độ thì lần sau vào lại phải thấy Kế hoạch, không phải Tiến độ.
+            if (selected == MemberTab.Plan && tab != MemberTab.Plan) {
+                planSection = MemberPlanSection.Overview.name
+                progressFromHome = false
+            }
             if (tab == MemberTab.Nutrition && selected != tab) {
                 nutritionReturn = if (selected == MemberTab.Plan) MemberTab.Plan.name else MemberTab.Home.name
             }
@@ -383,6 +383,7 @@ private fun MemberShell(
                                 onHome = { select(MemberTab.Home) },
                                 onCreatePersonalPlan = { planSetup = true },
                                 onProgress = { openProgress(false) },
+                                onTrainer = { homePackages = null; homeInbox = false; homeBooking = true; select(MemberTab.Home) },
                                 dataSource = com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource)
                         }
                     }

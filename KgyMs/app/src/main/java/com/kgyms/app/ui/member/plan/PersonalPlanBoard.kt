@@ -401,7 +401,7 @@ internal fun PlanShortcuts(onWorkouts: () -> Unit, onTrainer: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PlanShortcut(tr("Bài tập", "Workouts"), R.drawable.home_icon_workout, "plan_explore",
             memberDesign().activity, Modifier.weight(1f), onWorkouts)
-        PlanShortcut(tr("HLV", "My PT"), R.drawable.home_icon_pt, "workout_assigned",
+        PlanShortcut(tr("PT của tôi", "My trainer"), R.drawable.home_icon_pt, "workout_assigned",
             FitnessTone(p.accent, p.tint, p.accent), Modifier.weight(1f), onTrainer)
     }
 }

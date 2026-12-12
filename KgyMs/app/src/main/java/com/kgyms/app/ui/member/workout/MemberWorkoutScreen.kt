@@ -72,6 +72,8 @@ internal fun MemberWorkoutScreen(
     onCreatePersonalPlan: () -> Unit = {},
     onProgress: (() -> Unit)? = null,
     onEntryBack: (() -> Unit)? = null,
+    /** Mở màn "PT của tôi" thật (HLV admin gán, chat, đặt lịch). Không có thì dùng màn HLV mẫu. */
+    onTrainer: (() -> Unit)? = null,
 ) {
     val owner = com.kgyms.app.ui.member.LocalMemberAccount.current?.uid?.let { "uid:$it" } ?: "demo"
     key(owner) {
@@ -89,6 +91,7 @@ internal fun MemberWorkoutScreen(
                     onCreatePersonalPlan,
                     onProgress,
                     onEntryBack,
+                    onTrainer,
                 )
             }
         }
@@ -108,6 +111,7 @@ private fun MemberWorkoutContent(
     onCreatePersonalPlan: () -> Unit,
     onProgress: (() -> Unit)?,
     onEntryBack: (() -> Unit)?,
+    openTrainer: (() -> Unit)?,
 ) {
     var stack by rememberSaveable { mutableStateOf(listOf(entry)) }
     var handled by rememberSaveable { mutableIntStateOf(request) }
@@ -672,7 +676,7 @@ private fun MemberWorkoutContent(
                             ) {
                                 PlanShortcuts(
                                     onWorkouts = { navigate("hub") },
-                                    onTrainer = { navigate("assigned") },
+                                    onTrainer = { openTrainer?.invoke() ?: navigate("assigned") },
                                 )
                             }
                         }
@@ -766,8 +770,8 @@ private fun MemberWorkoutContent(
 
 @Composable
 private fun WorkoutRouteAppearance(route: String, content: @Composable () -> Unit) {
-    if (route == "assigned" || route == "chat") MemberDashboardAppearance(content = content)
-    else content()
+    // Cùng bảng màu xanh lá của Member, không đổi sang bảng tím cũ.
+    content()
 }
 
 @Composable
