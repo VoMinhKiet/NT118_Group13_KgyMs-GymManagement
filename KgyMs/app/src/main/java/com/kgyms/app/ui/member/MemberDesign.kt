@@ -175,3 +175,12 @@ internal fun MemberDesignAppearance(
         }
     }
 }
+
+/** Màu gói PT trong giao diện xanh lá của Member; null ngoài Member (Admin giữ màu gốc). */
+@Composable
+internal fun memberPtColor(): Color? = LocalMemberDesign.current?.activity?.fill
+
+@Composable
+internal fun memberPtBrush(): Brush? = LocalMemberDesign.current?.let {
+    Brush.horizontalGradient(if (isMemberLightTheme()) listOf(it.activity.ink, it.activity.fill) else listOf(Color(0xFF1C6672), Color(0xFF123F4A)))
+}

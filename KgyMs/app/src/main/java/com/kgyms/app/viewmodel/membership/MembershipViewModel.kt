@@ -82,7 +82,7 @@ class MembershipViewModel(
         _state.update { if (it.uid == uid && repository.currentUid() == uid) transform(it) else it }
     }
 
-    override fun onCleared() { observation.cancel(); validityClock.cancel(); super.onCleared() }
+    override fun onCleared() { observation.cancel(); validityClock.cancel() }
 
     private fun Throwable.loadError() = if (message.orEmpty().contains("permission", true))
         MembershipLoadError.Permission else MembershipLoadError.Unavailable

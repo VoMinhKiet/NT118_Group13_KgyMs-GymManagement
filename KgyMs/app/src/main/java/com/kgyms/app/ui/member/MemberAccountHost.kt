@@ -167,6 +167,6 @@ internal fun MemberAccountHost(
 
 @Composable
 private fun MemberAccountAppearance(content: @Composable () -> Unit) {
-    if (MaterialTheme.colorScheme.background.luminance() < .5f) MemberDashboardAppearance(dark = true, content = content)
+    if (MaterialTheme.colorScheme.background.luminance() < .5f) MemberDesignAppearance(dark = true, content = content)
     else content()
 }

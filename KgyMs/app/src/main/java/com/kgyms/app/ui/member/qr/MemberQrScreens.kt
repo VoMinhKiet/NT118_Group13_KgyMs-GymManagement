@@ -20,6 +20,9 @@ import com.kgyms.app.ui.member.MemberCardShape
 import com.kgyms.app.ui.member.memberDesign
 import com.kgyms.app.ui.member.PreserveMemberServiceAppearance
 import com.kgyms.app.ui.member.memberAccentBrush
+import com.kgyms.app.ui.member.memberPtBrush
+import com.kgyms.app.ui.member.memberPtColor
+import com.kgyms.app.ui.member.LocalMemberDesign
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.graphics.Brush
 import com.kgyms.app.R
@@ -549,13 +552,14 @@ private fun PackageList(
 @Composable
 private fun packageColor(isPt: Boolean): Color = when {
     !isPt -> LocalProfilePalette.current.accent
+    memberPtColor() != null -> memberPtColor()!!
     isMemberLightTheme() -> Color(0xFF6A45C2)
     else -> Color(0xFF5CC8DA)
 }
 
 @Composable
 private fun packageHeaderBrush(isPt: Boolean): Brush = if (!isPt) memberAccentBrush()
-    else Brush.horizontalGradient(
+    else memberPtBrush() ?: Brush.horizontalGradient(
         if (isMemberLightTheme()) listOf(Color(0xFF4A2E9E), Color(0xFF8464D0))
         else listOf(Color(0xFF1C6672), Color(0xFF123F4A))
     )

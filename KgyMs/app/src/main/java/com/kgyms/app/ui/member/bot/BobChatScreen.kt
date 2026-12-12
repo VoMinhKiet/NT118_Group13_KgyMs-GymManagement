@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kgyms.app.ui.member.LocalMemberAccount
+import com.kgyms.app.ui.member.profile.profileText as tr
 import com.kgyms.app.viewmodel.member.ChatViewModel
 
 @Composable
@@ -75,7 +76,7 @@ fun BobChatScreen(
             IconButton(onClick = onHome) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Về trang chủ",
+                    contentDescription = tr("Về trang chủ", "Back to home"),
                     tint = MaterialTheme.colorScheme.onBackground
                 )
             }
@@ -93,7 +94,7 @@ fun BobChatScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Bạn đồng hành tập luyện · KgyMs",
+                        text = tr("Bạn đồng hành tập luyện · KgyMs", "Your training buddy · KgyMs"),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
                     )
@@ -104,7 +105,7 @@ fun BobChatScreen(
             IconButton(onClick = { showClearDialog = true }) {
                 Icon(
                     imageVector = Icons.Default.Delete,
-                    contentDescription = "Clear History",
+                    contentDescription = tr("Xóa lịch sử", "Clear history"),
                     tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
                 )
             }
@@ -159,7 +160,7 @@ fun BobChatScreen(
                                     verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
                                     Text(
-                                        text = "Nguồn tham khảo",
+                                        text = tr("Nguồn tham khảo", "Sources"),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold
@@ -183,7 +184,7 @@ fun BobChatScreen(
             if (isLoading) {
                 item {
                     Text(
-                        text = "Bob đang suy nghĩ...",
+                        text = tr("Bob đang suy nghĩ...", "Bob is thinking..."),
                         color = MaterialTheme.colorScheme.primary,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(start = 8.dp)
@@ -211,7 +212,7 @@ fun BobChatScreen(
             OutlinedTextField(
                 value = userInput,
                 onValueChange = { userInput = it },
-                placeholder = { Text("Nhắn gì đó cho Bob...") },
+                placeholder = { Text(tr("Nhắn gì đó cho Bob...", "Message Bob...")) },
                 modifier = Modifier
                     .weight(1f)
                     .height(56.dp),
@@ -248,7 +249,7 @@ fun BobChatScreen(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Send,
-                    contentDescription = "Send",
+                    contentDescription = tr("Gửi", "Send"),
                     tint = if (userInput.isNotBlank() && !isLoading) MaterialTheme.colorScheme.onPrimary
                     else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -260,8 +261,8 @@ fun BobChatScreen(
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
-            title = { Text("Xóa lịch sử trò chuyện") },
-            text = { Text("Bạn có chắc chắn muốn xóa toàn bộ lịch sử trò chuyện với Bob không?") },
+            title = { Text(tr("Xóa lịch sử trò chuyện", "Clear chat history")) },
+            text = { Text(tr("Bạn có chắc chắn muốn xóa toàn bộ lịch sử trò chuyện với Bob không?", "Are you sure you want to delete your entire chat history with Bob?")) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -269,12 +270,12 @@ fun BobChatScreen(
                         showClearDialog = false
                     }
                 ) {
-                    Text("Xóa", color = MaterialTheme.colorScheme.error)
+                    Text(tr("Xóa", "Delete"), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearDialog = false }) {
-                    Text("Hủy")
+                    Text(tr("Hủy", "Cancel"))
                 }
             }
         )
