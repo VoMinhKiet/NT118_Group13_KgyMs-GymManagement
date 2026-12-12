@@ -352,7 +352,7 @@ private fun MemberShell(
                     }
                 } else if (tab == MemberTab.Profile) {
                     profileContent(bar)
-                } else if (selected == MemberTab.Plan) {
+                } else if (tab == MemberTab.Plan) {
                     if (planSection == MemberPlanSection.Progress.name) {
                         MemberProgressScreen(
                             uid = LocalMemberAccount.current?.uid,
@@ -382,7 +382,6 @@ private fun MemberShell(
                                 onOverview = { select(MemberTab.Home) },
                                 onHome = { select(MemberTab.Home) },
                                 onCreatePersonalPlan = { planSetup = true },
-                                onTrainer = { homePackages = null; homeInbox = false; homeBooking = true; select(MemberTab.Home) },
                                 onProgress = { openProgress(false) },
                                 dataSource = com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource)
                         }
@@ -405,7 +404,7 @@ private fun MemberShell(
         }
     }
     if (showBobSheet) {
-        MemberDashboardAppearance {
+        MemberDesignAppearance {
             ModalBottomSheet(
                 onDismissRequest = { bobChatOpen = false },
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)

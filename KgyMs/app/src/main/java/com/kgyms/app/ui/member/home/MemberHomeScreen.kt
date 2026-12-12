@@ -117,12 +117,11 @@ private fun MemberHomeDashboard(
                     onOpen = { onAction(MemberHomeAction.PersonalSession(it)) },
                     onView = { onAction(MemberHomeAction.PersonalSchedule) })
             }
-            item(key = "actions") { HomeQuickActions(onAction, { onAction(MemberHomeAction.Booking) }) }
+            item(key = "actions") { HomeQuickActions(onAction, { onAction(MemberHomeAction.AssignedWorkout) }) }
             item(key = "services") {
                 HomeMemberServices(account?.uid.takeIf { hasDefaultFirebase }, membership,
                     onBooking = { onAction(MemberHomeAction.Booking) },
-                    // Chưa có gói thì mở thẳng danh mục; đã có thì xem gói của tôi (tab bên cạnh để gia hạn).
-                    onPackages = { onAction(MemberHomeAction.Membership(openCatalog = membership.owned.isEmpty())) })
+                    onRenew = { onAction(MemberHomeAction.Membership(openCatalog = true)) })
             }
             item(key = "goal") {
                 if(history!=null) com.kgyms.app.ui.member.profile.ProfileCard {
@@ -146,9 +145,9 @@ private fun MemberHomeDashboard(
     }
 }
 
-/** Hai thẻ dưới buổi tập hôm nay: PT của tôi và Gói tập; xếp dọc khi màn hẹp hoặc chữ lớn. */
+/** Hai thẻ hành động dưới buổi tập hôm nay; xếp dọc khi màn hẹp hoặc chữ lớn. */
 @Composable
-private fun HomeMemberServices(uid: String?, membership: MembershipUiState, onBooking: () -> Unit, onPackages: () -> Unit) {
+private fun HomeMemberServices(uid: String?, membership: MembershipUiState, onBooking: () -> Unit, onRenew: () -> Unit) {
     val largeText = LocalDensity.current.fontScale > 1.3f
     val bookings = if (uid != null) viewModel<PtBookingViewModel>(key = "pt-booking:$uid") { PtBookingViewModel(uid) } else null
     val next = bookings?.state?.collectAsState()?.value?.upcoming?.firstOrNull()
@@ -156,24 +155,21 @@ private fun HomeMemberServices(uid: String?, membership: MembershipUiState, onBo
 
     val nextLabel = next?.let { BookingSlots.label(it.scheduledAt) }
     val bookingDetail = if (nextLabel != null) tr("Lịch tới: $nextLabel", "Next: $nextLabel")
-    else tr("Đặt lịch, nhắn tin với HLV", "Book and message your trainer")
+    else tr("Hẹn giờ tập với PT", "Book time with your trainer")
     val renewDetail = when {
+        daysLeft == null -> tr("Chọn gói để bắt đầu tập", "Pick a package to start")
         daysLeft == 0 -> tr("Gói hết hạn hôm nay", "Expires today")
-        daysLeft != null -> tr("Gói còn $daysLeft ngày", "$daysLeft days left")
-        // Chưa có gói đang chạy: báo trạng thái (đang tải, chờ kích hoạt, đóng băng...) thay vì để trống.
-        membership.owned.isNotEmpty() || membership.membershipsLoading -> membershipSummaryText(membership)
-        else -> tr("Chọn gói để bắt đầu tập", "Pick a package to start")
+        else -> tr("Gói còn $daysLeft ngày", "$daysLeft days left")
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stacked = maxWidth < 280.dp || largeText
         val booking: @Composable (Modifier) -> Unit = { modifier ->
-            ServiceCard(R.drawable.home_icon_pt, tr("PT của tôi", "My trainer"), bookingDetail, memberDesign().activity,
+            ServiceCard(R.drawable.home_icon_booking, tr("Đặt lịch", "Bookings"), bookingDetail, memberDesign().activity,
                 onClick = onBooking, modifier = modifier.testTag("home_booking"))
         }
         val renew: @Composable (Modifier) -> Unit = { modifier ->
-            ServiceCard(R.drawable.home_icon_membership,
-                if (membership.owned.isEmpty() && !membership.membershipsLoading) tr("Mở thẻ", "Join") else tr("Gói tập", "Packages"),
-                renewDetail, memberDesign().energy, onClick = onPackages, modifier = modifier.testTag("home_membership"))
+            ServiceCard(R.drawable.home_icon_membership, if (daysLeft == null) tr("Mở thẻ", "Join") else tr("Gia hạn", "Renew"),
+                renewDetail, memberDesign().energy, onClick = onRenew, modifier = modifier.testTag("home_card_request"))
         }
         if (stacked) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             booking(Modifier.fillMaxWidth())
