@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -38,21 +39,27 @@ import com.kgyms.app.data.model.*
 import com.kgyms.app.data.reference.WorkoutReferenceCatalog
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.MemberShellAppearance as ProfileAppearance
-import com.kgyms.app.ui.member.MemberDashboardAppearance
+import com.kgyms.app.ui.member.MemberCardShape
+import com.kgyms.app.ui.member.MemberDesignAppearance
+import com.kgyms.app.ui.member.FitnessTone
+import com.kgyms.app.ui.member.MemberIconTile
+import com.kgyms.app.ui.member.memberDesign
 import com.kgyms.app.ui.member.profile.profileText as tr
 import com.kgyms.app.ui.member.progress.LocalWorkoutHistory
 import com.kgyms.app.ui.member.workout.ExerciseCard
 import com.kgyms.app.ui.member.workout.exerciseSuccessInk
 import com.kgyms.app.ui.member.workout.localized
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
+import com.kgyms.app.ui.member.MemberIconButton as IconButton
 
 @Composable
-internal fun PlanAppearance(content: @Composable () -> Unit) = MemberDashboardAppearance(content = content)
+internal fun PlanAppearance(content: @Composable () -> Unit) = MemberDesignAppearance(content = content)
 
 internal fun planHeroAsset(dark: Boolean, rest: Boolean): Int = when {
     dark && rest -> R.drawable.plan_hero_rest_dark
     dark -> R.drawable.plan_hero_workout_dark
-    rest -> R.drawable.plan_hero_rest
-    else -> R.drawable.plan_hero_workout
+    rest -> R.drawable.member_plan_recovery_light
+    else -> R.drawable.member_plan_training_light
 }
 
 @Composable
@@ -82,6 +89,7 @@ internal fun PlanBoard(
     onEdit: (PersonalPlanSession) -> Unit,
     historyPreview: WorkoutHistoryArchive? = null,
     onExercise: ((String) -> Unit)? = null,
+    onProgress: (() -> Unit)? = null,
     shortcuts: @Composable () -> Unit = {},
 ) {
     val palette = LocalProfilePalette.current
@@ -101,7 +109,8 @@ internal fun PlanBoard(
     val session = sessions[selected]
     val draft = session?.let { history?.activeDraft(it.id) }
     val completed = selected in completedDays
-    val canStartToday = selected == today && draft == null && !completed && state?.let { !it.loading && !it.failed && !it.busy } != false
+    val canBegin = canStartWorkout(session?.date, plan.config.zoneId, now) &&
+        draft == null && !completed && state?.let { !it.loading && !it.failed && !it.busy } != false
     val dateLabel = if (selected == today) tr("Hôm nay", "Today") else PlanDates.display(selected)
     val successInk = exerciseSuccessInk()
 
@@ -186,11 +195,13 @@ internal fun PlanBoard(
                 tr("${session.exerciseIds.size} bài tập", "${session.exerciseIds.size} exercises"),
                 template?.durationMinutes?.takeIf { it > 0 }?.let { tr("~ $it phút", "~ $it min") },
             ).joinToString("  ·  ")
-            val start = onStartToday?.takeIf { canStartToday }
+            val start = onStartToday?.takeIf { canBegin }
             val action = when {
                 draft != null -> tr("Tiếp tục tập", "Continue workout")
                 completed -> tr("Xem buổi đã tập", "Review workout")
+                start != null && selected < today -> tr("Tập bù", "Make up workout")
                 start != null -> tr("Bắt đầu tập", "Start workout")
+                selected > today -> tr("Xem trước buổi tập", "Preview workout")
                 else -> tr("Mở buổi tập", "Open workout")
             }
             PlanHero(
@@ -250,15 +261,15 @@ internal fun PlanBoard(
             }
         }
         if (sessions.isNotEmpty() && history != null && state?.let { !it.loading && !it.failed } != false) {
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Column(planProgressModifier(onProgress), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(tr("Tiến độ tuần", "Weekly progress"), style = MaterialTheme.typography.labelLarge)
+                    Text(tr("Tiến độ tuần", "Weekly progress") + if (onProgress != null) "  ›" else "", style = MaterialTheme.typography.labelLarge)
                     Text("${completedDays.size} / ${sessions.size} " + tr("buổi", "workouts"), style = MaterialTheme.typography.labelLarge)
                 }
                 LinearProgressIndicator(progress = { completedDays.size.toFloat() / sessions.size },
                     modifier = Modifier.fillMaxWidth().height(7.dp), color = MaterialTheme.colorScheme.tertiary, trackColor = palette.border)
             }
-        }
+        } else PlanProgressLink(onProgress)
         shortcuts()
         if (session != null) {
             val exercises = remember(session, catalog) {
@@ -298,6 +309,19 @@ internal fun PlanBoard(
     }
 }
 
+private fun planProgressModifier(onProgress: (() -> Unit)?): Modifier =
+    if (onProgress == null) Modifier else Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        .testTag("plan_open_progress").clickable(role = Role.Button, onClick = onProgress)
+
+@Composable
+internal fun PlanProgressLink(onProgress: (() -> Unit)?) {
+    if (onProgress != null) {
+        TextButton(onClick = onProgress, modifier = Modifier.testTag("plan_open_progress")) {
+            Text(tr("Tiến độ và lịch sử", "Progress and history"))
+        }
+    }
+}
+
 @Composable
 internal fun PlanManagement(onSaved: () -> Unit, onCreate: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -331,8 +355,7 @@ private fun PlanHero(imageRes: Int, title: String, label: String, detail: String
     labelTag: String? = null, action: (@Composable () -> Unit)? = null) {
     val palette = LocalProfilePalette.current
     val dark = palette.background.luminance() < .5f
-    val shape = RoundedCornerShape(21.dp)
-    Surface(modifier.fillMaxWidth(), shape = shape, color = palette.card, shadowElevation = 2.dp) {
+    Surface(modifier.fillMaxWidth(), shape = MemberCardShape, color = palette.card, shadowElevation = 2.dp) {
         Box {
             Image(painterResource(imageRes), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
             if (dark) {
@@ -344,7 +367,7 @@ private fun PlanHero(imageRes: Int, title: String, label: String, detail: String
                     .91f to Color.Transparent,
                 )))
             } else {
-                val neutral = Color(0xFFF6F1FF)
+                val neutral = palette.background
                 Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
                     0f to neutral.copy(alpha = .94f),
                     .48f to neutral.copy(alpha = .67f),
@@ -375,23 +398,26 @@ private fun PlanHero(imageRes: Int, title: String, label: String, detail: String
 }
 
 @Composable
-internal fun PlanShortcuts(onWorkouts: () -> Unit, onTrainer: () -> Unit, onNutrition: () -> Unit) {
+internal fun PlanShortcuts(onWorkouts: () -> Unit, onTrainer: () -> Unit) {
+    val p = LocalProfilePalette.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PlanShortcut(tr("Bài tập", "Workouts"), R.drawable.home_icon_workout, "plan_explore", Modifier.weight(1f), onWorkouts)
-        PlanShortcut(tr("HLV", "My PT"), R.drawable.home_icon_pt, "workout_assigned", Modifier.weight(1f), onTrainer)
-        PlanShortcut(tr("Dinh dưỡng", "Nutrition"), R.drawable.home_icon_nutrition, "plan_nutrition", Modifier.weight(1f), onNutrition)
+        PlanShortcut(tr("Bài tập", "Workouts"), R.drawable.home_icon_workout, "plan_explore",
+            memberDesign().activity, Modifier.weight(1f), onWorkouts)
+        PlanShortcut(tr("PT của tôi", "My trainer"), R.drawable.home_icon_pt, "workout_assigned",
+            FitnessTone(p.accent, p.tint, p.accent), Modifier.weight(1f), onTrainer)
     }
 }
 
 @Composable
-private fun PlanShortcut(label: String, image: Int, tag: String, modifier: Modifier, onClick: () -> Unit) {
+private fun PlanShortcut(label: String, image: Int, tag: String, tone: FitnessTone, modifier: Modifier, onClick: () -> Unit) {
     val palette = LocalProfilePalette.current
-    Surface(onClick = onClick, modifier = modifier.testTag(tag), color = palette.card, shape = RoundedCornerShape(14.dp), shadowElevation = 2.dp) {
-        Column(Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 3.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(painterResource(image), null, Modifier.size(24.dp), tint = palette.accent)
-            Text(label, color = palette.text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    Surface(onClick = onClick, modifier = modifier.testTag(tag), color = palette.card, shape = MemberCardShape,
+        border = BorderStroke(1.dp, palette.border), shadowElevation = 1.dp) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            MemberIconTile(image, tone, size = 38.dp)
+            Text(label, Modifier.weight(1f), color = palette.text, style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -433,7 +459,7 @@ private fun PlanBoardPreview(dark: Boolean, rest: Boolean) {
         PlanAppearance {
             Column(Modifier.fillMaxSize().background(LocalProfilePalette.current.background).verticalScroll(rememberScrollState()).padding(20.dp)) {
                 PlanBoard(plan, 5, catalog, now, true, {}, {}, {}, history) {
-                    PlanShortcuts({}, {}, {})
+                    PlanShortcuts({}, {})
                 }
                 Spacer(Modifier.height(14.dp))
                 PlanManagement({}, {})

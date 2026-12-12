@@ -37,12 +37,13 @@ import com.kgyms.app.viewmodel.booking.PtBookingViewModel
 import com.kgyms.app.viewmodel.booking.PtOption
 import com.kgyms.app.viewmodel.booking.ptOptions
 import kotlinx.coroutines.delay
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
-/** Đặt lịch với PT được phân công: chọn ngày, giờ, gửi yêu cầu cho PT xác nhận. */
+/** "PT của tôi": HLV được phân công, nhắn tin/giáo án, lịch sắp tới và đặt lịch mới. */
 @Composable
 internal fun PtBookingScreen(onBack: () -> Unit, onViewPackages: () -> Unit) {
     val uid = LocalMemberAccount.current?.uid
-    ProfilePage(tr("Đặt lịch với PT", "Book your trainer"), onBack) {
+    ProfilePage(tr("PT của tôi", "My trainer"), onBack) {
         if (uid == null) {
             Text(tr("Bạn cần đăng nhập để đặt lịch.", "Please sign in to book."), Modifier.testTag("booking_signed_out"))
         } else {
@@ -84,10 +85,12 @@ private fun BookingContent(uid: String, onViewPackages: () -> Unit) {
     }
 
     var cancelling by remember { mutableStateOf<PtBooking?>(null) }
-    if (state.upcoming.isNotEmpty()) {
-        ProfileSectionTitle(tr("Lịch sắp tới", "Upcoming"))
-        state.upcoming.forEach {
-            BookingRow(it, onCancel = { cancelling = it }, onRespond = { accept -> model.respond(it.id, accept) })
+    val upcoming: @Composable () -> Unit = {
+        if (state.upcoming.isNotEmpty()) {
+            ProfileSectionTitle(tr("Lịch sắp tới", "Upcoming"))
+            state.upcoming.forEach {
+                BookingRow(it, onCancel = { cancelling = it }, onRespond = { accept -> model.respond(it.id, accept) })
+            }
         }
     }
 
@@ -102,6 +105,7 @@ private fun BookingContent(uid: String, onViewPackages: () -> Unit) {
         }
     }
 
+    if (option == null) upcoming()
     if (option == null && waiting.isEmpty()) {
         if (memberships.membershipsLoading || memberships.packagesLoading) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = p.accent) }
@@ -122,9 +126,11 @@ private fun BookingContent(uid: String, onViewPackages: () -> Unit) {
                 }
             }
         }
-        TrainerCard(option)
+        val bookable = state.bookableFor(option)
+        TrainerCard(option, bookable)
         MemberChatButtons(uid, mapOf(option.trainerUid to option.trainerName))
-        SlotPicker(option, model)
+        upcoming()
+        SlotPicker(option, bookable, model)
     }
 
     if (state.history.isNotEmpty()) {
@@ -156,7 +162,7 @@ private fun BookingContent(uid: String, onViewPackages: () -> Unit) {
 }
 
 @Composable
-private fun TrainerCard(option: PtOption) {
+private fun TrainerCard(option: PtOption, bookable: Int?) {
     val p = LocalProfilePalette.current
     ProfileCard {
         Text(option.trainerName.ifBlank { tr("Huấn luyện viên của bạn", "Your trainer") },
@@ -165,19 +171,25 @@ private fun TrainerCard(option: PtOption) {
         if (option.remaining != null) {
             Text(tr("Còn ${option.remaining}/${option.totalSessions} buổi", "${option.remaining}/${option.totalSessions} sessions left"),
                 color = p.accent, fontWeight = FontWeight.SemiBold)
+            // Lịch đang chờ/đã xác nhận giữ chỗ một buổi (server cũng tính như vậy khi đặt).
+            if (bookable != null && bookable < option.remaining) {
+                Text(tr("Đang giữ chỗ ${option.remaining - bookable} buổi • còn đặt thêm được $bookable",
+                    "${option.remaining - bookable} held by bookings • $bookable more to book"), color = p.muted)
+            }
         }
     }
 }
 
 @Composable
-private fun SlotPicker(option: PtOption, model: PtBookingViewModel) {
+private fun SlotPicker(option: PtOption, bookable: Int?, model: PtBookingViewModel) {
     val state by model.state.collectAsState()
     val p = LocalProfilePalette.current
     val days = BookingSlots.days(state.now).filter { it <= option.endDay }
     val day = state.selectedDay.takeIf { it in days } ?: days.firstOrNull() ?: return
     val takenDays = state.upcoming.map { booking -> days.lastOrNull { it <= booking.scheduledAt } }.toSet()
 
-    ProfileSectionTitle(tr("Chọn ngày", "Pick a day"))
+    ProfileSectionTitle(tr("Đặt lịch mới", "New booking"))
+    Text(tr("Chọn ngày", "Pick a day"), color = p.muted)
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         days.forEach {
             val week = BookingSlots.dayOfWeek(it)
@@ -187,7 +199,7 @@ private fun SlotPicker(option: PtOption, model: PtBookingViewModel) {
         }
     }
 
-    ProfileSectionTitle(tr("Chọn giờ", "Pick a time"))
+    Text(tr("Chọn giờ", "Pick a time"), color = p.muted)
     val slots = BookingSlots.slots(day, state.now)
     when {
         day in takenDays -> Text(tr("Bạn đã có lịch trong ngày này.", "You already have a booking this day."), color = p.muted)
@@ -211,10 +223,11 @@ private fun SlotPicker(option: PtOption, model: PtBookingViewModel) {
         label = { Text(tr("Ghi chú cho PT (không bắt buộc)", "Note for your trainer (optional)")) })
 
     val ready = state.selectedSlot in slots && day !in takenDays && state.selectedSlot !in state.busySlots &&
-        option.remaining != 0 && !state.isSubmitting
+        bookable != 0 && !state.isSubmitting
     val label = when {
         state.isSubmitting -> tr("Đang gửi…", "Sending…")
         option.remaining == 0 -> tr("Đã hết buổi", "No sessions left")
+        bookable == 0 -> tr("Các buổi còn lại đã được đặt hết", "All remaining sessions are booked")
         ready -> tr("Gửi yêu cầu • ", "Request • ") + BookingSlots.label(state.selectedSlot)
         else -> tr("Chọn giờ để gửi yêu cầu", "Pick a time first")
     }

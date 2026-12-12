@@ -56,10 +56,9 @@ import kotlinx.coroutines.launch
 import com.kgyms.app.data.model.*
 import com.kgyms.app.ui.member.profile.LocalProfileLanguage
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
-import com.kgyms.app.ui.member.MemberPhoto
 import com.kgyms.app.ui.member.memberElevatedSurface
-import com.kgyms.app.ui.member.MemberFitnessAppearance
 import com.kgyms.app.ui.member.workout.WorkoutHeader
+import com.kgyms.app.ui.member.MemberContentPhoto
 import com.kgyms.app.ui.member.fitnessColors
 import com.kgyms.app.ui.member.fitnessGridColumns
 import com.kgyms.app.ui.member.FitnessTone
@@ -67,6 +66,9 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import com.kgyms.app.ui.member.MemberOutlinedButton as OutlinedButton
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
+import com.kgyms.app.ui.member.MemberIconButton as IconButton
 
 private data class MealWrite(val target: NutritionMealTarget, val mealId: String?)
 private enum class MealFeedback { Added, Changed, Removed }
@@ -94,12 +96,12 @@ private fun nutritionColors(): NutritionColors {
 /** Drop-in Nutrition entry screen. Parent MemberShell supplies the existing bottom navigation. */
 @Composable
 internal fun NutritionScreen(uid: String?, onBack: () -> Unit, onHome: () -> Unit) {
-    MemberFitnessAppearance { NutritionContent(uid, onBack, onHome) }
+    NutritionAppearance { NutritionContent(uid, onBack, onHome) }
 }
 
 @Composable
 internal fun NutritionRecipeScreen(mealId: String, onBack: () -> Unit, onOpenMenu: () -> Unit) {
-    MemberFitnessAppearance {
+    NutritionAppearance {
         val en = LocalProfileLanguage.current == "en"
         val palette = LocalProfilePalette.current
         val meal = NutritionMealCatalog.byId(mealId)
@@ -877,9 +879,9 @@ private fun MealThumbnail(
     val tone = mealTone(slot)
     val photo = mealPhoto(meal?.id)
     if (photo != null) {
-        MemberPhoto(
-            resource = photo,
-            sourceWidth = 640,
+        MemberContentPhoto(
+            id = meal?.let { "meal:${it.id}" },
+            bundled = photo,
             modifier = modifier.clip(RoundedCornerShape(18.dp)).background(tone.surface),
             scale = contentScale,
         )

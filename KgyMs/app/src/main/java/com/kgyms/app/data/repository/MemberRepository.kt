@@ -1,5 +1,6 @@
 package com.kgyms.app.data.repository
 
+import com.kgyms.app.data.cloudinary.CloudinaryService
 import com.kgyms.app.data.server.KgyMsServerService
 import com.kgyms.app.data.model.TrainerOption
 import com.kgyms.app.data.firebase.MemberService
@@ -23,8 +24,12 @@ class MemberRepository(
     private val paymentService: PaymentService = PaymentService(),
     private val packageService: PackageService = PackageService(),
     private val staffService: StaffService = StaffService(),
-    private val activityLogRepository: ActivityLogRepository = ActivityLogRepository()
+    private val activityLogRepository: ActivityLogRepository = ActivityLogRepository(),
+    private val cloudinary: CloudinaryService = CloudinaryService()
 ) {
+    /** Tải ảnh đại diện của hội viên (link https trên Cloudinary). */
+    suspend fun downloadAvatar(url: String): ByteArray = cloudinary.download(url)
+
     fun observeDirectory(): Flow<MemberDirectory> {
         val memberships = paymentService.observeAllMemberships().orEmpty()
         val payments = paymentService.observeAllPayments().orEmpty()
@@ -47,6 +52,22 @@ class MemberRepository(
                 staffNames = st.associate { it.uid to it.fullName }
             )
         }
+    }
+
+    /**
+     * Chuyển các gói còn ghi "active" nhưng đã quá ngày kết thúc sang "expired" để dữ liệu thô
+     * khớp với những gì hội viên và admin đang thấy. Đọc lại dữ liệu mới nhất ngay lúc quét,
+     * chỉ đụng tới trạng thái, không sửa ngày hay số buổi. Trả về số gói đã chuyển.
+     */
+    suspend fun expireOverdueMemberships(): Int {
+        val today = com.kgyms.app.data.util.AppDates.startOfDay()
+        val overdue = paymentService.getAllMemberships().filter { ms ->
+            ms.id.isNotBlank() && !ms.id.startsWith("_") && ms.status == com.kgyms.app.data.model.MembershipStatus.ACTIVE &&
+                (com.kgyms.app.data.util.AppDates.parseDay(ms.endDate) ?: Long.MAX_VALUE) < today
+        }
+        if (overdue.isEmpty()) return 0
+        paymentService.updatePaths(overdue.associate { "memberships/${it.id}/status" to com.kgyms.app.data.model.MembershipStatus.EXPIRED })
+        return overdue.size
     }
 
     suspend fun assignMemberCode(member: MemberProfile): String {

@@ -83,7 +83,7 @@ class PersonalPlanPresentationUiTest {
                         key(day) {
                             PlanBoard(plan, 5, catalog, PlanDates.millis(day, zone) + 43_200_000L, true,
                                 onOpen = { opened = it }, onStartToday = { started = it }, onEdit = {}, historyPreview = history) {
-                                PlanShortcuts({ shortcut = "workouts" }, { shortcut = "trainer" }, { shortcut = "nutrition" })
+                                PlanShortcuts({ shortcut = "workouts" }, { shortcut = "trainer" })
                             }
                         }
                     }
@@ -94,8 +94,9 @@ class PersonalPlanPresentationUiTest {
         capture("phase1_capture", "phase1-training-light.png")
         compose.onNodeWithTag("personal_session_$workoutDate").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(plan.runtimeSessionId(sessions[1]), started) }
-        compose.onNodeWithTag("plan_nutrition").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals("nutrition", shortcut); day = restDate }
+        compose.onNodeWithTag("plan_nutrition").assertDoesNotExist()
+        compose.onNodeWithTag("plan_explore").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("workouts", shortcut); day = restDate }
         compose.onNodeWithTag("workout_plan").performScrollTo()
         compose.onNodeWithTag("personal_selected_rest").performScrollTo().assertIsDisplayed()
         capture("phase1_capture", "phase1-rest-light.png")

@@ -46,10 +46,15 @@ internal class WorkoutHistoryRepository(val uid: String, private val store: Work
     suspend fun begin(context: WorkoutRunContext, now: Long): WorkoutDraft {
         require(context.exerciseIds.isNotEmpty() && context.exerciseIds.distinct().size == context.exerciseIds.size)
         val result = change { current ->
-            if (context.key in current.drafts) current else current.copy(drafts = current.drafts +
-                (context.key to WorkoutDraft(context, newId(), now)))
+            if (current.activeDraft(context) != null) current else {
+                require(context.canStart(now)) { "Workout is scheduled for a future date" }
+                current.copy(
+                    drafts = current.drafts + (context.key to WorkoutDraft(context, newId(), now)),
+                    finishedRuns = current.finishedRuns - context.key,
+                )
+            }
         }
-        return result.drafts.getValue(context.key)
+        return checkNotNull(result.activeDraft(context))
     }
     suspend fun mark(key: String, id: String) = change { current ->
         val draft = current.drafts[key] ?: return@change current
@@ -57,10 +62,12 @@ internal class WorkoutHistoryRepository(val uid: String, private val store: Work
         current.copy(drafts = current.drafts + (key to draft.copy(performed =
             if (id in draft.performed) draft.performed - id else draft.performed + id)))
     }
-    suspend fun finish(key: String, now: Long): WorkoutAttempt {
+    suspend fun finish(key: String, now: Long): WorkoutAttempt? {
+        var recorded = false
         val result = change { current ->
             val draft = current.drafts[key]
-            if (draft == null) { require(current.finished(key) != null) { "No active workout" }; current }
+            if (draft == null) current
+            else if (draft.performed.isEmpty()) current.copy(drafts = current.drafts - key)
             else {
                 val c = draft.context
                 val attempt = WorkoutAttempt(draft.attemptId, uid, c.logicalSessionId, c.planVersionId, c.workoutId,
@@ -68,12 +75,16 @@ internal class WorkoutHistoryRepository(val uid: String, private val store: Work
                     c.exerciseIds.map { AttemptExercise(it, it in draft.performed) })
                 WorkoutHistoryCodec.decode(WorkoutHistoryCodec.encode(attempt),uid,attempt.id)
                 require(current.attempts.none { it.id == attempt.id })
+                recorded = true
                 current.copy(attempts = current.attempts + attempt, drafts = current.drafts - key,
                     finishedRuns = current.finishedRuns + (key to attempt.id))
             }
         }
-        status.value = HistorySyncState.Pending; requests.tryEmit(Unit)
-        return checkNotNull(result.finished(key))
+        if (recorded) {
+            status.value = HistorySyncState.Pending
+            requests.tryEmit(Unit)
+        }
+        return result.finished(key)
     }
     private fun merge(current: WorkoutHistoryArchive, server: RemoteWorkoutHistory): WorkoutHistoryArchive {
         require(server.attempts.all { it.uid == uid } && server.confirmations.all { it.uid == uid })

@@ -15,7 +15,7 @@ import com.kgyms.app.data.model.MemberProfileEdit
 import com.kgyms.app.data.model.User
 import com.kgyms.app.data.model.memberProfile
 import com.kgyms.app.data.repository.MemberAccountSession
-import com.kgyms.app.data.repository.MemberProfileRepository
+import com.kgyms.app.viewmodel.member.MemberSessionViewModel
 import com.kgyms.app.push.RequestNotificationPermissionOnce
 import com.kgyms.app.ui.member.workout.LocalExerciseVideos
 import com.kgyms.app.viewmodel.profile.AvatarViewModel
@@ -23,6 +23,7 @@ import com.kgyms.app.viewmodel.workout.ExerciseVideoViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 internal val LocalMemberAccount = staticCompositionLocalOf<MemberAccountState?> { null }
 
@@ -109,7 +110,10 @@ internal fun MemberAccountHost(
         return
     }
     key(owner) {
-        val session = remember { MemberAccountSession(owner, MemberProfileRepository(), { auth.currentUser?.uid }) }
+        val sessionHolder = viewModel<MemberSessionViewModel>(key = "member-session:$owner") {
+            MemberSessionViewModel(owner, { FirebaseAuth.getInstance().currentUser?.uid })
+        }
+        val session = remember(sessionHolder) { sessionHolder.openSession() }
         val scope = rememberCoroutineScope()
         val seed = initialUser
         val account = remember { MemberAccountState(session, scope, seed) }
@@ -167,6 +171,6 @@ internal fun MemberAccountHost(
 
 @Composable
 private fun MemberAccountAppearance(content: @Composable () -> Unit) {
-    if (MaterialTheme.colorScheme.background.luminance() < .5f) MemberDashboardAppearance(dark = true, content = content)
+    if (MaterialTheme.colorScheme.background.luminance() < .5f) MemberDesignAppearance(dark = true, content = content)
     else content()
 }

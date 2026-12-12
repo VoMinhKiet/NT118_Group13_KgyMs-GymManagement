@@ -1,5 +1,11 @@
 package com.kgyms.app.ui.admin.components
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.font.FontStyle
 import com.kgyms.app.ui.theme.LocalSetDarkTheme
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -42,6 +48,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kgyms.app.R
 
+/** Logo chữ "KgyMs" nhỏ phía trên tiêu đề: "Kgy" màu chữ, "Ms" màu cam, chấm cam và nhãn ADMIN. */
+@Composable
+fun AdminWordmark(modifier: Modifier = Modifier) {
+    Text(
+        text = buildAnnotatedString {
+            withStyle(SpanStyle(color = AdminColors.TextPrimary)) { append("Kgy") }
+            withStyle(SpanStyle(color = AdminColors.Primary)) { append("Ms") }
+            withStyle(SpanStyle(color = AdminColors.Primary)) { append(" •") }
+            withStyle(SpanStyle(color = AdminColors.TextSecondary, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp,
+                fontSize = 10.sp)) { append(" ADMIN") }
+        },
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Black,
+        fontStyle = FontStyle.Italic,
+        letterSpacing = 0.3.sp,
+        maxLines = 1,
+        modifier = modifier.testTag("admin_wordmark")
+    )
+}
+
 @Composable
 fun AdminTopBar(
     title: String,
@@ -63,7 +89,7 @@ fun AdminTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp),
+                .height(56.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -72,9 +98,11 @@ fun AdminTopBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (showBackButton) {
+                    val (backSource, backMuscle) = rememberAdminMuscle(CircleShape)
                     IconButton(
                         onClick = { onBack?.invoke() },
-                        modifier = Modifier
+                        interactionSource = backSource,
+                        modifier = backMuscle
                             .size(44.dp)
                             .testTag("admin_back")
                     ) {
@@ -89,6 +117,7 @@ fun AdminTopBar(
                 }
 
                 Column {
+                    AdminWordmark()
                     Text(
                         text = title,
                         color = AdminColors.TextPrimary,
@@ -112,13 +141,14 @@ fun AdminTopBar(
             }
 
             Box {
+                val (logoPress, logoFlex) = rememberPressScale()
                 Image(
                     painter = painterResource(id = R.drawable.profile_kgyms_logo),
                     contentDescription = "Menu tài khoản Admin",
-                    modifier = Modifier
+                    modifier = logoFlex
                         .size(width = 44.dp, height = 32.dp)
                         .testTag("admin_account_menu")
-                        .clickable { menuExpanded = true }
+                        .clickable(logoPress, LocalIndication.current) { menuExpanded = true }
                 )
 
                 DropdownMenu(

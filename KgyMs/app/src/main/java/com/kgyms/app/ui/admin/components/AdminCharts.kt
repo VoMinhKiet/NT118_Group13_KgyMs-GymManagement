@@ -1,5 +1,6 @@
 package com.kgyms.app.ui.admin.components
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -190,12 +191,14 @@ fun AdminSegmented(options: List<Pair<String, String>>, selected: String, onSele
     ) {
         options.forEach { (key, label) ->
             val active = key == selected
+            val (press, flex) = rememberPressScale()
             Box(
                 modifier = Modifier
                     .weight(1f)
+                    .then(flex)
                     .clip(RoundedCornerShape(14.dp))
                     .background(if (active) AdminColors.Surface else Color.Transparent)
-                    .clickable(role = Role.Tab) { onSelect(key) }
+                    .clickable(press, LocalIndication.current, role = Role.Tab) { onSelect(key) }
                     .semantics { this.selected = active }
                     .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center

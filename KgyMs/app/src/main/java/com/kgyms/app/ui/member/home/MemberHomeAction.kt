@@ -10,7 +10,6 @@ sealed interface MemberHomeAction {
     data class OpenExerciseGuide(val exerciseId: String) : MemberHomeAction
     data class OpenMealRecipe(val mealId: String) : MemberHomeAction
     data class RecommendedWorkout(val workoutId: String) : MemberHomeAction
-    data object AssignedWorkout : MemberHomeAction
     data object Nutrition : MemberHomeAction
     data object Progress : MemberHomeAction
     data object CreatePersonalPlan : MemberHomeAction

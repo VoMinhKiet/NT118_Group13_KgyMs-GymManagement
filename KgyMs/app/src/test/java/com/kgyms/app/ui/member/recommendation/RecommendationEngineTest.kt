@@ -57,9 +57,13 @@ class RecommendationEngineTest {
         val next = session("next", "2026-11-10", "bridge")
         val a = plan("A", WorkoutLevel.Beginner, today, next)
         fun attempt(uid: String, id: String, finish: Long) =
-            WorkoutAttempt(id, uid, today.id, a.id, today.templateId, "", "", finish - 1000, finish, emptyList())
+            WorkoutAttempt(id, uid, today.id, a.id, today.templateId, "", "", finish - 1000, finish, listOf(AttemptExercise("press", true)))
         val irrelevant = WorkoutHistoryArchive(listOf(attempt("B", "foreign", now), attempt("A", "future", now + 1000)))
         assertEquals(WorkoutMoment.Today, RecommendationEngine.workout("A", now, a, irrelevant, exercises).moment)
+        val partial = attempt("A", "partial", now - 2000).copy(exercises =
+            listOf(AttemptExercise("press", true), AttemptExercise("squat", false)))
+        val partialHistory = irrelevant.copy(attempts = irrelevant.attempts + partial)
+        assertEquals(WorkoutMoment.Today, RecommendationEngine.workout("A", now, a, partialHistory, exercises).moment)
         val finished = irrelevant.copy(attempts = irrelevant.attempts + attempt("A", "done", now - 1000))
         val result = RecommendationEngine.workout("A", now, a, finished, exercises)
         assertEquals(WorkoutMoment.Completed, result.moment)
@@ -217,7 +221,7 @@ class RecommendationEngineTest {
 
     @Test fun threeOverOneCountsUniqueWorkoutsInLocalWeekDespiteRetakes() {
         fun attempt(id: String, session: String, finish: Long) =
-            WorkoutAttempt(id, "A", session, "plan", "upper-body", "", "", finish - 1000, finish, emptyList())
+            WorkoutAttempt(id, "A", session, "plan", "upper-body", "", "", finish - 1000, finish, listOf(AttemptExercise("press", true)))
         val midnight = PlanDates.millis(monday, zone.id)
         val archive = WorkoutHistoryArchive(attempts = listOf(
             attempt("first", "A", midnight + 7_000),

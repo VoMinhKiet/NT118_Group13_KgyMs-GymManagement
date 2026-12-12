@@ -1,5 +1,6 @@
 package com.kgyms.app.viewmodel.admin
 
+import kotlinx.coroutines.Dispatchers
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kgyms.app.data.firebase.MemberService
@@ -133,7 +134,7 @@ class BillingViewModel(
     private var packages: List<GymPackage> = emptyList()
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) { // tính toán ở luồng nền, không chặn giao diện
             repository.observeAdminRecords()
                 .catch { e -> _state.update { it.copy(isLoading = false, errorMessage = e.toUserMessage()) } }
                 .collect { list ->

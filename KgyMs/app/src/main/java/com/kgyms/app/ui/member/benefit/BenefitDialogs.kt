@@ -26,6 +26,7 @@ import com.kgyms.app.data.model.InBodyData
 import com.kgyms.app.ui.member.profile.profileText as tr
 import com.kgyms.app.viewmodel.benefit.CoachingViewModel
 import com.kgyms.app.viewmodel.benefit.InBodyViewModel
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 @Composable
 private fun FullScreen(

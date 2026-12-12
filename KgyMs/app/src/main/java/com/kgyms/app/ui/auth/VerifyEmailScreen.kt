@@ -20,7 +20,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -48,6 +47,7 @@ import com.kgyms.app.ui.localization.appText
 import com.kgyms.app.viewmodel.auth.VerifyEmailError
 import com.kgyms.app.viewmodel.auth.VerifyEmailEvent
 import com.kgyms.app.viewmodel.auth.VerifyEmailViewModel
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 /**
  * Màn chờ xác nhận email sau khi đăng ký (hoặc khi đăng nhập tài khoản chưa xác nhận).

@@ -23,6 +23,8 @@ import com.kgyms.app.ui.member.DashboardDarkPalette
 import com.kgyms.app.ui.member.DashboardLightPalette
 import com.kgyms.app.ui.member.MemberApp
 import com.kgyms.app.ui.member.MemberDashboardAppearance
+import com.kgyms.app.ui.member.memberDesignColors
+import com.kgyms.app.ui.member.nutrition.NutritionAppearance
 import com.kgyms.app.ui.member.profile.DarkProfilePalette
 import com.kgyms.app.ui.member.profile.LightProfilePalette
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
@@ -64,7 +66,7 @@ class MemberDashboardUiTest {
             "home_action_workouts" to MemberHomeAction.Workouts,
             "home_action_nutrition" to MemberHomeAction.Nutrition,
             "home_action_progress" to MemberHomeAction.Progress,
-            "home_action_pt" to MemberHomeAction.AssignedWorkout,
+            "home_action_pt" to MemberHomeAction.Booking,
             "home_workouts_all" to MemberHomeAction.WorkoutLibrary,
             "home_meals_all" to MemberHomeAction.Nutrition,
             "home_membership" to MemberHomeAction.Membership(false),
@@ -162,6 +164,34 @@ class MemberDashboardUiTest {
         }
     }
 
+    @Test fun memberDesignPreservesNutritionAndServicePalettesInBothModes() {
+        var dark by mutableStateOf(false)
+        var member = LightProfilePalette
+        var previousNutrition = member
+        var nutrition = member
+        var previousService = member
+        var service = member
+        compose.setContent {
+            MemberDashboardAppearance(dark) {
+                NutritionAppearance { previousNutrition = LocalProfilePalette.current }
+                run { previousService = LocalProfilePalette.current }
+            }
+            MemberShellAppearance(dark, "vi") {
+                member = LocalProfilePalette.current
+                NutritionAppearance { nutrition = LocalProfilePalette.current }
+                run { service = LocalProfilePalette.current }
+            }
+        }
+        for (mode in listOf(false, true)) {
+            compose.runOnIdle { dark = mode }
+            compose.runOnIdle {
+                assertEquals(memberDesignColors(mode).palette, member)
+                assertEquals(previousNutrition, nutrition)
+                assertEquals(previousService, service)
+            }
+        }
+    }
+
     @Test fun bobBubbleUsesDashboardSpaceAboveNavigationAndStaysOutOfOtherScreens() {
         compose.setContent { MemberApp() }
         val bubble = compose.onNodeWithTag("bob_chat_bubble")
@@ -173,7 +203,7 @@ class MemberDashboardUiTest {
             bubble.assertDoesNotExist()
         }
 
-        listOf("plan", "qr", "progress", "profile").forEach { tab ->
+        listOf("plan", "qr", "nutrition", "profile").forEach { tab ->
             compose.onNodeWithTag("member_tab_$tab").performClick().assertIsSelected()
             bubble.assertDoesNotExist()
         }
@@ -190,7 +220,7 @@ class MemberDashboardUiTest {
             density = LocalDensity.current.density
             Box(Modifier.requiredWidth(320.dp).fillMaxHeight()) { MemberApp() }
         }
-        val tabs = listOf("home", "plan", "qr", "progress", "profile")
+        val tabs = listOf("home", "plan", "qr", "nutrition", "profile")
         var previousRight = Float.NEGATIVE_INFINITY
         tabs.forEach { tab ->
             val bounds = compose.onNodeWithTag("member_tab_$tab").fetchSemanticsNode().boundsInRoot

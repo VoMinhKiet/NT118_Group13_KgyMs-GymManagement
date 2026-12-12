@@ -15,6 +15,21 @@ class ExerciseVideoService {
         "https://kgyms-72c74-default-rtdb.asia-southeast1.firebasedatabase.app/"
     ).getReference("exerciseVideos")
 
+    internal fun observeConnection(): Flow<Boolean> = callbackFlow {
+        val target = reference.root.child(".info/connected")
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                trySend(snapshot.getValue(Boolean::class.java) == true)
+            }
+
+            override fun onCancelled(error: DatabaseError) {
+                close(error.toException())
+            }
+        }
+        target.addValueEventListener(listener)
+        awaitClose { target.removeEventListener(listener) }
+    }
+
     /** Map exerciseId -> url, cập nhật theo thời gian thực. */
     fun observe(): Flow<Map<String, String>> = callbackFlow {
         val target = reference

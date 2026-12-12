@@ -124,8 +124,14 @@ class DashboardRepository(
             .toSet()
 
         val activeMemberships = children("memberships").filter { it.text("status") == "active" }
-        val activeMemberUsers = activeMemberships.map { it.text("uid") }.filter { it in memberUids }.toSet().size
-        val expiringSoon = activeMemberships.count { m ->
+        // Gói đang chạy hôm nay (đã bắt đầu, chưa quá hạn): khớp cách tính ở danh sách hội viên và app Hội viên.
+        val runningMemberships = activeMemberships.filter { m ->
+            val start = parseDay(m.text("startDate")) ?: return@filter false
+            val end = parseDay(m.text("endDate")) ?: return@filter false
+            start <= todayStart && end >= todayStart
+        }
+        val activeMemberUsers = runningMemberships.map { it.text("uid") }.filter { it in memberUids }.toSet().size
+        val expiringSoon = runningMemberships.count { m ->
             val end = parseDay(m.text("endDate")) ?: return@count false
             val days = ((end - todayStart) / DAY_MS).toInt()
             days in 0..7

@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.draw.clip
 import com.kgyms.app.ui.member.memberAccentBrush
+import com.kgyms.app.ui.member.memberPtBrush
+import com.kgyms.app.ui.member.memberPtColor
+import com.kgyms.app.ui.member.LocalMemberDesign
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -34,6 +37,8 @@ import com.kgyms.app.data.model.PackageType
 import com.kgyms.app.viewmodel.membership.*
 import java.text.NumberFormat
 import java.util.Locale
+import com.kgyms.app.ui.member.MemberOutlinedButton as OutlinedButton
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 /** onCheckout is a handoff only. The default route has no purchase or payment operation. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -174,6 +179,7 @@ private fun CatalogFilters(catalog: List<GymPackage>, selected: CatalogFilter, o
 @Composable
 internal fun packageTypeColor(isPt: Boolean): Color = when {
     !isPt -> LocalProfilePalette.current.accent
+    memberPtColor() != null -> memberPtColor()!!
     isMemberLightTheme() -> Color(0xFF6A45C2)
     else -> Color(0xFF5CC8DA)
 }
@@ -190,7 +196,7 @@ private fun PackageHeader(pkg: GymPackage, modifier: Modifier = Modifier) =
 /** Dải màu đầu thẻ gói, dùng chung cho Member và Admin. */
 @Composable
 internal fun PackageBand(name: String, isPt: Boolean, modifier: Modifier = Modifier) {
-    val brush = if (!isPt) memberAccentBrush() else Brush.horizontalGradient(
+    val brush = if (!isPt) memberAccentBrush() else memberPtBrush() ?: Brush.horizontalGradient(
         if (isMemberLightTheme()) listOf(Color(0xFF4A2E9E), Color(0xFF8464D0))
         else listOf(Color(0xFF1C6672), Color(0xFF123F4A))
     )
@@ -260,7 +266,7 @@ private fun MembershipPassCard(row: OwnedMembershipUi, state: MembershipUiState,
         contentColor = if (live) Color.White else p.text, shape = RoundedCornerShape(20.dp),
         border = if (live) null else BorderStroke(1.dp, p.border)) {
         Column(
-            Modifier.background(Brush.linearGradient(if (live) if (isMemberLightTheme()) MemberPinkGradient else listOf(Color(0xFF7B2FF7), Color(0xFF2B1B6B)) else listOf(p.card, p.card)))
+            Modifier.background(if (live && LocalMemberDesign.current != null) memberAccentBrush() else Brush.linearGradient(if (live) if (isMemberLightTheme()) MemberPinkGradient else listOf(Color(0xFF7B2FF7), Color(0xFF2B1B6B)) else listOf(p.card, p.card)))
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

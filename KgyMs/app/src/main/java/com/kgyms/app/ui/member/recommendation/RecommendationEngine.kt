@@ -63,8 +63,8 @@ internal object RecommendationEngine {
         val date = plan?.let { PlanDates.date(now, it.config.zoneId) }
         val today = plan?.sessions?.firstOrNull { it.date == date }
         val next = plan?.sessions?.filter { date != null && it.date > date }?.minByOrNull { it.date }
-        val attempts = history?.attempts.orEmpty().filter { it.uid == owner && it.finishedAt <= now }
-        val done = today != null && attempts.any { it.logicalSessionId == today.id }
+        val attempts = history?.attempts.orEmpty().filter { it.uid == owner && it.finishedAt <= now && it.completion != WorkoutCompletion.None }
+        val done = today != null && attempts.any { it.logicalSessionId == today.id && it.completion == WorkoutCompletion.Complete }
         val moment = when {
             plan == null -> WorkoutMoment.Explore
             done -> WorkoutMoment.Completed

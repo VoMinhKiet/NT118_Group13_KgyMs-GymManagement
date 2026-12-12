@@ -17,8 +17,9 @@ import com.kgyms.app.data.model.HistorySyncState
 import com.kgyms.app.data.model.WorkoutRecord
 import com.kgyms.app.data.repository.MemberWorkoutHistorySource
 import com.kgyms.app.data.repository.UnconnectedWorkoutHistory
-import com.kgyms.app.ui.member.MemberDashboardAppearance
+import com.kgyms.app.ui.member.MemberDesignAppearance
 import com.kgyms.app.ui.member.plan.LocalPersonalPlans
+import com.kgyms.app.ui.member.workout.WorkoutHeader
 import com.kgyms.app.ui.member.profile.LocalProfileLanguage
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.ProfileCard
@@ -30,6 +31,7 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 private data class LegacyRead(val load: ProgressLoad, val records: List<WorkoutRecord>? = null)
 
@@ -41,6 +43,7 @@ internal fun MemberProgressScreen(
     onPlan: () -> Unit,
     historySource: MemberWorkoutHistorySource = UnconnectedWorkoutHistory,
     onCreatePlan: () -> Unit = onPlan,
+    onBack: (() -> Unit)? = null,
 ) {
     key(uid) {
         val shared = LocalWorkoutHistory.current?.takeIf { it.uid == uid && historySource === UnconnectedWorkoutHistory }
@@ -91,7 +94,7 @@ internal fun MemberProgressScreen(
         val visibleAttempts = if (showAllHistory || attempts.size <= 5) attempts else attempts.take(5)
         val connected = shared?.repository?.remote?.available?.collectAsState()?.value
 
-        MemberDashboardAppearance {
+        MemberDesignAppearance {
             val palette = LocalProfilePalette.current
             val language = LocalProfileLanguage.current
             val locale = if (language == "vi") Locale.forLanguageTag("vi-VN") else Locale.ENGLISH
@@ -99,7 +102,7 @@ internal fun MemberProgressScreen(
             Box(Modifier.fillMaxSize().background(palette.background), contentAlignment = Alignment.TopCenter) {
                 LazyColumn(
                     modifier = Modifier.widthIn(max = 640.dp).fillMaxSize().safeDrawingPadding().testTag("member_screen_progress"),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     item("title") {
@@ -108,7 +111,11 @@ internal fun MemberProgressScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            if (onBack != null) {
+                                Box(Modifier.weight(1f)) {
+                                    WorkoutHeader(tr("Tiến độ", "Progress"), onBack, "progress_back")
+                                }
+                            } else Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     tr("Tiến độ", "Progress"),
                                     style = MaterialTheme.typography.headlineSmall,

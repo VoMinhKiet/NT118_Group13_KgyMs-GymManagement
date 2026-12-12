@@ -122,7 +122,8 @@ internal fun activePlanProgress(
 
     val archive = history.archive
     val completedIds = archive?.attempts.orEmpty().asSequence()
-        .filter { it.uid == uid && it.finishedAt <= now && (it.planVersionId.isBlank() || it.planVersionId in family) }
+        .filter { it.uid == uid && it.finishedAt <= now && it.completion == WorkoutCompletion.Complete &&
+            (it.planVersionId.isBlank() || it.planVersionId in family) }
         .mapNotNull { attempt ->
             attempt.logicalSessionId.takeIf { it in logicalIds } ?: runtimeIds[attempt.logicalSessionId]
         }.toSet()

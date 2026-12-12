@@ -30,9 +30,9 @@ import com.kgyms.app.R
 import com.kgyms.app.data.model.MemberWorkoutDataSource
 import com.kgyms.app.utils.calculateWeeklyGoal
 import com.kgyms.app.utils.confirmedRecords
-import com.kgyms.app.data.model.VideoProvider
 import com.kgyms.app.data.model.VideoSourceUiModel
 import com.kgyms.app.data.model.WorkoutCatalog
+import com.kgyms.app.data.model.WorkoutCompletion
 import com.kgyms.app.data.model.WorkoutCategory
 import com.kgyms.app.data.model.WorkoutLevel
 import com.kgyms.app.data.model.WorkoutRunContext
@@ -40,6 +40,7 @@ import com.kgyms.app.data.model.WorkoutSessionUiModel
 import com.kgyms.app.data.model.WorkoutSummaryUiModel
 import com.kgyms.app.data.model.runtimeSessionId
 import com.kgyms.app.ui.member.plan.PlanAppearance
+import com.kgyms.app.ui.member.MemberDashboardAppearance
 import com.kgyms.app.ui.member.plan.PersonalExerciseEditor
 import com.kgyms.app.ui.member.plan.PersonalPlanOverview
 import com.kgyms.app.ui.member.plan.PlanShortcuts
@@ -58,6 +59,8 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.kgyms.app.ui.member.MemberOutlinedButton as OutlinedButton
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 @Composable
 internal fun MemberWorkoutScreen(
@@ -65,13 +68,14 @@ internal fun MemberWorkoutScreen(
     request: Int,
     onOverview: () -> Unit,
     onHome: () -> Unit,
-    onNutrition: () -> Unit = {},
     dataSource: MemberWorkoutDataSource? = null,
     catalog: WorkoutCatalog? = null,
     onPlayVideo: ((VideoSourceUiModel) -> Unit)? = null,
     onCreatePersonalPlan: () -> Unit = {},
     onProgress: (() -> Unit)? = null,
     onEntryBack: (() -> Unit)? = null,
+    /** Mở màn "PT của tôi" thật (HLV admin gán, chat, đặt lịch). Không có thì dùng màn HLV mẫu. */
+    onTrainer: (() -> Unit)? = null,
 ) {
     val owner = com.kgyms.app.ui.member.LocalMemberAccount.current?.uid?.let { "uid:$it" } ?: "demo"
     key(owner) {
@@ -82,7 +86,6 @@ internal fun MemberWorkoutScreen(
                     request,
                     onOverview,
                     onHome,
-                    onNutrition,
                     dataSource ?: com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource,
                     catalog,
                     onPlayVideo,
@@ -90,6 +93,7 @@ internal fun MemberWorkoutScreen(
                     onCreatePersonalPlan,
                     onProgress,
                     onEntryBack,
+                    onTrainer,
                 )
             }
         }
@@ -102,7 +106,6 @@ private fun MemberWorkoutContent(
     request: Int,
     onOverview: () -> Unit,
     onHome: () -> Unit,
-    onNutrition: () -> Unit,
     dataSource: MemberWorkoutDataSource,
     catalog: WorkoutCatalog?,
     onPlayVideo: ((VideoSourceUiModel) -> Unit)?,
@@ -110,6 +113,7 @@ private fun MemberWorkoutContent(
     onCreatePersonalPlan: () -> Unit,
     onProgress: (() -> Unit)?,
     onEntryBack: (() -> Unit)?,
+    openTrainer: (() -> Unit)?,
 ) {
     var stack by rememberSaveable { mutableStateOf(listOf(entry)) }
     var handled by rememberSaveable { mutableIntStateOf(request) }
@@ -140,11 +144,13 @@ private fun MemberWorkoutContent(
     var category by rememberSaveable { mutableStateOf("") }
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
-    val videos = LocalExerciseVideos.current?.videos?.collectAsState()?.value.orEmpty()
+    val videos = exerciseVideoCatalog()
+    // Admin thêm/sửa/ẩn bài thì đọc lại catalog.
+    val library = LocalExerciseVideos.current?.library?.collectAsState()?.value
     val scrollHolder = rememberSaveableStateHolder()
     LaunchedEffect(request) { if (handled != request) { stack = listOf(entry); handled = request; dialog = null } }
     val clock by produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); delay(60_000) } }
-    val snapshot = remember(clock, dataSource, catalog, retry) { runCatching { catalog ?: dataSource.snapshot(clock) } }
+    val snapshot = remember(clock, dataSource, catalog, retry, library) { runCatching { catalog ?: dataSource.snapshot(clock) } }
     val base = remember(snapshot) { snapshot.getOrNull()?.safeCatalog() ?: WorkoutCatalog(emptyList(), emptyList(), emptyList(), null, null, emptyList()) }
     val personalPlans = com.kgyms.app.ui.member.plan.LocalPersonalPlans.current
     val history = com.kgyms.app.ui.member.progress.LocalWorkoutHistory.current
@@ -157,7 +163,6 @@ private fun MemberWorkoutContent(
         if (projected == null || projected === base) base else projected.safeCatalog()
     }
     val language = LocalProfileLanguage.current
-    val p = LocalProfilePalette.current
     val week = remember(clock) { workoutMonday(clock) }
     val weeklyTarget = LocalMemberPreferences.current?.weeklyTarget ?: personalPlans?.active?.config?.sessionsPerWeek ?: 0
     val personalIds = remember(archive) {
@@ -168,8 +173,7 @@ private fun MemberWorkoutContent(
     val route = stack.lastOrNull() ?: "plan"
     val navigate: (String) -> Unit = { stack = stack + it }
     fun runContext(workout: WorkoutSummaryUiModel, session: WorkoutSessionUiModel?, now: Long): WorkoutRunContext {
-        val availableIds = workout.exerciseIds.filter { id -> data.exercises.any { it.id == id } }
-        return workoutHistoryRunContext(workout, session, archive, availableIds, now)
+        return workoutHistoryRunContext(workout, session, archive, workout.exerciseIds, now)
     }
     val startToday: ((String) -> Unit)? = history?.let { workoutHistory ->
         { id ->
@@ -178,7 +182,7 @@ private fun MemberWorkoutContent(
             val now = System.currentTimeMillis()
             selectedSession.workout?.let { todayWorkout ->
                 val run = runContext(todayWorkout, selectedSession.session, now)
-                if (run.exerciseIds.isNotEmpty() && workoutHistory.archive.activeDraft(run) == null &&
+                if (run.canStart(now) && run.exerciseIds.isNotEmpty() && workoutHistory.archive.activeDraft(run) == null &&
                     workoutHistory.archive.displayedCompletion(run, now, java.util.TimeZone.getDefault().id) == null
                 ) {
                     historyScope.launch { workoutHistory.begin(run, now) }
@@ -202,6 +206,7 @@ private fun MemberWorkoutContent(
     var sessionEditor by rememberSaveable(route) { mutableStateOf(false) }
     var expectedActive by rememberSaveable(route) { mutableStateOf<String?>(null) }
     var confirmEarlyFinish by remember(route, request) { mutableStateOf<(() -> Unit)?>(null) }
+    var endingEmpty by remember(route, request) { mutableStateOf(false) }
     val invalidRoute = workout == null && exercise == null && route !in listOf("plan", "hub", "library", "assigned", "chat")
     val locale = if (language == "vi") Locale.forLanguageTag("vi-VN") else Locale.ENGLISH
     fun date(time: Long) = SimpleDateFormat("EEE, dd/MM", locale).format(Date(time))
@@ -215,6 +220,8 @@ private fun MemberWorkoutContent(
         else -> tr("Kế hoạch", "Plan")
     }
 
+    WorkoutRouteAppearance(route) {
+    val p = LocalProfilePalette.current
     Column(Modifier.fillMaxSize().background(p.background).safeDrawingPadding().imePadding().testTag("plan_content_workout")) {
         if (route != "plan") {
             WorkoutHeader(title, back) {
@@ -231,7 +238,8 @@ private fun MemberWorkoutContent(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().testTag("workout_list"),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = if (route == "plan") 16.dp else 6.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = if (route == "plan") 16.dp else 6.dp,
+                    bottom = if (route == "assigned" || route == "chat") 24.dp else 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 when {
@@ -259,13 +267,18 @@ private fun MemberWorkoutContent(
                         val draft = history?.archive?.activeDraft(proposedRun)
                         val run = draft?.context ?: proposedRun
                         val exercises = run.exerciseIds.mapNotNull { id -> data.exercises.firstOrNull { it.id == id } }
-                        val result = history?.archive?.displayedCompletion(run, clock, java.util.TimeZone.getDefault().id)
+                        val zone = java.util.TimeZone.getDefault().id
+                        val completedAttempt = history?.archive?.displayedCompletion(run, clock, zone)
+                        val result = completedAttempt ?: history?.archive?.displayedPartial(run, clock, zone)
                         val active = if (history != null) draft != null else trackingId in rehearsal.active
-                        val finished = if (history != null) !active && result != null else trackingId in rehearsal.finished
+                        val finished = if (history != null) !active && completedAttempt != null else trackingId in rehearsal.finished
+                        val partial = !active && (result?.completion == WorkoutCompletion.Partial ||
+                            (history == null && !finished && run.exerciseIds.any { rehearsal.isDone(trackingId, it) }))
                         fun marked(id: String) = if (history == null) rehearsal.isDone(trackingId, id)
                         else if (draft != null) id in draft.performed else result?.exercises?.any { it.id == id && it.performed } == true
-                        val done = exercises.count { marked(it.id) }
-                        val allDone = exercises.isNotEmpty() && done == exercises.size
+                        val done = if (!active && result != null) result.performedCount else run.exerciseIds.count { marked(it) }
+                        val required = if (!active && result != null) result.exercises.size else run.exerciseIds.size
+                        val allDone = required > 0 && done == required
                         val focused = exercises.firstOrNull { it.id == selectedExercise }
                             ?: exercises.firstOrNull { !marked(it.id) }
                         val planSession = archive?.plans?.firstOrNull { it.id == run.planVersionId }
@@ -276,15 +289,19 @@ private fun MemberWorkoutContent(
                             if (history != null) {
                                 historyScope.launch {
                                     if (history.finish(run.key, System.currentTimeMillis())) {
-                                        rehearsal = rehearsal.finish(trackingId)
                                         selectedExercise = null
-                                        dialog = "finish"
+                                        dialog = when (history.archive.finished(run.key)?.completion) {
+                                            WorkoutCompletion.Complete -> "finish"
+                                            WorkoutCompletion.Partial -> "finish-partial"
+                                            else -> "finish-empty"
+                                        }
                                     }
                                 }
                             } else {
-                                rehearsal = rehearsal.finish(trackingId)
+                                rehearsal = if (allDone) rehearsal.finish(trackingId)
+                                    else rehearsal.copy(active = rehearsal.active - trackingId)
                                 selectedExercise = null
-                                dialog = "finish"
+                                dialog = if (done == 0) "finish-empty" else "finish"
                             }
                         }
                         fun toggleExercise(id: String) {
@@ -306,10 +323,10 @@ private fun MemberWorkoutContent(
                         item("session_header") {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(sessionTitle, Modifier.testTag("workout_session_${workout.id}"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                                if (active || finished) {
-                                    Text(tr("Đã tập $done / ${exercises.size} bài", "$done / ${exercises.size} exercises done"), Modifier.testTag("workout_session_progress"), color = if (finished) exerciseSuccessInk() else p.muted)
+                                if (active || finished || partial) {
+                                    Text(tr("Đã tập $done / $required bài", "$done / $required exercises done"), Modifier.testTag("workout_session_progress"), color = if (finished) exerciseSuccessInk() else p.muted)
                                     LinearProgressIndicator(
-                                        progress = { if (exercises.isEmpty()) 0f else done.toFloat() / exercises.size },
+                                        progress = { if (required == 0) 0f else done.toFloat() / required },
                                         modifier = Modifier.fillMaxWidth(),
                                         color = MaterialTheme.colorScheme.tertiary,
                                         trackColor = p.border,
@@ -361,8 +378,10 @@ private fun MemberWorkoutContent(
                                     total = exercises.size,
                                     done = marked(focused.id),
                                     enabled = canWrite,
-                                    videoUrl = videos[focused.id],
-                                    hasVideo = !focused.video.sourceUrl.isNullOrBlank() && onPlayVideo != null,
+                                    video = videos.guide(focused.id, focused.video.sourceUrl.takeIf { onPlayVideo != null }),
+                                    onExternalVideo = onPlayVideo?.takeIf { videos.guide(focused.id).url == null }?.let { play ->
+                                        { runCatching { play(focused.video) }.onFailure { dialog = "video-error" }; Unit }
+                                    },
                                     onGuide = { navigate("exercise:${focused.id}") },
                                     onPrevious = exercises.getOrNull(exercises.indexOf(focused) - 1)?.let { previous ->
                                         { selectedExercise = previous.id }
@@ -394,7 +413,7 @@ private fun MemberWorkoutContent(
                                 index = index + 1,
                                 focused = isFocused,
                                 done = marked(ex.id),
-                                showMark = active || finished,
+                                showMark = active || finished || partial,
                                 canMark = active && canWrite,
                                 onSelect = {
                                     if (active) {
@@ -408,17 +427,22 @@ private fun MemberWorkoutContent(
                         if (!active) {
                             item("start") {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    if (finished) {
+                                    if (!run.canStart(clock)) {
+                                        Text(tr("Buổi này chưa đến ngày tập. Bạn có thể xem bài trước.", "This session is scheduled for a future date. You can preview its exercises."), color = p.muted)
+                                    } else if (finished) {
                                         Text(tr("✓ Đã hoàn thành", "✓ Completed"), Modifier.testTag("workout_finished"), color = exerciseSuccessInk())
+                                    } else if (partial) {
+                                        Text(tr("Tập một phần", "Partial workout"), Modifier.testTag("workout_partial"), color = p.muted)
                                     } else {
                                         Text(tr("Khởi động nhẹ trước khi tập.", "Warm up before you start."), color = p.muted)
                                     }
                                     Button(
                                         onClick = {
+                                             if (!run.canStart(System.currentTimeMillis())) return@Button
                                             selectedExercise = null
                                             if (history != null) {
                                                 historyScope.launch {
-                                                    if (history.begin(run, System.currentTimeMillis())) {
+                                                    if (history.begin(run.retakeOf(result), System.currentTimeMillis())) {
                                                         rehearsal = rehearsal.start(trackingId)
                                                         listState.scrollToItem(0)
                                                     }
@@ -428,39 +452,38 @@ private fun MemberWorkoutContent(
                                                 historyScope.launch { listState.scrollToItem(0) }
                                             }
                                         },
-                                        enabled = canWrite && exercises.isNotEmpty(),
+                                         enabled = canWrite && run.canStart(clock) && exercises.isNotEmpty(),
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("workout_start"),
-                                    ) { Text(if (finished) tr("Tập lại", "Start again") else tr("Bắt đầu tập", "Start workout")) }
+                                     ) { Text(if (finished || partial) tr("Tập lại", "Start again") else tr("Bắt đầu tập", "Start workout")) }
                                 }
                             }
                         }
                         if (active && !allDone) item("finish_early") {
                             TextButton(
-                                onClick = { confirmEarlyFinish = finish },
-                                enabled = canWrite && exercises.isNotEmpty(),
+                                onClick = { endingEmpty = done == 0; confirmEarlyFinish = finish },
+                                enabled = canWrite,
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("workout_start"),
                             ) { Text(tr("Kết thúc buổi tập", "Finish workout")) }
                         }
                     }
                     exercise != null -> {
                         item {
-                            val uploaded = videos[exercise.id]
-                            val hasExternal = !exercise.video.sourceUrl.isNullOrBlank() && onPlayVideo != null
-                            val canPlay = uploaded != null || hasExternal
-                            var playing by rememberSaveable(exercise.id) { mutableStateOf(false) }
+                            val uploaded = videos.guide(exercise.id).url
+                            val guide = videos.guide(exercise.id, exercise.video.sourceUrl.takeIf { onPlayVideo != null })
+                            var playing by rememberSaveable(exercise.id, uploaded) { mutableStateOf(false) }
                             if (uploaded != null && playing) {
-                                ExerciseGuideVideo(uploaded)
-                            } else if (canPlay || exercise.video.provider == VideoProvider.LocalPreview) {
-                                GuideCover(exercise, showPlay = canPlay, onOpen = {
-                                    if (uploaded != null) playing = true
-                                    else if (hasExternal) {
-                                        runCatching { onPlayVideo(exercise.video) }.onFailure { dialog = "video:${exercise.id}" }
-                                    } else dialog = "video:${exercise.id}"
-                                }, modifier = Modifier.testTag("exercise_play"))
+                                key(uploaded) { ExerciseGuideVideo(uploaded) }
                             } else {
-                                ExerciseThumbnail(exercise, Modifier.fillMaxWidth().aspectRatio(1.65f).clip(RoundedCornerShape(18.dp)))
-                                Text(tr("Chưa có video. Xem hướng dẫn bên dưới.", "Video unavailable. See the written instructions below."),
-                                    color = p.muted, style = MaterialTheme.typography.bodySmall)
+                                val play = guide.url?.let {
+                                    {
+                                        if (uploaded != null) playing = true
+                                        else runCatching { onPlayVideo?.invoke(exercise.video) }.onFailure { dialog = "video-error" }
+                                        Unit
+                                    }
+                                }
+                                GuideCover(exercise, onPlay = play,
+                                    modifier = if (play != null) Modifier.testTag("exercise_play") else Modifier)
+                                ExerciseVideoNotice(guide.status)
                             }
                         }
                         item {
@@ -555,7 +578,7 @@ private fun MemberWorkoutContent(
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("workout_search"),
                             )
-                            FilterStrip(tr("Nhóm cơ", "Muscle"), muscle, data.exercises.map { it.muscleGroup }.distinctBy { it.en }.map { it.en to it.localized() }) { muscle = it }
+                            FilterStrip(tr("Nhóm cơ", "Muscle"), muscle, data.exercises.filterNot { it.hiddenFromLibrary }.map { it.muscleGroup }.distinctBy { it.en }.map { it.en to it.localized() }) { muscle = it }
                             var moreFilters by rememberSaveable { mutableStateOf(false) }
                             TextButton(onClick = { moreFilters = !moreFilters }) {
                                 Text(if (moreFilters) tr("Ẩn bộ lọc", "Hide filters") else tr("Thêm bộ lọc", "More filters"))
@@ -651,11 +674,11 @@ private fun MemberWorkoutContent(
                                 onStartToday = startToday,
                                 now = clock,
                                 onExercise = { navigate("exercise:$it") },
+                                onProgress = onProgress,
                             ) {
                                 PlanShortcuts(
                                     onWorkouts = { navigate("hub") },
-                                    onTrainer = { navigate("assigned") },
-                                    onNutrition = onNutrition,
+                                    onTrainer = { openTrainer?.invoke() ?: navigate("assigned") },
                                 )
                             }
                         }
@@ -688,11 +711,12 @@ private fun MemberWorkoutContent(
     confirmEarlyFinish?.let { finish ->
         AlertDialog(
             onDismissRequest = { confirmEarlyFinish = null },
-            title = { Text(tr("Kết thúc khi còn bài chưa tập?", "Finish with exercises left?")) },
-            text = { Text(tr("Kết quả sẽ chỉ ghi nhận những bài bạn đã đánh dấu.", "Only the exercises you marked will count as done.")) },
+            title = { Text(if (endingEmpty) tr("Hủy buổi tập?", "Cancel workout?") else tr("Kết thúc khi còn bài chưa tập?", "Finish with exercises left?")) },
+            text = { Text(if (endingEmpty) tr("Bạn chưa tập bài nào. Buổi này sẽ không được lưu.", "No exercises were done. This workout will not be saved.")
+                else tr("Kết quả sẽ được lưu dưới dạng tập một phần.", "This result will be saved as a partial workout.")) },
             confirmButton = {
                 TextButton(onClick = { confirmEarlyFinish = null; finish() }, modifier = Modifier.testTag("workout_confirm_finish")) {
-                    Text(tr("Kết thúc và lưu", "Finish and save"))
+                    Text(if (endingEmpty) tr("Hủy buổi tập", "Cancel workout") else tr("Kết thúc và lưu", "Finish and save"))
                 }
             },
             dismissButton = {
@@ -709,8 +733,10 @@ private fun MemberWorkoutContent(
             title = {
                 Text(
                     when {
-                        selected.startsWith("video:") -> tr("Video hướng dẫn", "Video guide")
+                        selected == "video-error" -> tr("Video hướng dẫn", "Video guide")
                         selected == "finish" -> tr("Bạn đã tập rất tốt!", "Great effort!")
+                        selected == "finish-partial" -> tr("Tập một phần", "Partial workout")
+                        selected == "finish-empty" -> tr("Đã hủy buổi tập", "Workout canceled")
                         else -> tr("Tìm hiểu thêm", "Learn more")
                     },
                 )
@@ -718,15 +744,17 @@ private fun MemberWorkoutContent(
             text = {
                 Text(
                     when {
-                        selected.startsWith("video:") -> tr("Video hướng dẫn đang được cập nhật. Bạn có thể tập theo hướng dẫn bằng chữ bên dưới.", "Video guide is being updated. Follow the written steps below for now.")
+                        selected == "video-error" -> tr("Không phát được video. Bạn có thể xem hướng dẫn bằng chữ.", "Could not play the video. The written guide is available.")
                         selected == "finish" && history != null -> tr("Bạn đã hoàn thành buổi tập. Kết quả đã được lưu vào tab Tiến độ.", "Workout completed. Your result has been saved to Progress.")
                         selected == "finish" -> tr("Bạn đã kết thúc buổi tập. Đăng nhập để lưu kết quả vào tiến độ cá nhân.", "Workout finished. Sign in to save results to your progress.")
+                        selected == "finish-partial" -> tr("Các bài đã tập được lưu trong lịch sử. Buổi này chưa tính vào mục tiêu tuần.", "Your exercises were saved in history. This session does not count toward your weekly goal.")
+                        selected == "finish-empty" -> tr("Buổi này không được ghi vào lịch sử hoặc tiến độ.", "Nothing was added to your history or progress.")
                         else -> tr("Lễ tân sẽ giúp bạn chọn HLV phù hợp với mục tiêu và lịch tập.", "Reception can help match a trainer to your goals and schedule.")
                     },
                 )
             },
             confirmButton = {
-                if (selected == "finish" && history != null && onProgress != null) {
+                if (selected in listOf("finish", "finish-partial") && history != null && onProgress != null) {
                     TextButton(onClick = { dialog = null; onProgress() }, modifier = Modifier.testTag("workout_open_progress")) {
                         Text(tr("Xem tiến độ", "View progress"))
                     }
@@ -734,11 +762,18 @@ private fun MemberWorkoutContent(
                     TextButton(onClick = { dialog = null }) { Text(tr("Đã hiểu", "Got it")) }
                 }
             },
-            dismissButton = if (selected == "finish" && history != null && onProgress != null) {
+            dismissButton = if (selected in listOf("finish", "finish-partial") && history != null && onProgress != null) {
                 { TextButton(onClick = { dialog = null }, modifier = Modifier.testTag("workout_close_result")) { Text(tr("Đóng", "Close")) } }
             } else null,
         )
     }
+    }
+}
+
+@Composable
+private fun WorkoutRouteAppearance(route: String, content: @Composable () -> Unit) {
+    // Cùng bảng màu xanh lá của Member, không đổi sang bảng tím cũ.
+    content()
 }
 
 @Composable
@@ -781,7 +816,7 @@ private fun GuidedWorkoutPreview(dark: Boolean) {
             LazyColumn(Modifier.fillMaxSize().background(LocalProfilePalette.current.background),
                 contentPadding = PaddingValues(horizontal = 16.dp)) {
                 item { WorkoutHeader(tr("Buổi tập", "Workout"), {}) }
-                item { GuidedExercise(exercise, 1, 3, false, true, null, false, {}, null, {}, {}) }
+                item { GuidedExercise(exercise, 1, 3, false, true, exerciseVideoCatalog().guide(exercise.id), null, {}, null, {}, {}) }
             }
         }
     }

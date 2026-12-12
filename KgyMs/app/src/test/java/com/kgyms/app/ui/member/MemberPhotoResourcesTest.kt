@@ -7,6 +7,8 @@ import com.kgyms.app.ui.member.plan.planHeroAsset
 import com.kgyms.app.ui.member.profile.DarkProfilePalette
 import com.kgyms.app.ui.member.profile.LightProfilePalette
 import com.kgyms.app.data.model.NutritionMealCatalog
+import com.kgyms.app.data.model.NutritionFoodCatalog
+import com.kgyms.app.ui.member.nutrition.ingredientPhoto
 import com.kgyms.app.data.reference.WorkoutReferenceCatalog
 import com.kgyms.app.ui.member.nutrition.mealPhoto
 import com.kgyms.app.ui.member.workout.exercisePhoto
@@ -18,22 +20,22 @@ import org.junit.Test
 
 class MemberPhotoResourcesTest {
     @Test fun memberTokensLeaveTheSharedAdminPaletteIntact() {
-        assertEquals(Color(0xFFFAFAFD), DashboardLightPalette.background)
+        assertEquals(Color(0xFFFFF9FC), DashboardLightPalette.background)
         assertEquals(Color(0xFF141414), DashboardDarkPalette.background)
         assertEquals(Color(0xFFC72D72), LightProfilePalette.accent)
         assertEquals(Color(0xFFBEACF5), DarkProfilePalette.accent)
     }
 
-    @Test fun memberLightRetainsLavenderAndItsOriginalContrastRoles() {
+    @Test fun memberLightIsWhitePinkAndKeepsItsContrastRoles() {
         val scheme = memberColorScheme(dark = false)
-        assertEquals(Color(0xFF7659F5), scheme.primary)
+        assertEquals(Color(0xFFC72D72), scheme.primary)
         assertEquals(Color.White, scheme.onPrimary)
-        assertEquals(Color(0xFFF0EDFF), scheme.primaryContainer)
-        assertEquals(Color(0xFFFAFAFD), scheme.background)
+        assertEquals(Color(0xFFFCE2EE), scheme.primaryContainer)
+        assertEquals(Color(0xFFFFF9FC), scheme.background)
         assertEquals(Color.White, scheme.surface)
-        assertEquals(Color(0xFF202334), scheme.onSurface)
+        assertEquals(Color(0xFF271E25), scheme.onSurface)
         assertEquals(Color(0xFF31C9A1), scheme.tertiary)
-        assertEquals(Color(0xFFAB98FF), scheme.inversePrimary)
+        assertEquals(Color(0xFFFFB3D1), scheme.inversePrimary)
     }
 
     @Test fun memberDarkMapsControlsAndElevationsToTheCharcoalPalette() {
@@ -75,9 +77,45 @@ class MemberPhotoResourcesTest {
         }
     }
 
+    @Test fun memberDesignUsesNutritionFoundationAndAccessibleSemanticTones() {
+        for (dark in listOf(false, true)) {
+            val design = memberDesignColors(dark)
+            val scheme = memberDesignColorScheme(dark)
+            val palette = design.palette
+            assertEquals(Color(if (dark) 0xFF141414 else 0xFFFFF9FC), nutritionFoundationPalette(dark).background)
+            assertEquals(Color(if (dark) 0xFF141414 else 0xFFFFF9FC), palette.background)
+            assertEquals(Color(if (dark) 0xFFE07A52 else 0xFFC72D72), scheme.primary)
+            assertEquals(Color(if (dark) 0xFF1E1E1E else 0xFFFFFFFF), scheme.surface)
+            assertEquals(palette.border, scheme.outlineVariant)
+            assertEquals(palette.danger, scheme.error)
+            assertEquals(design.activity.fill, scheme.secondary)
+            assertEquals(design.success.fill, scheme.tertiary)
+            val pairs = mapOf(
+                "primary action" to (scheme.onPrimary to scheme.primary),
+                "selected filter" to (scheme.onSecondaryContainer to scheme.secondaryContainer),
+                "selected primary" to (scheme.onPrimaryContainer to scheme.primaryContainer),
+                "body" to (scheme.onSurface to scheme.surface),
+                "muted text" to (scheme.onSurfaceVariant to scheme.surfaceContainerHigh),
+                "outline" to (scheme.outline to scheme.surfaceVariant),
+                "snackbar action" to (scheme.inversePrimary to scheme.inverseSurface),
+                "warning" to (design.energy.ink to design.energy.surface),
+                "warning on card" to (design.energy.ink to scheme.surface),
+                "completed" to (design.success.ink to design.success.surface),
+            )
+            pairs.forEach { (role, colors) ->
+                val (foreground, background) = colors
+                val foregroundLuminance = foreground.luminance()
+                val backgroundLuminance = background.luminance()
+                val contrast = (maxOf(foregroundLuminance, backgroundLuminance) + .05f) /
+                    (minOf(foregroundLuminance, backgroundLuminance) + .05f)
+                assertTrue("dark=$dark $role contrast: $contrast", contrast >= 4.5f)
+            }
+        }
+    }
+
     @Test fun planHeroesUseSeparateAssetsForDarkMode() {
-        assertEquals(R.drawable.plan_hero_workout, planHeroAsset(dark = false, rest = false))
-        assertEquals(R.drawable.plan_hero_rest, planHeroAsset(dark = false, rest = true))
+        assertEquals(R.drawable.member_plan_training_light, planHeroAsset(dark = false, rest = false))
+        assertEquals(R.drawable.member_plan_recovery_light, planHeroAsset(dark = false, rest = true))
         assertEquals(R.drawable.plan_hero_workout_dark, planHeroAsset(dark = true, rest = false))
         assertEquals(R.drawable.plan_hero_rest_dark, planHeroAsset(dark = true, rest = true))
     }
@@ -97,6 +135,16 @@ class MemberPhotoResourcesTest {
         assertEquals(R.drawable.exercise_seated_leg_curl, exercisePhoto("seated-leg-curl"))
         assertEquals(R.drawable.exercise_tempo_squat, exercisePhoto("tempo-squat"))
         assertNull(exercisePhoto("unknown-exercise"))
+    }
+
+    @Test fun eachIngredientHasItsOwnPhotoAndPreparationState() {
+        val ids = NutritionFoodCatalog.foods.mapNotNull { it.ingredient?.libraryId }
+        val photos = ids.map(::ingredientPhoto)
+        ids.zip(photos).forEach { (id, photo) -> assertNotNull("FDC $id", photo) }
+        assertEquals(ids.size, photos.toSet().size)
+        assertEquals(R.drawable.food_raw_egg, ingredientPhoto(171287))
+        assertEquals(R.drawable.food_egg, ingredientPhoto(173424))
+        assertNull(ingredientPhoto(null))
     }
 
     @Test fun nutritionCatalogHasOnePhotoPerRecipeIncludingVietnameseMeals() {

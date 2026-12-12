@@ -80,7 +80,7 @@ class WorkoutHistoryUiTest {
         compose.onNodeWithTag("history_completed_label").assert(hasText("buổi hoàn thành") or hasText("sessions completed"))
         compose.onNodeWithTag("progress_completed").assertExists()
         compose.onNodeWithTag("history_retry").assertDoesNotExist();noTechnicalLabels()
-        compose.onNodeWithTag("member_tab_progress").performClick()
+        compose.onNodeWithTag("member_tab_plan").assertIsSelected()
         compose.onNodeWithTag("member_screen_progress").performScrollToNode(hasTestTag("history_reported_unique"))
         compose.onNodeWithTag("history_reported_unique").assertTextEquals("1 / 1");noTechnicalLabels()
         val original=plans.active!!;assertTrue(plans.saveExercises(original,original.sessions.first().id,listOf("bridge"),ExerciseEditScope.Session,catalog,original.id))
@@ -118,7 +118,9 @@ class WorkoutHistoryUiTest {
         val history=WorkoutHistoryState(WorkoutHistoryRepository(uid,LocalWorkoutHistoryStore(context,uid)))
         val plans=PersonalPlanState(MemoryPersonalPlanRepository(uid));plans.load()
         compose.setContent{Host(history,plans)}
-        compose.onNodeWithTag("member_tab_progress").performClick()
+        compose.onNodeWithTag("member_tab_home").performClick()
+        compose.onNodeWithTag("member_screen_home").performScrollToNode(hasTestTag("home_action_progress"))
+        compose.onNodeWithTag("home_action_progress").performClick()
         compose.onNodeWithTag("progress_completed").assertDoesNotExist()
         compose.onNodeWithTag("history_retry").assertDoesNotExist()
         history.load()
@@ -128,6 +130,7 @@ class WorkoutHistoryUiTest {
     @Test fun compactSummaryFitsLargeTextInBothLanguagesAndThemes()=runBlocking<Unit> {
         val history=WorkoutHistoryState(WorkoutHistoryRepository(uid,LocalWorkoutHistoryStore(context,uid)));history.load()
         history.begin(WorkoutRunContext("run","logical","plan","full-body","Toàn thân","Full body",listOf("bridge")),now-1000)
+        history.mark("run","bridge")
         history.finish("run",now-1)
         var dark by mutableStateOf(true);var language by mutableStateOf("vi")
         compose.setContent {
@@ -165,7 +168,9 @@ class WorkoutHistoryUiTest {
         compose.onNodeWithTag("history_weekly_target").assertTextContains("6",substring=true)
         assertTrue(plans.save(plan(5),catalog,now))
         compose.onNodeWithTag("history_weekly_target").assertTextContains("6",substring=true)
-        compose.onNodeWithTag("member_tab_progress").performClick();compose.onNodeWithTag("member_screen_progress").performScrollToNode(hasTestTag("progress_weekly_target"))
+        compose.onNodeWithTag("member_tab_home").performClick()
+        compose.onNodeWithTag("member_screen_home").performScrollToNode(hasTestTag("home_action_progress"))
+        compose.onNodeWithTag("home_action_progress").performClick();compose.onNodeWithTag("member_screen_progress").performScrollToNode(hasTestTag("progress_weekly_target"))
         compose.onNodeWithTag("progress_weekly_target").assertTextContains("6",substring=true)
     }
     @Test fun goalWithoutOverrideFollowsActivePlanAcrossHomeAndProgress()=runBlocking<Unit> {
@@ -176,7 +181,9 @@ class WorkoutHistoryUiTest {
         compose.onNodeWithTag("history_weekly_target").assertTextContains("3",substring=true)
         assertTrue(plans.save(plan(5),catalog,now))
         compose.onNodeWithTag("history_weekly_target").assertTextContains("5",substring=true)
-        compose.onNodeWithTag("member_tab_progress").performClick();compose.onNodeWithTag("member_screen_progress").performScrollToNode(hasTestTag("progress_weekly_target"))
+        compose.onNodeWithTag("member_tab_home").performClick()
+        compose.onNodeWithTag("member_screen_home").performScrollToNode(hasTestTag("home_action_progress"))
+        compose.onNodeWithTag("home_action_progress").performClick();compose.onNodeWithTag("member_screen_progress").performScrollToNode(hasTestTag("progress_weekly_target"))
         compose.onNodeWithTag("progress_weekly_target").assertTextContains("5",substring=true)
     }
     private val profiles=object:MemberProfileDataSource {

@@ -15,9 +15,12 @@ import androidx.compose.ui.text.input.VisualTransformation
 @Composable
 fun AdminMessageEffect(message: String?, onShown: () -> Unit) {
     val context = LocalContext.current
+    val host = LocalAdminToast.current
     LaunchedEffect(message) {
         if (message != null) {
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            // Ô thông báo có icon/màu; khi đang mở bảng trượt thì dùng Toast để không bị bảng che.
+            if (host != null && AdminOverlayTracker.openSheets == 0) host.show(message)
+            else Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             onShown()
         }
     }

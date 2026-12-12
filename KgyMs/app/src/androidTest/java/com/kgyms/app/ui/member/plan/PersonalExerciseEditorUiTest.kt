@@ -325,7 +325,9 @@ class PersonalExerciseEditorUiTest {
         workoutItem("personal_session_${other.id}"); compose.onNodeWithTag("personal_session_${other.id}").performClick()
         workoutItem("workout_start"); compose.onNodeWithTag("workout_start").performClick()
         workoutItem("mark_bridge"); compose.onNodeWithTag("mark_bridge").assertIsOff()
-        compose.onNodeWithTag("member_tab_progress").performClick()
+        compose.onNodeWithTag("member_tab_home").performClick()
+        compose.onNodeWithTag("member_screen_home").performScrollToNode(hasTestTag("home_action_progress"))
+        compose.onNodeWithTag("home_action_progress").performClick()
         compose.onNodeWithTag("progress_completed").assertDoesNotExist()
         assertEquals(revision, state.active)
     }

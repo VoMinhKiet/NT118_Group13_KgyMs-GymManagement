@@ -32,8 +32,13 @@ import com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource
 import com.kgyms.app.data.repository.MemoryPersonalPlanRepository
 import com.kgyms.app.data.repository.PersonalPlanStorage
 import com.kgyms.app.data.repository.SyncedPersonalPlanRepository
-import com.kgyms.app.ui.member.MemberDashboardAppearance
 import com.kgyms.app.ui.member.memberElevatedSurface
+import com.kgyms.app.ui.member.FitnessTone
+import com.kgyms.app.ui.member.MemberFeatureCard
+import com.kgyms.app.ui.member.MemberFeatureHighlight
+import com.kgyms.app.ui.member.MemberFeatureInk
+import com.kgyms.app.ui.member.MemberIconTile
+import com.kgyms.app.R
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.MemberShellAppearance as ProfileAppearance
 import com.kgyms.app.ui.member.profile.profileText as tr
@@ -51,6 +56,8 @@ import com.kgyms.app.utils.PersonalPlanEditor
 import com.kgyms.app.utils.PersonalPlanGenerator
 import kotlinx.coroutines.launch
 import java.util.TimeZone
+import com.kgyms.app.ui.member.MemberOutlinedButton as OutlinedButton
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 @Composable
 private fun storageNotice(state: PersonalPlanState): String? = if (state.repository is SyncedPersonalPlanRepository) when (state.syncStatus) {
@@ -162,15 +169,18 @@ internal fun PersonalPlanToday(now: Long, onCreate: () -> Unit, onOpen: (String)
     val history = LocalWorkoutHistory.current
     val largeText = LocalDensity.current.fontScale > 1.2f
     WorkoutPanel(Modifier.testTag("personal_today")) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(tr("Buổi tập hôm nay", "Today's workout"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.text)
-            if (state.active != null) {
-                TextButton(onClick = onView, modifier = Modifier.testTag("personal_today_view"), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-                    Text(tr("Xem lịch ›", "Plan ›"), color = palette.accent, style = MaterialTheme.typography.labelLarge)
+        MemberFeatureCard {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                MemberIconTile(R.drawable.home_icon_workout,
+                    FitnessTone(MemberFeatureHighlight, MemberFeatureInk.copy(alpha = .14f), MemberFeatureHighlight))
+                Text(tr("Buổi tập hôm nay", "Today's workout"), Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                if (state.active != null) {
+                    TextButton(onClick = onView, modifier = Modifier.testTag("personal_today_view"),
+                        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 3.dp)) {
+                        Text(tr("Xem lịch ›", "Plan ›"), color = MemberFeatureInk, style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
         }
@@ -279,9 +289,10 @@ internal fun PersonalPlanOverview(
     onStartToday: ((String) -> Unit)? = null,
     now: Long = System.currentTimeMillis(),
     onExercise: ((String) -> Unit)? = null,
+    onProgress: (() -> Unit)? = null,
     shortcuts: @Composable () -> Unit = {},
 ) {
-    PlanAppearance { PersonalPlanOverviewContent(onCreate, onOpen, onStartToday, now, onExercise, shortcuts) }
+    PlanAppearance { PersonalPlanOverviewContent(onCreate, onOpen, onStartToday, now, onExercise, onProgress, shortcuts) }
 }
 
 @Composable
@@ -291,12 +302,14 @@ private fun PersonalPlanOverviewContent(
     onStartToday: ((String) -> Unit)?,
     now: Long,
     onExercise: ((String) -> Unit)?,
+    onProgress: (() -> Unit)?,
     shortcuts: @Composable () -> Unit,
 ) {
     val state = LocalPersonalPlans.current
     if (state == null) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             PlanTitle()
+            PlanProgressLink(onProgress)
             shortcuts()
         }
         return
@@ -317,11 +330,13 @@ private fun PersonalPlanOverviewContent(
                 PlanTitle()
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(tr("Đang tải lịch tập…", "Loading your plan…"), color = palette.muted, style = MaterialTheme.typography.bodySmall)
+                PlanProgressLink(onProgress)
             }
             state.failed -> WorkoutPanel {
                 PlanTitle()
                 Text(tr("Không thể tải lịch tập.", "Could not load your plans."), color = palette.danger)
                 TextButton(onClick = { scope.launch { state.load() } }) { Text(tr("Thử lại", "Retry")) }
+                PlanProgressLink(onProgress)
             }
             else -> {
                 if (state.saveNotice) {
@@ -356,6 +371,7 @@ private fun PersonalPlanOverviewContent(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("personal_create"),
                         ) { Text(tr("Tạo lịch tập", "Create my plan")) }
                     }
+                    PlanProgressLink(onProgress)
                     shortcuts()
                 } else {
                     val plan = state.archive.plans.firstOrNull { it.id == selected } ?: state.active ?: state.archive.plans.lastOrNull()
@@ -370,6 +386,7 @@ private fun PersonalPlanOverviewContent(
                                 expectedActive = state.archive.activeId
                             },
                             onExercise = onExercise,
+                            onProgress = onProgress,
                             shortcuts = shortcuts,
                         )
                         if (state.repository is SyncedPersonalPlanRepository && plan.id != state.active?.id) {

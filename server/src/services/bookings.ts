@@ -10,7 +10,7 @@
 import { parseDay, timestamp, vnDay } from '../domain/dates.js';
 import { MembershipStatus, toMembership } from '../domain/models.js';
 import { badRequest, HttpError } from '../errors.js';
-import { writeLog } from './activityLog.js';
+import { personName, systemLog, writeLog } from './activityLog.js';
 import type { Ctx } from './context.js';
 import { pushSafely } from './push.js';
 
@@ -110,6 +110,10 @@ export async function createBooking(ctx: Ctx, uid: string, body: unknown): Promi
     throw badRequest('no_pt_package', 'Bạn cần gói PT đang hoạt động để đặt lịch.');
   }
   if (!KEY.test(membership.trainerUid)) throw badRequest('no_trainer', 'Gói chưa được phân công PT. Vui lòng liên hệ quầy.');
+  // PT đã nghỉ (hoặc không còn là PT) thì không nhận lịch mới, kể cả khi gói chưa kịp gỡ PT.
+  if ((await ctx.db.get(`users/${membership.trainerUid}/isStaff`)) !== true) {
+    throw badRequest('no_trainer', 'Huấn luyện viên của gói hiện không còn nhận lịch. Vui lòng chờ phòng tập phân công PT mới.');
+  }
   const at = checkTime(ctx, scheduledAt, membership.startDate, membership.endDate);
   const day = vnDay(at);
 
@@ -150,7 +154,7 @@ export async function createBooking(ctx: Ctx, uid: string, body: unknown): Promi
     await ctx.db.remove(slot);
     throw error;
   }
-  await writeLog(ctx, uid, 'membership', `đặt lịch PT lúc ${timestamp(at)}`);
+  await writeLog(ctx, uid, 'booking', `đặt lịch PT với ${await personName(ctx, membership.trainerUid)} lúc ${timestamp(at)}`);
   await notify(ctx, membership.trainerUid, 'Có yêu cầu đặt lịch mới', `Học viên muốn tập lúc ${timestamp(at)}. Vào Hồ sơ → Quản lý lịch tập để trả lời.`);
   return { bookingId: id, status: BookingStatus.PENDING };
 }
@@ -184,11 +188,15 @@ const isStale = (booking: Raw, now: number) =>
 async function expireStale(ctx: Ctx, items: { uid: string; id: string; booking: Raw }[]) {
   for (const { uid, id, booking } of items) {
     if (!isStale(booking, ctx.now())) continue;
+    const at = heldAt(booking);
+    const wasProposal = booking.status === BookingStatus.PROPOSED;
     await ctx.db.update({
       [`ptBookings/${uid}/${id}/status`]: BookingStatus.EXPIRED,
-      [slotPath(String(booking.trainerUid), heldAt(booking))]: null
+      [slotPath(String(booking.trainerUid), at)]: null
     });
     booking.status = BookingStatus.EXPIRED;
+    await systemLog(ctx, 'booking', `huỷ yêu cầu lịch PT lúc ${timestamp(at)} của ${await personName(ctx, uid)} vì ${
+      wasProposal ? 'hội viên chưa trả lời giờ PT đề xuất' : 'PT chưa trả lời'} trước giờ hẹn`);
   }
 }
 
@@ -212,7 +220,7 @@ export async function cancelBooking(ctx: Ctx, uid: string, id: string): Promise<
     [`${path}/decidedBy`]: uid
   });
   if (charged) await adjustSessions(ctx, String(booking.membershipId), 1);
-  await writeLog(ctx, uid, 'membership', `huỷ lịch PT lúc ${timestamp(at)}${charged ? ' (huỷ sát giờ, trừ 1 buổi)' : ''}`);
+  await writeLog(ctx, uid, 'booking', `huỷ lịch PT lúc ${timestamp(at)} với ${await personName(ctx, String(booking.trainerUid))}${charged ? ' (huỷ sát giờ, trừ 1 buổi)' : ''}`);
   await notify(ctx, String(booking.trainerUid), 'Học viên đã huỷ lịch', `Lịch lúc ${timestamp(at)} đã được huỷ.`);
   return { status: BookingStatus.CANCELLED, charged };
 }
@@ -232,6 +240,8 @@ export async function respondProposal(ctx: Ctx, uid: string, id: string, body: u
   await ctx.db.update(updates);
   await notify(ctx, String(booking.trainerUid), accept ? 'Học viên đồng ý giờ mới' : 'Học viên không đồng ý giờ mới',
     accept ? `Hẹn tập lúc ${timestamp(proposedAt)}.` : `Đề xuất lúc ${timestamp(proposedAt)} đã bị huỷ.`);
+  await writeLog(ctx, uid, 'booking',
+    `${accept ? 'đồng ý' : 'không đồng ý'} giờ PT ${await personName(ctx, String(booking.trainerUid))} đề xuất lúc ${timestamp(proposedAt)}`);
   return { status };
 }
 
@@ -256,7 +266,8 @@ async function answer(ctx: Ctx, actor: string, uid: string, id: string, booking:
   await notify(ctx, uid,
     confirm ? 'Lịch hẹn PT đã được xác nhận' : 'Lịch hẹn PT không được nhận',
     confirm ? `Hẹn gặp bạn lúc ${timestamp(at)}.` : `Lịch lúc ${timestamp(at)} đã bị từ chối.${reason ? ` Lý do: ${reason}` : ''}`);
-  await writeLog(ctx, actor, 'membership', `${confirm ? 'xác nhận' : 'từ chối'} lịch PT lúc ${timestamp(at)}`);
+  await writeLog(ctx, actor, 'booking',
+    `${confirm ? 'xác nhận' : 'từ chối'} lịch PT của ${await personName(ctx, uid)} lúc ${timestamp(at)}${!confirm && reason ? ` (lý do: ${reason})` : ''}`);
   return { status };
 }
 
@@ -275,7 +286,7 @@ async function recordAttendance(ctx: Ctx, actor: string, uid: string, id: string
   const done = status === BookingStatus.COMPLETED;
   await notify(ctx, uid, done ? 'Đã hoàn thành buổi tập' : 'Bạn đã vắng buổi tập',
     `Buổi lúc ${timestamp(at)} được tính 1 buổi trong gói.`);
-  await writeLog(ctx, actor, 'membership', `ghi ${done ? 'hoàn thành' : 'vắng'} buổi PT lúc ${timestamp(at)}`);
+  await writeLog(ctx, actor, 'booking', `ghi ${done ? 'hoàn thành' : 'vắng'} buổi PT của ${await personName(ctx, uid)} lúc ${timestamp(at)} (trừ 1 buổi)`);
   return { status };
 }
 
@@ -316,7 +327,9 @@ export async function trainerDecide(ctx: Ctx, trainerUid: string, uid: string, i
     [`${path}/decidedBy`]: trainerUid,
     [slotPath(trainerUid, Number(booking.scheduledAt))]: null
   });
-  await notify(ctx, uid, 'PT đề xuất giờ khác', `Đề xuất ${timestamp(next)}. Lý do: ${why}. Mở Đặt lịch với PT để trả lời.`);
+  await notify(ctx, uid, 'PT đề xuất giờ khác', `Đề xuất ${timestamp(next)}. Lý do: ${why}. Mở Trang chủ → PT của tôi để trả lời.`);
+  await writeLog(ctx, trainerUid, 'booking',
+    `đề xuất đổi lịch PT của ${await personName(ctx, uid)} từ ${timestamp(Number(booking.scheduledAt))} sang ${timestamp(next)} (lý do: ${why})`);
   return { status: BookingStatus.PROPOSED };
 }
 
@@ -340,7 +353,7 @@ export async function decideBooking(ctx: Ctx, adminUid: string, uid: string, id:
     if (!tx.committed || tx.value !== false) throw new HttpError(409, 'booking_changed', 'Lịch hẹn đã được xử lý trước đó.');
     if (attended) await moveStatus(ctx, path, [BookingStatus.COMPLETED, BookingStatus.ABSENT], BookingStatus.CONFIRMED);
     await adjustSessions(ctx, String(booking.membershipId), -1);
-    await writeLog(ctx, adminUid, 'membership', `trả lại 1 buổi PT lúc ${timestamp(Number(booking.scheduledAt))}`);
+    await writeLog(ctx, adminUid, 'booking', `trả lại 1 buổi PT cho ${await personName(ctx, uid)} (lịch lúc ${timestamp(Number(booking.scheduledAt))})`);
     return { status: attended ? BookingStatus.CONFIRMED : String(booking.status) };
   }
 
@@ -384,6 +397,9 @@ export async function releaseBookings(ctx: Ctx, adminUid: string): Promise<{ can
     await notify(ctx, uid, 'Lịch hẹn PT đã huỷ',
       `Lịch lúc ${timestamp(held)} đã huỷ (${frozen ? 'gói bảo lưu' : 'đổi huấn luyện viên'}) và không bị trừ buổi.`);
     cancelled++;
+  }
+  if (cancelled > 0) {
+    await writeLog(ctx, adminUid, 'booking', `huỷ ${cancelled} lịch PT sắp tới do đổi huấn luyện viên hoặc bảo lưu gói (không trừ buổi)`);
   }
   return { cancelled };
 }

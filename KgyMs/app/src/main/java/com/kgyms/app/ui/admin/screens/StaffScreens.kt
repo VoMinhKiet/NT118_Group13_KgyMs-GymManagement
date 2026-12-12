@@ -1,5 +1,12 @@
 package com.kgyms.app.ui.admin.screens
 
+import androidx.compose.ui.graphics.ImageBitmap
+import com.kgyms.app.ui.admin.components.rememberAdminAvatar
+import com.kgyms.app.ui.admin.components.AdminAvatarViewer
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.kgyms.app.ui.admin.components.AdminIcons
 import com.kgyms.app.ui.admin.components.AdminProfileHeader
 import com.kgyms.app.ui.admin.components.AdminConfirmSheet
 import com.kgyms.app.ui.admin.components.AdminInsight
@@ -71,11 +78,12 @@ fun StaffScreen(
         when {
             state.isLoading -> AdminLoading()
             state.errorMessage != null -> AdminMessage(state.errorMessage.orEmpty(), AdminTone.Critical)
-            state.emptyMessage != null -> AdminMessage(state.emptyMessage.orEmpty())
+            state.emptyMessage != null -> AdminMessage(state.emptyMessage.orEmpty(), icon = AdminIcons.Badge)
             else -> state.rows.forEach { row ->
                 AdminListRow(
                     title = row.title,
                     avatarName = row.title.substringBefore(" •"),
+                    avatarImage = rememberStaffAvatar(row.avatarUrl, viewModel),
                     subtitle = row.subtitle,
                     tone = row.tone,
                     modifier = Modifier.testTag("staff_row_${row.uid}"),
@@ -91,6 +99,11 @@ fun StaffScreen(
 
 /* ============================ CHI TIẾT ============================ */
 
+/** Ảnh đại diện nhân sự; null = hiện chữ cái đầu. */
+@Composable
+private fun rememberStaffAvatar(url: String, viewModel: StaffViewModel, maxSide: Int = 256): ImageBitmap? =
+    rememberAdminAvatar(url, maxSide, viewModel::cachedAvatar, viewModel::loadAvatar)
+
 @Composable
 fun StaffDetailScreen(
     staffId: String,
@@ -99,14 +112,17 @@ fun StaffDetailScreen(
     val state by viewModel.state.collectAsState()
     val detail = viewModel.detail(staffId)
     AdminMessageEffect(state.message, viewModel::onMessageShown)
+    var viewingAvatar by remember { mutableStateOf(false) }
 
     AdminPage {
         when {
             state.isLoading -> AdminLoading()
             detail == null -> AdminMessage(state.errorMessage ?: "Không tìm thấy nhân sự.")
             else -> {
+                val avatar = rememberStaffAvatar(detail.avatarUrl, viewModel, maxSide = 720)
+                if (viewingAvatar && avatar != null) AdminAvatarViewer(avatar, detail.name) { viewingAvatar = false }
                 AdminProfileHeader(detail.name, "${detail.positionLabel} • ${detail.headline}",
-                    detail.statusLabel, detail.statusTone)
+                    detail.statusLabel, detail.statusTone, avatar = avatar, onAvatarClick = { viewingAvatar = true })
                 Spacer(modifier = Modifier.height(10.dp))
                 DetailFields(detail.fields)
 
@@ -190,6 +206,7 @@ private fun UserPicker(state: StaffUiState, viewModel: StaffViewModel) {
                 AdminListRow(
                     title = user.name,
                     avatarName = user.name,
+                    avatarImage = rememberStaffAvatar(user.avatarUrl, viewModel),
                     subtitle = user.email,
                     modifier = Modifier.testTag("staff_pick_${user.uid}"),
                     onClick = { viewModel.pickUser(user.uid) }

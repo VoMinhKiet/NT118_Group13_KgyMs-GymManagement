@@ -80,7 +80,9 @@ class PersonalPlanFirebaseUiTest {
             compose.onNodeWithTag("workout_start").performClick()
             edited.sessions.first().exerciseIds.forEach { id -> compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("mark_$id")); compose.onNodeWithTag("mark_$id").assertExists() }
             compose.onNodeWithTag("mark_$removed").assertDoesNotExist()
-            compose.onNodeWithTag("member_tab_progress").performClick()
+            compose.onNodeWithTag("member_tab_home").performClick()
+            compose.onNodeWithTag("member_screen_home").performScrollToNode(hasTestTag("home_action_progress"))
+            compose.onNodeWithTag("home_action_progress").performClick()
             compose.onNodeWithTag("progress_completed").assertDoesNotExist()
             assertEquals(2,PersonalPlanFirebaseService(c,uid).read().records.size)
             repo.close()

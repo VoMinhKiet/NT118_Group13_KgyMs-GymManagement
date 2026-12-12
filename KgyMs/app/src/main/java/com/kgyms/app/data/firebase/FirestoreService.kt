@@ -196,25 +196,6 @@ class FirestoreService(
     private fun DataSnapshot.hasAuthoritativeAccessFields(): Boolean =
         child("role").stringValue().isNotBlank() && child("status").stringValue().isNotBlank()
 
-    suspend fun updateUser(uid: String, user: User) {
-        require(uid.isNotBlank()) {
-            "UID không hợp lệ."
-        }
-
-        // Không cho phép cập nhật role qua hàm cập nhật hồ sơ thông thường.
-        val updates = mapOf(
-            "fullName" to user.fullName,
-            "email" to user.email,
-            "phone" to user.phone,
-            "birthday" to user.birthday,
-            "gender" to user.gender,
-            "status" to user.status,
-            "avatarUrl" to user.avatarUrl
-        )
-
-        usersReference.child(uid).updateChildren(updates).await()
-    }
-
     /** Cập nhật thông tin cá nhân từ màn hình Chỉnh sửa hồ sơ (không đụng tới role/status/email). */
     suspend fun updatePersonalInfo(
         uid: String,

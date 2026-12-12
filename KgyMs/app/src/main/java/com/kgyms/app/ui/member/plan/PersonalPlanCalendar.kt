@@ -36,14 +36,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kgyms.app.data.model.*
+import com.kgyms.app.R
+import com.kgyms.app.ui.member.MemberCardShape
+import com.kgyms.app.ui.member.MemberIconTile
+import com.kgyms.app.ui.member.memberDesign
 import com.kgyms.app.ui.member.profile.LocalProfileLanguage
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.profileText as tr
 import com.kgyms.app.ui.member.workout.ExerciseThumbnail
-import com.kgyms.app.ui.member.workout.WorkoutArtwork
 import com.kgyms.app.ui.member.workout.localized
 import java.util.Locale
 import kotlin.math.ceil
+import com.kgyms.app.ui.member.MemberOutlinedButton as OutlinedButton
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
+import com.kgyms.app.ui.member.MemberIconButton as IconButton
 
 internal val PersonalCalendarIcon = ImageVector.Builder("PersonalCalendar", 24.dp, 24.dp, 24f, 24f).apply {
     path(fill = null, stroke = SolidColor(Color.White), strokeLineWidth = 1.8f) {
@@ -72,6 +78,21 @@ internal fun personalSessionTitle(session: PersonalPlanSession, catalog: Workout
     }
 }
 
+internal data class PersonalPreviewDay(val date: String, val session: PersonalPlanSession?)
+
+internal fun personalPreviewDay(
+    plan: PersonalPlan,
+    weekDates: List<String>,
+    defaultDate: String,
+    chosenDate: String,
+    chosenSessionId: String?,
+): PersonalPreviewDay {
+    // Follow an explicitly selected session when it is moved within the displayed week.
+    val moved = chosenSessionId?.let { id -> plan.sessions.firstOrNull { it.id == id && it.date in weekDates } }
+    val date = moved?.date ?: chosenDate.takeIf { it in weekDates } ?: defaultDate
+    return PersonalPreviewDay(date, moved ?: plan.sessions.firstOrNull { it.date == date })
+}
+
 /** Four rolling weeks preserve the exact start/end dates of existing phase-1 plans. */
 @Composable
 internal fun PersonalPlanWeek(
@@ -91,15 +112,12 @@ internal fun PersonalPlanWeek(
         mutableIntStateOf((0..3).lastOrNull { PlanDates.add(plan.config.startDate, it * 7, plan.config.zoneId) <= today } ?: 0)
     }
     val dates = remember(plan.config, week) { PlanDates.weekDates(plan, week) }
-    var selected by rememberSaveable(plan.id, week) {
-        mutableStateOf(if (today in dates) today else dates.first())
+    val defaultDate = if (today in dates) today else dates.first()
+    var chosenDate by rememberSaveable(plan.id, week) { mutableStateOf(defaultDate) }
+    var chosenSessionId by rememberSaveable(plan.id, week) {
+        mutableStateOf(plan.sessions.firstOrNull { it.date == chosenDate }?.id)
     }
-    var selectedId by rememberSaveable(plan.id, week) { mutableStateOf(plan.sessions.firstOrNull { it.date == selected }?.id) }
-    LaunchedEffect(plan.sessions, week) {
-        plan.sessions.firstOrNull { it.id == selectedId }?.let { if (it.date in dates) selected = it.date }
-    }
-    val session = plan.sessions.firstOrNull { it.date == selected }
-    val weekly = remember(plan.sessions, dates) { plan.sessions.filter { it.date in dates }.sortedBy { it.date } }
+    val (selected, session) = personalPreviewDay(plan, dates, defaultDate, chosenDate, chosenSessionId)
     val workoutDates = remember(plan.sessions) { plan.sessions.map { it.date }.toSet() }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -169,39 +187,45 @@ internal fun PersonalPlanWeek(
             }
 
             PersonalPlanDays(dates, plan.config.zoneId, selected, today, workoutDates, enabled) { date ->
-                selected = date
-                selectedId = plan.sessions.firstOrNull { it.date == date }?.id
+                chosenDate = date
+                chosenSessionId = plan.sessions.firstOrNull { it.date == date }?.id
             }
         }
 
-        weekly.forEachIndexed { index, option ->
-            val chosen = option.id == session?.id
-            Surface(onClick = { selected = option.date; selectedId = option.id }, enabled = enabled,
-                color = if (chosen) palette.tint else palette.card, shape = RoundedCornerShape(15.dp),
-                shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth().testTag("personal_preview_session_${option.id}")) {
-                Row(Modifier.padding(9.dp), verticalAlignment = Alignment.CenterVertically,
+        if (session == null) {
+            val energy = memberDesign().energy
+            Surface(color = palette.card, shape = MemberCardShape, border = BorderStroke(1.dp, palette.border),
+                modifier = Modifier.fillMaxWidth().testTag("personal_selected_rest")) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    WorkoutArtwork(catalog.workouts.firstOrNull { it.id == option.templateId }, Modifier.size(50.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(tr("Buổi ${index + 1}", "Workout ${index + 1}"), style = MaterialTheme.typography.labelMedium, color = palette.accent)
-                        Text(personalSessionTitle(option, catalog).localized(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text(PlanDates.display(option.date), style = MaterialTheme.typography.bodySmall, color = palette.muted)
+                    MemberIconTile(R.drawable.home_icon_recovery, energy)
+                    Column {
+                        Text(tr("Ngày nghỉ phục hồi", "Recovery day"), style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold)
+                        Text(PlanDates.display(selected), color = palette.muted, style = MaterialTheme.typography.bodySmall)
                     }
-                    Text(if (chosen) "⌄" else "›", style = MaterialTheme.typography.titleLarge, color = palette.accent)
                 }
             }
-        }
-        if (session == null) {
-            Text(tr("Ngày nghỉ", "Rest day"), Modifier.testTag("personal_selected_rest"), color = palette.muted,
-                style = MaterialTheme.typography.bodySmall)
         } else {
             Column(Modifier.fillMaxWidth().testTag("personal_selected_session"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("${PlanDates.display(session.date)} · ${session.exerciseIds.size} " + tr("bài tập", "exercises"),
-                    Modifier.testTag("personal_selected_date"), style = MaterialTheme.typography.labelLarge, color = palette.muted)
+                Surface(color = palette.card, border = BorderStroke(1.dp, palette.border), shape = MemberCardShape,
+                    modifier = Modifier.fillMaxWidth().testTag("personal_preview_session_${session.id}")) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        MemberIconTile(R.drawable.home_icon_workout, memberDesign().activity)
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(personalSessionTitle(session, catalog).localized(), style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold)
+                            Text("${PlanDates.display(session.date)} · ${session.exerciseIds.size} " + tr("bài tập", "exercises"),
+                                Modifier.testTag("personal_selected_date"), style = MaterialTheme.typography.bodySmall, color = palette.muted)
+                        }
+                    }
+                }
                 session.exerciseIds.forEach { id ->
                     val exercise = catalog.exercises.firstOrNull { it.id == id }
                     if (exercise != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.fillMaxWidth().testTag("personal_preview_exercise_$id"),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             ExerciseThumbnail(exercise, Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)))
                             Column(Modifier.weight(1f)) {
                                 Text(exercise.title.localized(), style = MaterialTheme.typography.titleSmall)

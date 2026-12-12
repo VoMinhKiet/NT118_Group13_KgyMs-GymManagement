@@ -30,6 +30,7 @@ import com.kgyms.app.data.model.ExerciseUiModel
 import com.kgyms.app.data.model.SessionStatus
 import com.kgyms.app.data.model.WorkoutSummaryUiModel
 import com.kgyms.app.data.model.WorkoutText
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 @Composable internal fun WorkoutText.localized() = inLanguage(LocalProfileLanguage.current)
 
@@ -40,23 +41,22 @@ internal fun GuidedExercise(
     total: Int,
     done: Boolean,
     enabled: Boolean,
-    videoUrl: String?,
-    hasVideo: Boolean,
+    video: com.kgyms.app.viewmodel.workout.ExerciseVideoGuide,
+    onExternalVideo: (() -> Unit)?,
     onGuide: () -> Unit,
     onPrevious: (() -> Unit)?,
     onNext: (() -> Unit)?,
     onToggle: () -> Unit,
 ) {
     val p = LocalProfilePalette.current
-    val guideDescription = tr("Mở hướng dẫn bài tập", "Open exercise guide")
-    var playing by rememberSaveable(exercise.id) { mutableStateOf(false) }
+    var playing by rememberSaveable(exercise.id, video.url) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().testTag("workout_focused_${exercise.id}"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (videoUrl != null && playing) {
-            key(exercise.id) { ExerciseGuideVideo(videoUrl) }
+        if (video.url != null && playing) {
+            key(exercise.id, video.url) { ExerciseGuideVideo(video.url) }
         } else {
-            GuideCover(exercise, showPlay = videoUrl != null || hasVideo,
-                onOpen = { if (videoUrl != null) playing = true else onGuide() },
-                modifier = Modifier.testTag("workout_focused_media").semantics { contentDescription = guideDescription })
+            val play = video.url?.let { onExternalVideo ?: { playing = true } }
+            GuideCover(exercise, onPlay = play, modifier = Modifier.testTag("workout_focused_media"))
+            ExerciseVideoNotice(video.status)
         }
         Text(tr("Bài $index / $total", "Exercise $index / $total"), color = p.accent, style = MaterialTheme.typography.labelLarge)
         Text(exercise.title.localized(), style = MaterialTheme.typography.headlineSmall)
@@ -169,14 +169,6 @@ internal fun WorkoutGoalSummary(goal: HomeWeeklyGoal, available: Boolean = true)
                 color = MaterialTheme.colorScheme.secondary, trackColor = p.border, strokeWidth = 5.dp)
             Text("${goal.percentage}%", color = p.text, style = MaterialTheme.typography.labelMedium)
         }
-    }
-}
-
-@Composable
-internal fun WorkoutBadge(text: String, modifier: Modifier = Modifier) {
-    Surface(modifier, color = LocalProfilePalette.current.tint, shape = RoundedCornerShape(10.dp)) {
-        Text(text, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = LocalProfilePalette.current.accent,
-            style = MaterialTheme.typography.labelMedium)
     }
 }
 

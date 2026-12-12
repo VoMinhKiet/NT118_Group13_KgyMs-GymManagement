@@ -13,7 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -43,6 +42,7 @@ import com.kgyms.app.utils.PasswordPolicy
 import kotlinx.coroutines.launch
 import com.kgyms.app.viewmodel.auth.AuthState
 import com.kgyms.app.viewmodel.auth.AuthViewModel
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 @Composable
 fun SignUpScreen(

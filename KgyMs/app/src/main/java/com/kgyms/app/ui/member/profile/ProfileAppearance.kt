@@ -6,7 +6,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import com.kgyms.app.ui.member.LegacyDashboardDarkPalette
 import com.kgyms.app.ui.member.LegacyDashboardLightPalette
-import com.kgyms.app.ui.member.MemberDashboardAppearance
+import com.kgyms.app.ui.member.MemberDesignAppearance
 import com.kgyms.app.ui.member.LegacyDashboardAppearance
 
 internal data class ProfilePalette(
@@ -33,7 +33,7 @@ internal fun ProfileAppearance(dark: Boolean, language: String, content: @Compos
 @Composable
 internal fun MemberShellAppearance(dark: Boolean, language: String, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalProfileLanguage provides language) {
-        MemberDashboardAppearance(dark, content)
+        MemberDesignAppearance(dark, content)
     }
 }
 

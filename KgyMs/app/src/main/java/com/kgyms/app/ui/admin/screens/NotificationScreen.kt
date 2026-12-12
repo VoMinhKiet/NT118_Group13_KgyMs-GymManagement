@@ -1,5 +1,9 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.rememberPressScale
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.lazy.items
+import com.kgyms.app.ui.admin.components.AdminLazyPage
 import com.kgyms.app.ui.admin.components.AdminIcons
 import com.kgyms.app.ui.admin.components.AdminSheetActions
 import com.kgyms.app.ui.admin.components.AdminSheet
@@ -65,7 +69,7 @@ fun NotificationScreen(
     val state by viewModel.state.collectAsState()
     AdminMessageEffect(state.message, viewModel::onMessageShown)
 
-    AdminPage(fabText = "Soạn thông báo", onFab = viewModel::openCompose, fabTag = "notification_compose_button") {
+    AdminLazyPage(fabText = "Soạn thông báo", onFab = viewModel::openCompose, fabTag = "notification_compose_button", header = {
         // Nhắc hết hạn tự động.
         AdminCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -112,19 +116,22 @@ fun NotificationScreen(
         when {
             state.isLoading -> AdminLoading()
             state.errorMessage != null -> AdminMessage(state.errorMessage.orEmpty(), AdminTone.Critical)
-            state.broadcasts.isEmpty() -> AdminMessage("Chưa gửi thông báo nào. Bấm \"Soạn thông báo\" để gửi ưu đãi hoặc thông báo riêng.")
-            else -> state.broadcasts.forEach { row ->
-                AdminListRow(
-                    title = row.title,
-                    subtitle = row.subtitle,
-                    meta = row.time,
-                    tone = row.tone,
-                    icon = AdminIcons.Bell,
-                    modifier = Modifier.testTag("broadcast_${row.id}"),
-                    onClick = { viewModel.openDetail(row.id) }
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-            }
+            state.broadcasts.isEmpty() -> AdminMessage("Chưa gửi thông báo nào", hint = "Gửi ưu đãi cho mọi hội viên hoặc nhắn riêng một người.",
+                icon = AdminIcons.Bell, actionText = "Soạn thông báo", onAction = viewModel::openCompose)
+        }
+    }) {
+        if (state.isLoading || state.errorMessage != null) return@AdminLazyPage
+        items(state.broadcasts, key = { it.id }, contentType = { "broadcast" }) { row ->
+            AdminListRow(
+                title = row.title,
+                subtitle = row.subtitle,
+                meta = row.time,
+                tone = row.tone,
+                icon = AdminIcons.Bell,
+                modifier = Modifier.testTag("broadcast_${row.id}"),
+                onClick = { viewModel.openDetail(row.id) }
+            )
+            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 
@@ -169,13 +176,15 @@ private fun ComposeSheet(state: NotificationAdminUiState, form: ComposeFormUi, v
                         }
                         state.recipientChoices.forEach { user ->
                             val selected = user.uid == form.targetUid
+                            val (press, flex) = rememberPressScale()
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .then(flex)
                                     .clip(AdminRowShape)
                                     .background(AdminColors.Surface)
                                     .border(1.dp, if (selected) AdminColors.Primary else AdminColors.Border, AdminRowShape)
-                                    .clickable { change(form.copy(targetUid = user.uid)) }
+                                    .clickable(press, LocalIndication.current) { change(form.copy(targetUid = user.uid)) }
                                     .testTag("compose_user_${user.uid}")
                                     .padding(horizontal = 4.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically

@@ -29,6 +29,8 @@ import com.kgyms.app.ui.components.PasswordRequirementsChecklist
 import com.kgyms.app.utils.PasswordPolicy
 import com.kgyms.app.viewmodel.profile.ChangePasswordEvent
 import com.kgyms.app.viewmodel.profile.ChangePasswordViewModel
+import com.kgyms.app.ui.member.MemberOutlinedButton as OutlinedButton
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 internal fun validProfileBirthday(value: String): Boolean {
     if (!Regex("\\d{2}/\\d{2}/\\d{4}").matches(value)) return false

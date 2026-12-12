@@ -37,6 +37,8 @@ import com.kgyms.app.utils.ExerciseEditScope
 import com.kgyms.app.utils.PersonalPlanEditor
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
+import com.kgyms.app.ui.member.MemberOutlinedButton as OutlinedButton
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 /** One row of circles; narrow layouts scroll instead of shrinking text or touch targets. */
 @Composable

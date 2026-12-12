@@ -3,9 +3,8 @@ package com.kgyms.app.ui.member.home
 import com.kgyms.app.viewmodel.booking.ptOptions
 import com.kgyms.app.R
 import androidx.compose.ui.res.painterResource
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import com.kgyms.app.data.util.BookingSlots
 import com.kgyms.app.viewmodel.booking.PtBookingViewModel
@@ -23,7 +22,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import com.kgyms.app.data.local.ProfileDevicePreferences
 import com.kgyms.app.data.repository.LanguageRepository
-import com.kgyms.app.ui.member.MemberDashboardAppearance
+import com.kgyms.app.ui.member.MemberDesignAppearance
+import com.kgyms.app.ui.member.FitnessTone
+import com.kgyms.app.ui.member.MemberIconTile
+import com.kgyms.app.ui.member.memberDesign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.kgyms.app.ui.member.LocalMemberPreferences
@@ -51,8 +53,9 @@ fun MemberHomeScreen(
     onAction: (MemberHomeAction) -> Unit,
     modifier: Modifier = Modifier,
     data: MemberHomeUiData? = null,
+    hasFloatingAction: Boolean = false,
 ) {
-    MemberDashboardAppearance { MemberHomeDashboard(onAction, modifier, data) }
+    MemberDesignAppearance { MemberHomeDashboard(onAction, modifier, data, hasFloatingAction) }
 }
 
 @Composable
@@ -60,6 +63,7 @@ private fun MemberHomeDashboard(
     onAction: (MemberHomeAction) -> Unit,
     modifier: Modifier,
     data: MemberHomeUiData?,
+    hasFloatingAction: Boolean,
 ) {
     val preferences = LocalMemberPreferences.current
     val language = LocalProfileLanguage.current
@@ -100,8 +104,9 @@ private fun MemberHomeDashboard(
     Box(modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier.widthIn(max = 640.dp).fillMaxSize().safeDrawingPadding().testTag("member_screen_home"),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp,
+                bottom = if (hasFloatingAction) 80.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "header") {
                 HomeHeader(home, { onAction(MemberHomeAction.Profile) }, { onAction(MemberHomeAction.Notifications) })
@@ -112,7 +117,7 @@ private fun MemberHomeDashboard(
                     onOpen = { onAction(MemberHomeAction.PersonalSession(it)) },
                     onView = { onAction(MemberHomeAction.PersonalSchedule) })
             }
-            item(key = "actions") { HomeQuickActions(onAction, { onAction(MemberHomeAction.AssignedWorkout) }) }
+            item(key = "actions") { HomeQuickActions(onAction, { onAction(MemberHomeAction.Booking) }) }
             item(key = "services") {
                 HomeMemberServices(account?.uid.takeIf { hasDefaultFirebase }, membership,
                     onBooking = { onAction(MemberHomeAction.Booking) },
@@ -159,12 +164,12 @@ private fun HomeMemberServices(uid: String?, membership: MembershipUiState, onBo
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stacked = maxWidth < 280.dp || largeText
         val booking: @Composable (Modifier) -> Unit = { modifier ->
-            ServiceCard(R.drawable.home_icon_booking, tr("Đặt lịch", "Bookings"), bookingDetail, MaterialTheme.colorScheme.secondary,
+            ServiceCard(R.drawable.home_icon_booking, tr("Đặt lịch PT", "Book a trainer"), bookingDetail, memberDesign().activity,
                 onClick = onBooking, modifier = modifier.testTag("home_booking"))
         }
         val renew: @Composable (Modifier) -> Unit = { modifier ->
             ServiceCard(R.drawable.home_icon_membership, if (daysLeft == null) tr("Mở thẻ", "Join") else tr("Gia hạn", "Renew"),
-                renewDetail, MaterialTheme.colorScheme.primary, onClick = onRenew, modifier = modifier.testTag("home_card_request"))
+                renewDetail, memberDesign().energy, onClick = onRenew, modifier = modifier.testTag("home_card_request"))
         }
         if (stacked) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             booking(Modifier.fillMaxWidth())
@@ -178,16 +183,15 @@ private fun HomeMemberServices(uid: String?, membership: MembershipUiState, onBo
 
 @Composable
 private fun ServiceCard(
-    icon: Int, title: String, detail: String, tint: Color, onClick: () -> Unit, modifier: Modifier,
+    icon: Int, title: String, detail: String, tone: FitnessTone, onClick: () -> Unit, modifier: Modifier,
 ) {
     val p = LocalProfilePalette.current
     Surface(onClick = onClick, modifier = modifier.heightIn(min = 112.dp), shape = RoundedCornerShape(20.dp),
-        color = p.card, contentColor = p.text) {
+        color = p.card, contentColor = p.text, border = BorderStroke(1.dp, p.border),
+        shadowElevation = 1.dp) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).background(tint.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(icon), null, Modifier.size(22.dp), tint = tint)
-                }
+                MemberIconTile(icon, tone)
                 Spacer(Modifier.weight(1f))
                 Icon(painterResource(R.drawable.home_icon_arrow), null, Modifier.size(20.dp), tint = p.muted)
             }
