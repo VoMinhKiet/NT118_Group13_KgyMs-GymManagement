@@ -35,9 +35,7 @@ internal fun NutritionAppearance(content: @Composable () -> Unit) {
     val dark = old.background.luminance() < .5f
     val inMemberDesign = LocalMemberDesign.current != null
     val design = memberDesignColors(dark)
-    val inherited = if (inMemberDesign) {
-        if (dark) DashboardDarkPalette else DashboardLightPalette
-    } else old
+    val inherited = if (inMemberDesign) design.palette else old
     val palette = nutritionFoundationPalette(dark).copy(
         danger = inherited.danger, dangerBackground = inherited.dangerBackground,
         avatarStart = inherited.avatarStart, avatarEnd = inherited.avatarEnd,
@@ -88,7 +86,7 @@ internal fun NutritionSearchField(query: String?, onChange: (String) -> Unit, on
 @Composable
 internal fun BotanicalPattern(modifier: Modifier = Modifier, strong: Boolean = true) {
     Canvas(modifier) {
-        val color = if (strong) Color(0xFF96E68F) else Color(0xFF8EDDA2)
+        val color = if (strong) Color(0xFFFFB38F) else Color(0xFFFFC4A6)
         val leaves = listOf(Triple(.62f, .14f, -58f), Triple(.73f, .04f, 40f),
             Triple(.89f, .25f, -35f), Triple(.98f, .41f, 35f), Triple(.87f, .70f, -50f),
             Triple(.77f, .94f, 32f), Triple(.99f, .96f, -30f), Triple(.43f, .34f, -32f))

@@ -23,13 +23,15 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kgyms.app.ui.admin.components.AdminDarkPalette
+import com.kgyms.app.ui.admin.components.AdminLightPalette
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.ProfilePalette
 
 internal val MemberCardShape = RoundedCornerShape(22.dp)
 internal val MemberCompactCardShape = RoundedCornerShape(18.dp)
-internal val MemberFeatureInk = Color(0xFFF9FFFD)
-internal val MemberFeatureMuted = Color(0xFFD6EAE6)
+internal val MemberFeatureInk = Color(0xFFFFFAF7)
+internal val MemberFeatureMuted = Color(0xFFFFE6DA)
 internal val MemberFeatureHighlight = Color(0xFFFFCD73)
 
 internal data class MemberDesignColors(
@@ -42,40 +44,27 @@ internal data class MemberDesignColors(
     val energy: FitnessTone,
 )
 
-private val lightFoundation = DashboardLightPalette.copy(
-    background = Color(0xFFF8FBF8), card = Color.White, border = Color(0xFFDEEAE1),
-    accent = Color(0xFF087846), tint = Color(0xFFE5F5E9),
-    text = Color(0xFF112217), muted = Color(0xFF526659),
-)
-private val darkFoundation = DashboardDarkPalette.copy(
-    background = Color(0xFF101A16), card = Color(0xFF1B2A22), border = Color(0xFF334C3E),
-    accent = Color(0xFF82E7AA), tint = Color(0xFF203E30),
-    text = Color(0xFFEFFAF2), muted = Color(0xFFB5CABB),
-)
+/** Nền, thẻ, viền, màu nhấn giống Admin: tối = than đen + cam đất nung, sáng = trắng hồng. */
+private val lightFoundation = AdminLightPalette
+private val darkFoundation = AdminDarkPalette
 
 internal fun nutritionFoundationPalette(dark: Boolean) = if (dark) darkFoundation else lightFoundation
 
 private val lightDesign = MemberDesignColors(
-    palette = lightFoundation.copy(
-        background = Color(0xFFF0F5F3), border = Color(0xFFD2E0D9),
-        avatarStart = Color(0xFFCDEBD7), avatarEnd = Color(0xFFF1F9F3),
-    ),
+    palette = lightFoundation,
     onPrimary = Color.White,
-    neutralElevated = Color(0xFFE4EEE9),
-    mediaMatte = Color(0xFFE5EBE7),
+    neutralElevated = Color(0xFFF8E9F1),
+    mediaMatte = Color(0xFFF3E6EC),
     success = FitnessTone(Color(0xFF25855E), Color(0xFFDEF3E6), Color(0xFF11603E)),
     activity = FitnessTone(Color(0xFF127382), Color(0xFFE1F2F4), Color(0xFF125B68)),
     energy = FitnessTone(Color(0xFFAE5B13), Color(0xFFFFF0D6), Color(0xFF814009)),
 )
 
 private val darkDesign = MemberDesignColors(
-    palette = darkFoundation.copy(
-        background = Color(0xFF0D1715), card = Color(0xFF20302A), border = Color(0xFF3B5048),
-        avatarStart = Color(0xFF2B503D), avatarEnd = Color(0xFF203329),
-    ),
-    onPrimary = Color(0xFF072619),
-    neutralElevated = Color(0xFF2A3C34),
-    mediaMatte = Color(0xFF23312A),
+    palette = darkFoundation,
+    onPrimary = Color(0xFF1A0A03),
+    neutralElevated = Color(0xFF2A2A2A),
+    mediaMatte = Color(0xFF242424),
     success = FitnessTone(Color(0xFF71E1A6), Color(0xFF1D4232), Color(0xFFA1EAC1)),
     activity = FitnessTone(Color(0xFF79D6DF), Color(0xFF1D3D43), Color(0xFFA2E9F0)),
     energy = FitnessTone(Color(0xFFFFC878), Color(0xFF4B3420), Color(0xFFFFD79C)),
@@ -90,7 +79,7 @@ internal fun memberDesignColorScheme(dark: Boolean): ColorScheme {
     val success = design.success
     return memberColorScheme(dark).copy(
         primary = p.accent, onPrimary = design.onPrimary,
-        primaryContainer = p.tint, onPrimaryContainer = p.accent,
+        primaryContainer = p.tint, onPrimaryContainer = if (dark) p.accent else Color(0xFFA0235C),
         primaryFixed = lightDesign.palette.tint, primaryFixedDim = lightDesign.palette.avatarStart,
         onPrimaryFixed = lightDesign.palette.text, onPrimaryFixedVariant = lightDesign.palette.accent,
         secondary = activity.fill, onSecondary = design.onPrimary,
@@ -134,12 +123,7 @@ internal fun MemberFeatureCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val dark = LocalProfilePalette.current.background.luminance() < .5f
-    val gradient = if (dark) {
-        listOf(Color(0xFF103934), Color(0xFF114744), Color(0xFF0C302D))
-    } else {
-        listOf(Color(0xFF104D48), Color(0xFF09615A), Color(0xFF154849))
-    }
+    val gradient = memberBrandColors()
     Surface(modifier.fillMaxWidth(), shape = MemberCardShape, color = gradient.first(),
         contentColor = MemberFeatureInk, shadowElevation = 3.dp) {
         Box {
@@ -184,3 +168,11 @@ internal fun memberPtColor(): Color? = LocalMemberDesign.current?.activity?.fill
 internal fun memberPtBrush(): Brush? = LocalMemberDesign.current?.let {
     Brush.horizontalGradient(if (isMemberLightTheme()) listOf(it.activity.ink, it.activity.fill) else listOf(Color(0xFF1C6672), Color(0xFF123F4A)))
 }
+
+/** Dải màu thương hiệu của Member giống AdminBrandBrush: tối = cam đất nung, sáng = hồng. */
+@Composable
+internal fun memberBrandColors(): List<Color> =
+    if (isMemberLightTheme()) MemberPinkGradient else listOf(AdminDarkPalette.accent, Color(0xFFB4532F))
+
+@Composable
+internal fun memberBrandBrush(): Brush = Brush.linearGradient(memberBrandColors())

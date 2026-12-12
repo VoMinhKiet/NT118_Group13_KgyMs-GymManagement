@@ -20,22 +20,22 @@ import org.junit.Test
 
 class MemberPhotoResourcesTest {
     @Test fun memberTokensLeaveTheSharedAdminPaletteIntact() {
-        assertEquals(Color(0xFFFAFAFD), DashboardLightPalette.background)
+        assertEquals(Color(0xFFFFF9FC), DashboardLightPalette.background)
         assertEquals(Color(0xFF141414), DashboardDarkPalette.background)
         assertEquals(Color(0xFFC72D72), LightProfilePalette.accent)
         assertEquals(Color(0xFFBEACF5), DarkProfilePalette.accent)
     }
 
-    @Test fun memberLightRetainsLavenderAndItsOriginalContrastRoles() {
+    @Test fun memberLightIsWhitePinkAndKeepsItsContrastRoles() {
         val scheme = memberColorScheme(dark = false)
-        assertEquals(Color(0xFF7659F5), scheme.primary)
+        assertEquals(Color(0xFFC72D72), scheme.primary)
         assertEquals(Color.White, scheme.onPrimary)
-        assertEquals(Color(0xFFF0EDFF), scheme.primaryContainer)
-        assertEquals(Color(0xFFFAFAFD), scheme.background)
+        assertEquals(Color(0xFFFCE2EE), scheme.primaryContainer)
+        assertEquals(Color(0xFFFFF9FC), scheme.background)
         assertEquals(Color.White, scheme.surface)
-        assertEquals(Color(0xFF202334), scheme.onSurface)
+        assertEquals(Color(0xFF271E25), scheme.onSurface)
         assertEquals(Color(0xFF31C9A1), scheme.tertiary)
-        assertEquals(Color(0xFFAB98FF), scheme.inversePrimary)
+        assertEquals(Color(0xFFFFB3D1), scheme.inversePrimary)
     }
 
     @Test fun memberDarkMapsControlsAndElevationsToTheCharcoalPalette() {
@@ -82,10 +82,10 @@ class MemberPhotoResourcesTest {
             val design = memberDesignColors(dark)
             val scheme = memberDesignColorScheme(dark)
             val palette = design.palette
-            assertEquals(Color(if (dark) 0xFF101A16 else 0xFFF8FBF8), nutritionFoundationPalette(dark).background)
-            assertEquals(Color(if (dark) 0xFF0D1715 else 0xFFF0F5F3), palette.background)
-            assertEquals(Color(if (dark) 0xFF82E7AA else 0xFF087846), scheme.primary)
-            assertEquals(Color(if (dark) 0xFF20302A else 0xFFFFFFFF), scheme.surface)
+            assertEquals(Color(if (dark) 0xFF141414 else 0xFFFFF9FC), nutritionFoundationPalette(dark).background)
+            assertEquals(Color(if (dark) 0xFF141414 else 0xFFFFF9FC), palette.background)
+            assertEquals(Color(if (dark) 0xFFE07A52 else 0xFFC72D72), scheme.primary)
+            assertEquals(Color(if (dark) 0xFF1E1E1E else 0xFFFFFFFF), scheme.surface)
             assertEquals(palette.border, scheme.outlineVariant)
             assertEquals(palette.danger, scheme.error)
             assertEquals(design.activity.fill, scheme.secondary)

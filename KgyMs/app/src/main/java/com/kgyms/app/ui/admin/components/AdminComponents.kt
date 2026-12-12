@@ -4,7 +4,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.runtime.SideEffect
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import com.kgyms.app.ui.member.DashboardLightPalette
+import com.kgyms.app.ui.member.LegacyDashboardLightPalette
 import com.kgyms.app.ui.member.MemberPinkGradient
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -57,7 +57,7 @@ import com.kgyms.app.ui.member.profile.ProfileAppearance
  * Hệ thống màu dùng chung cho toàn bộ Admin UI.
  *
  * Giao diện tối: bảng màu riêng "than đen + cam đất nung" (AdminDarkPalette).
- * Giao diện sáng: giữ trắng hồng giống Member (AdminLightPalette = DashboardLightPalette).
+ * Giao diện sáng: giữ trắng hồng giống Member (AdminLightPalette = LegacyDashboardLightPalette).
  *
  * Các screen khác không cần biết đang là Dark hay Light.
  * Chúng chỉ cần sử dụng AdminColors.xxx
@@ -246,7 +246,7 @@ internal val AdminDarkPalette = ProfilePalette(
 )
 
 /** Giao diện sáng giữ nguyên trắng hồng như Member. */
-internal val AdminLightPalette = DashboardLightPalette
+internal val AdminLightPalette = LegacyDashboardLightPalette
 
 /** Dải chuyển màu thương hiệu (nút chính, đầu trang Tổng quan): tối = cam đất nung, sáng = hồng như cũ. */
 val AdminBrandBrush: Brush

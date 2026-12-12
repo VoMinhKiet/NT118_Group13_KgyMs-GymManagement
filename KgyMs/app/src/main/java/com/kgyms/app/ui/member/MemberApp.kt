@@ -9,6 +9,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import com.kgyms.app.ui.components.ScreenMotion
 import com.kgyms.app.ui.member.bot.BobChatButton
+import com.kgyms.app.ui.member.bot.BobOrange
 import androidx.compose.runtime.LaunchedEffect
 import com.kgyms.app.viewmodel.push.PaymentDeepLink
 import androidx.activity.compose.BackHandler
@@ -251,7 +252,7 @@ private fun MemberShell(
                 BobChatButton(
                     label = tr("Hỏi Bob", "Ask Bob"),
                     description = tr("Mở trò chuyện với Bob", "Chat with Bob"),
-                    container = LocalProfilePalette.current.accent,
+                    container = BobOrange,
                     content = Color.White,
                     onClick = { bobChatOpen = true },
                     modifier = Modifier.testTag("bob_chat_bubble"),

@@ -32,6 +32,9 @@ import androidx.compose.ui.unit.dp
  * Gương mặt của Bob: một "bạn tập" mặt tròn đeo băng đô thể thao, mắt và nụ cười đơn giản.
  * Vẽ bằng Canvas để không cần ảnh, đổi màu theo theme.
  */
+/** Cam đất nung #E07A52: màu của Bob ở cả giao diện sáng và tối. */
+internal val BobOrange = Color(0xFFE07A52)
+
 @Composable
 fun BobAvatar(size: Dp, color: Color, modifier: Modifier = Modifier, ink: Color = Color.White) {
     Canvas(modifier.size(size)) {

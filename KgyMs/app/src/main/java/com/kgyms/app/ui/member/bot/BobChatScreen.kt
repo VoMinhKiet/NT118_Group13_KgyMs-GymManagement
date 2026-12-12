@@ -23,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -35,6 +36,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kgyms.app.ui.member.LocalMemberAccount
 import com.kgyms.app.ui.member.profile.profileText as tr
 import com.kgyms.app.viewmodel.member.ChatViewModel
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
+import com.kgyms.app.ui.member.MemberIconButton as IconButton
 
 @Composable
 fun BobChatScreen(
@@ -84,7 +87,7 @@ fun BobChatScreen(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                BobAvatar(40.dp, MaterialTheme.colorScheme.primary, ink = MaterialTheme.colorScheme.onPrimary)
+                BobAvatar(40.dp, BobOrange, ink = Color.White)
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
@@ -137,12 +140,12 @@ fun BobChatScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = if (isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                            color = if (isUser) BobOrange else MaterialTheme.colorScheme.surfaceVariant
                         ) {
                             Text(
                                 text = parseMarkdown(message.text),
                                 modifier = Modifier.padding(12.dp),
-                                color = if (isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                color = if (isUser) Color.White else MaterialTheme.colorScheme.onSurface,
                                 fontSize = 14.sp
                             )
                         }
@@ -168,7 +171,7 @@ fun BobChatScreen(
                                     sources.forEach { source ->
                                         Text(
                                             text = source.title.ifBlank { source.uri },
-                                            color = MaterialTheme.colorScheme.primary,
+                                            color = BobOrange,
                                             style = MaterialTheme.typography.bodySmall,
                                             modifier = Modifier.clickable {
                                                 runCatching { uriHandler.openUri(source.uri) }
@@ -185,7 +188,7 @@ fun BobChatScreen(
                 item {
                     Text(
                         text = tr("Bob đang suy nghĩ...", "Bob is thinking..."),
-                        color = MaterialTheme.colorScheme.primary,
+                        color = BobOrange,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(start = 8.dp)
                     )
@@ -243,14 +246,14 @@ fun BobChatScreen(
                     .size(56.dp)
                     .clip(CircleShape)
                     .background(
-                        if (userInput.isNotBlank() && !isLoading) MaterialTheme.colorScheme.primary
+                        if (userInput.isNotBlank() && !isLoading) BobOrange
                         else MaterialTheme.colorScheme.surfaceVariant
                     )
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Send,
                     contentDescription = tr("Gửi", "Send"),
-                    tint = if (userInput.isNotBlank() && !isLoading) MaterialTheme.colorScheme.onPrimary
+                    tint = if (userInput.isNotBlank() && !isLoading) Color.White
                     else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

@@ -29,7 +29,7 @@ internal data class FitnessColors(
 )
 
 private val lightFitness = FitnessColors(
-    accent = FitnessTone(Color(0xFF7659F5), Color(0xFFF0EDFF), Color(0xFF6046D4)),
+    accent = FitnessTone(Color(0xFFC72D72), Color(0xFFFCE2EE), Color(0xFFA0235C)),
     mint = FitnessTone(Color(0xFF31C9A1), Color(0xFFDDF8EE), Color(0xFF176551)),
     sky = FitnessTone(Color(0xFF38BDF8), Color(0xFFE0F4FF), Color(0xFF155D7C)),
     peach = FitnessTone(Color(0xFFFFAD91), Color(0xFFFFECE5), Color(0xFF873F2B)),
@@ -79,10 +79,10 @@ internal val DashboardDarkPalette = ProfilePalette(
 )
 
 internal val DashboardLightPalette = ProfilePalette(
-    background = Color(0xFFFAFAFD), card = Color.White, border = Color(0xFFEAE8F3),
-    accent = Color(0xFF6046D4), text = Color(0xFF202334), muted = Color(0xFF656981),
-    tint = Color(0xFFF0EDFF), danger = Color(0xFFB32645), dangerBackground = Color(0xFFFFE4EA),
-    avatarStart = Color(0xFFE4DAFF), avatarEnd = Color(0xFFF0EDFF),
+    background = Color(0xFFFFF9FC), card = Color.White, border = Color(0xFFF0DCE6),
+    accent = Color(0xFFC72D72), text = Color(0xFF271E25), muted = Color(0xFF786571),
+    tint = Color(0xFFFCE2EE), danger = Color(0xFFB32645), dangerBackground = Color(0xFFFFE4EA),
+    avatarStart = Color(0xFFFFDCEB), avatarEnd = Color(0xFFFFF0F6),
 )
 
 internal fun memberColorScheme(dark: Boolean): ColorScheme {
@@ -125,7 +125,7 @@ private fun lavenderMemberColorScheme(dark: Boolean): ColorScheme {
         surfaceContainerLow = p.card, surfaceContainer = p.card, surfaceContainerHigh = p.card,
         surfaceContainerHighest = p.tint, outline = p.border, outlineVariant = p.border,
         inverseSurface = p.text, inverseOnSurface = p.background,
-        inversePrimary = if (dark) DashboardLightPalette.accent else serviceDarkPalette.accent,
+        inversePrimary = if (dark) DashboardLightPalette.accent else Color(0xFFFFB3D1),
         error = p.danger, errorContainer = p.dangerBackground,
     )
 }
