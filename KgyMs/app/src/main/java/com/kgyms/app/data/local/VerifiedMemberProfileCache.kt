@@ -35,12 +35,14 @@ internal class VerifiedMemberProfileCache(context: Context) : VerifiedMemberCach
                 // Remote avatar content is not required for safe offline entry.
                 avatarUrl = "",
                 createdAt = json.optString("createdAt"),
-            ).also { require(it.isActive && !it.isAdmin && it.hasCompletedOnboarding) }
+            ).withOfflineMeasurements(json.optDouble("weight"), json.optString("weightUnit"), json.optDouble("height"))
+                .also { require(it.isActive && !it.isAdmin && it.hasCompletedOnboarding) }
         }.getOrNull()
     }
 
     override fun save(user: User) {
         require(user.uid.isNotBlank() && user.isActive && !user.isAdmin && user.hasCompletedOnboarding)
+        val measured = user.withOfflineMeasurements(user.weight, user.weightUnit, user.height)
         val json = JSONObject()
             .put("schemaVersion", 1)
             .put("verificationSource", "server_member_profile")
@@ -53,6 +55,9 @@ internal class VerifiedMemberProfileCache(context: Context) : VerifiedMemberCach
             .put("gender", user.gender)
             .put("age", user.age)
             .put("createdAt", user.createdAt)
+            .put("weight", measured.weight)
+            .put("weightUnit", measured.weightUnit)
+            .put("height", measured.height)
         check(preferences.edit().putString(key(user.uid), json.toString()).commit()) {
             "Could not persist verified member profile"
         }
@@ -63,4 +68,11 @@ internal class VerifiedMemberProfileCache(context: Context) : VerifiedMemberCach
     }
 
     private fun key(uid: String) = "member_" + memberAccountKey(uid)
+}
+
+internal fun User.withOfflineMeasurements(weight: Double?, unit: String, height: Double?): User {
+    val normalizedUnit = unit.trim().uppercase(java.util.Locale.ROOT).takeIf { it == "KG" || it == "LB" }
+    val measuredWeight = weight?.takeIf { normalizedUnit != null && it.isFinite() && it > 0 }
+    return copy(weight = measuredWeight, weightUnit = if (measuredWeight != null) normalizedUnit.orEmpty() else "",
+        height = height?.takeIf { it.isFinite() && it > 0 })
 }

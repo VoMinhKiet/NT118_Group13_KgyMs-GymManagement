@@ -44,5 +44,12 @@ class WorkoutHistoryRunContextTest {
             PersonalPlanArchive(revision.id, listOf(original, revision)), workout.exerciseIds, 0, "UTC")
         assertEquals(session.id, context.logicalSessionId)
         assertEquals(revision.id, context.planVersionId)
+        assertEquals(workout.title.vi, context.titleVi)
+        assertEquals(workout.title.en, context.titleEn)
+        assertEquals("2026-11-16", context.scheduledDate)
+        val scheduled = PlanDates.millis(session.date, context.scheduleZoneId)
+        assertFalse(context.canStart(scheduled - 1))
+        assertTrue(context.canStart(scheduled))
+        assertTrue(context.canStart(scheduled + 86_400_000L))
     }
 }

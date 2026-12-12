@@ -93,11 +93,10 @@ fun GenderOption(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
-    // Chọn màu: Nam (Xanh dương), Nữ (Hồng)
-    val activeColor = if (label == "Male") Color(0xFF3B82F6) else Color(0xFFEC4899)
+    val activeColor = MaterialTheme.colorScheme.primary
     
-    val backgroundColor = if (isSelected) activeColor else MaterialTheme.colorScheme.surface
-    val contentColor = if (isSelected) Color.White else activeColor
+    val backgroundColor = if (isSelected) activeColor else MaterialTheme.colorScheme.primaryContainer
+    val contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
     val borderColor = if (isSelected) activeColor else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
 
     Column(

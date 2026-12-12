@@ -2,14 +2,13 @@ package com.kgyms.app.data.reference
 
 import com.kgyms.app.R
 import com.kgyms.app.data.model.HomeMeal
-import com.kgyms.app.data.model.HomeMembership
 import com.kgyms.app.data.model.HomeWorkout
+import com.kgyms.app.data.model.HomeMembership
 import com.kgyms.app.data.model.MemberHomeUiData
 import com.kgyms.app.utils.calculateWeeklyGoal
 
 /**
- * Khung Trang chủ: chỉ có bài tập và bữa ăn tham khảo. Tên, gói tập, thông báo,
- * hoạt động và PT để trống cho tới khi có dữ liệu thật của tài khoản.
+ * Khung Trang chủ trước khi có dữ liệu tài khoản. Gợi ý được tạo từ catalog và context riêng.
  */
 internal fun referenceMemberHome(language: String, weeklyTarget: Int, nowMillis: Long): MemberHomeUiData {
     fun t(vi: String, en: String) = if (language == "vi") vi else en

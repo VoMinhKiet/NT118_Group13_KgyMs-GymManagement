@@ -6,6 +6,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.firebase.auth.FirebaseAuth
@@ -126,13 +128,16 @@ internal fun MemberAccountHost(
         }
         val user = account.user
         if (user == null) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                if (account.loading) CircularProgressIndicator()
-                else {
-                    Text("Không thể tải hồ sơ / Could not load profile")
-                    Button(onClick = { scope.launch { account.load() } }) { Text("Thử lại / Retry") }
-                    TextButton(onClick = onLogout) { Text("Đăng xuất / Log out") }
+            MemberAccountAppearance {
+                val background = if (LocalMemberVisualTheme.current) Modifier.background(MaterialTheme.colorScheme.background) else Modifier
+                Column(Modifier.fillMaxSize().then(background).safeDrawingPadding().padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    if (account.loading) CircularProgressIndicator()
+                    else {
+                        Text("Không thể tải hồ sơ / Could not load profile")
+                        Button(onClick = { scope.launch { account.load() } }) { Text("Thử lại / Retry") }
+                        TextButton(onClick = onLogout) { Text("Đăng xuất / Log out") }
+                    }
                 }
             }
         } else {
@@ -141,7 +146,7 @@ internal fun MemberAccountHost(
             CompositionLocalProvider(LocalMemberAccount provides account, LocalAvatarModel provides avatarModel,
                 LocalExerciseVideos provides videoModel) {
                 Column(Modifier.fillMaxSize()) {
-                    if (account.offline) {
+                    if (account.offline) MemberAccountAppearance {
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
                             Text(
                                 "Đang sử dụng ngoại tuyến",
@@ -158,4 +163,10 @@ internal fun MemberAccountHost(
             }
         }
     }
+}
+
+@Composable
+private fun MemberAccountAppearance(content: @Composable () -> Unit) {
+    if (MaterialTheme.colorScheme.background.luminance() < .5f) MemberDashboardAppearance(dark = true, content = content)
+    else content()
 }

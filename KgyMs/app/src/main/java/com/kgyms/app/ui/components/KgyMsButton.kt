@@ -1,6 +1,7 @@
 package com.kgyms.app.ui.components
 
 import com.kgyms.app.ui.member.MemberPinkGradient
+import com.kgyms.app.ui.member.LocalMemberVisualTheme
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
@@ -51,7 +52,7 @@ fun KgyMsButton(
             )
         }
     } else {
-        val gradient = enabled && backgroundColor == MaterialTheme.colorScheme.primary &&
+        val gradient = !LocalMemberVisualTheme.current && enabled && backgroundColor == MaterialTheme.colorScheme.primary &&
             MaterialTheme.colorScheme.background.luminance() > 0.5f
         Button(
             onClick = onClick,

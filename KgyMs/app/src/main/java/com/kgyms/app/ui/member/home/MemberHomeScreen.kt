@@ -3,9 +3,8 @@ package com.kgyms.app.ui.member.home
 import com.kgyms.app.viewmodel.booking.ptOptions
 import com.kgyms.app.R
 import androidx.compose.ui.res.painterResource
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import com.kgyms.app.data.util.BookingSlots
 import com.kgyms.app.viewmodel.booking.PtBookingViewModel
@@ -14,11 +13,8 @@ import com.kgyms.app.viewmodel.membership.daysLeft
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -26,13 +22,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import com.kgyms.app.data.local.ProfileDevicePreferences
 import com.kgyms.app.data.repository.LanguageRepository
-import com.kgyms.app.ui.member.MemberDashboardAppearance
+import com.kgyms.app.ui.member.MemberDesignAppearance
+import com.kgyms.app.ui.member.FitnessTone
+import com.kgyms.app.ui.member.MemberIconTile
+import com.kgyms.app.ui.member.memberDesign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.kgyms.app.ui.member.LocalMemberPreferences
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.LocalProfileLanguage
-import com.kgyms.app.ui.member.profile.ProfileAppearance
+import com.kgyms.app.ui.member.profile.MemberShellAppearance as ProfileAppearance
 import com.kgyms.app.ui.member.profile.profileText as tr
 import com.kgyms.app.ui.theme.KgyMsTheme
 import kotlinx.coroutines.delay
@@ -42,6 +41,7 @@ import com.kgyms.app.ui.member.profile.membershipState
 import com.kgyms.app.ui.member.profile.membershipSummaryText
 import com.kgyms.app.data.model.memberHome
 import com.kgyms.app.ui.member.LocalMemberAccount
+import com.kgyms.app.ui.member.recommendation.rememberHomeRecommendations
 import com.kgyms.app.data.reference.referenceMemberHome
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kgyms.app.viewmodel.home.MemberNotificationViewModel
@@ -53,8 +53,9 @@ fun MemberHomeScreen(
     onAction: (MemberHomeAction) -> Unit,
     modifier: Modifier = Modifier,
     data: MemberHomeUiData? = null,
+    hasFloatingAction: Boolean = false,
 ) {
-    MemberDashboardAppearance { MemberHomeDashboard(onAction, modifier, data) }
+    MemberDesignAppearance { MemberHomeDashboard(onAction, modifier, data, hasFloatingAction) }
 }
 
 @Composable
@@ -62,6 +63,7 @@ private fun MemberHomeDashboard(
     onAction: (MemberHomeAction) -> Unit,
     modifier: Modifier,
     data: MemberHomeUiData?,
+    hasFloatingAction: Boolean,
 ) {
     val preferences = LocalMemberPreferences.current
     val language = LocalProfileLanguage.current
@@ -93,14 +95,18 @@ private fun MemberHomeDashboard(
         baseHome.copy(notifications = notificationState.notifications.filter { inbox?.shows(it) != false })
     } else baseHome
     val membership = membershipState(LocalMembershipModel.current)
+    val membershipStatus = membershipSummaryText(membership)
+    val membershipName = membership.owned.firstOrNull()?.pkg?.name
+        ?: tr("Gói tập & hội viên", "Packages & Membership")
     val p = LocalProfilePalette.current
-    val workouts = remember(home.workouts) { home.workouts.filter { it.id.isNotBlank() }.distinctBy { it.id } }
-    val meals = remember(home.meals) { home.meals.filter { it.id.isNotBlank() }.distinctBy { it.id } }
+    val recommendations = rememberHomeRecommendations(account?.uid, clock)
+    val history = com.kgyms.app.ui.member.progress.LocalWorkoutHistory.current?.takeIf { it.uid == account?.uid }
     Box(modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier.widthIn(max = 640.dp).fillMaxSize().safeDrawingPadding().testTag("member_screen_home"),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp,
+                bottom = if (hasFloatingAction) 80.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "header") {
                 HomeHeader(home, { onAction(MemberHomeAction.Profile) }, { onAction(MemberHomeAction.Notifications) })
@@ -111,6 +117,7 @@ private fun MemberHomeDashboard(
                     onOpen = { onAction(MemberHomeAction.PersonalSession(it)) },
                     onView = { onAction(MemberHomeAction.PersonalSchedule) })
             }
+            item(key = "actions") { HomeQuickActions(onAction, { onAction(MemberHomeAction.Booking) }) }
             item(key = "services") {
                 HomeMemberServices(account?.uid.takeIf { hasDefaultFirebase }, membership,
                     onBooking = { onAction(MemberHomeAction.Booking) },
@@ -118,31 +125,21 @@ private fun MemberHomeDashboard(
                     onPackages = { onAction(MemberHomeAction.Membership(openCatalog = membership.owned.isEmpty())) })
             }
             item(key = "goal") {
-                val history=com.kgyms.app.ui.member.progress.LocalWorkoutHistory.current
                 if(history!=null) com.kgyms.app.ui.member.profile.ProfileCard {
-                    com.kgyms.app.ui.member.progress.WorkoutHistorySummaryContent(history,preferences?.weeklyTarget ?: 0,clock)
+                    com.kgyms.app.ui.member.progress.WorkoutHistorySummaryContent(history, preferences?.weeklyTarget ?: 0, clock, explainOverGoal = true)
                 }
-                else if (account == null) WeeklyGoalCard(home.weeklyGoal, home.activity)
+                else if (account == null && data != null) WeeklyGoalCard(home.weeklyGoal, home.activity)
                 else com.kgyms.app.ui.member.profile.ProfileCard {
                     Text(tr("Mục tiêu tuần", "Weekly goal"), style = MaterialTheme.typography.titleMedium)
-                    Text(tr("${home.weeklyGoal.target} buổi mỗi tuần", "${home.weeklyGoal.target} sessions per week"), color = p.accent)
+                    if (home.weeklyGoal.target > 0) Text(tr("${home.weeklyGoal.target} buổi mỗi tuần", "${home.weeklyGoal.target} sessions per week"), color = p.accent)
                     Text(tr("Kết quả sẽ hiện khi tải được lịch sử tập luyện.", "Results will appear once your workout history is available."), color = p.muted)
                 }
             }
-            item(key = "actions") { HomeQuickActions(onAction) }
-            item(key = "workouts") {
+            item(key = "workouts") { HomeWorkoutRecommendations(recommendations, onAction) }
+            item(key = "meals") { HomeMealRecommendations(recommendations, onAction) }
+            item(key = "membership") {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    HomeSectionHeading(tr("Bài tập tham khảo", "Reference workouts"), "home_workouts_all") { onAction(MemberHomeAction.WorkoutLibrary) }
-                    if (workouts.isEmpty()) Text(tr("Chưa có bài tập tham khảo. Bạn có thể mở thư viện.", "No reference workouts yet. You can open the library."), color = p.muted)
-                    workouts.forEach { workout -> WorkoutRecommendationCard(workout) { onAction(MemberHomeAction.RecommendedWorkout(workout.id)) } }
-                }
-            }
-            item(key = "meals") {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    HomeSectionHeading(tr("Bữa ăn tham khảo", "Reference meals"), "home_meals_all") { onAction(MemberHomeAction.Nutrition) }
-                    if (meals.isEmpty()) Text(tr("Chưa có bữa ăn tham khảo.", "No reference meals yet."), color = p.muted)
-                    // Giống thẻ bài tập: bấm là mở thẳng khu Dinh dưỡng, không qua hộp thoại xem trước.
-                    meals.forEach { meal -> MealRecommendationCard(meal) { onAction(MemberHomeAction.Nutrition) } }
+                    HomeMembershipCard(membershipName, membershipStatus) { onAction(MemberHomeAction.Membership(openCatalog = false)) }
                 }
             }
         }
@@ -170,13 +167,13 @@ private fun HomeMemberServices(uid: String?, membership: MembershipUiState, onBo
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stacked = maxWidth < 280.dp || largeText
         val booking: @Composable (Modifier) -> Unit = { modifier ->
-            ServiceCard(R.drawable.home_icon_pt, tr("PT của tôi", "My trainer"), bookingDetail, MaterialTheme.colorScheme.secondary,
+            ServiceCard(R.drawable.home_icon_pt, tr("PT của tôi", "My trainer"), bookingDetail, memberDesign().activity,
                 onClick = onBooking, modifier = modifier.testTag("home_booking"))
         }
         val renew: @Composable (Modifier) -> Unit = { modifier ->
             ServiceCard(R.drawable.home_icon_membership,
                 if (membership.owned.isEmpty() && !membership.membershipsLoading) tr("Mở thẻ", "Join") else tr("Gói tập", "Packages"),
-                renewDetail, MaterialTheme.colorScheme.primary, onClick = onPackages, modifier = modifier.testTag("home_membership"))
+                renewDetail, memberDesign().energy, onClick = onPackages, modifier = modifier.testTag("home_membership"))
         }
         if (stacked) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             booking(Modifier.fillMaxWidth())
@@ -190,16 +187,15 @@ private fun HomeMemberServices(uid: String?, membership: MembershipUiState, onBo
 
 @Composable
 private fun ServiceCard(
-    icon: Int, title: String, detail: String, tint: Color, onClick: () -> Unit, modifier: Modifier,
+    icon: Int, title: String, detail: String, tone: FitnessTone, onClick: () -> Unit, modifier: Modifier,
 ) {
     val p = LocalProfilePalette.current
     Surface(onClick = onClick, modifier = modifier.heightIn(min = 112.dp), shape = RoundedCornerShape(20.dp),
-        color = p.card, contentColor = p.text) {
+        color = p.card, contentColor = p.text, border = BorderStroke(1.dp, p.border),
+        shadowElevation = 1.dp) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).background(tint.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(icon), null, Modifier.size(22.dp), tint = tint)
-                }
+                MemberIconTile(icon, tone)
                 Spacer(Modifier.weight(1f))
                 Icon(painterResource(R.drawable.home_icon_arrow), null, Modifier.size(20.dp), tint = p.muted)
             }

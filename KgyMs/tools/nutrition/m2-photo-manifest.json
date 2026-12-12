@@ -1,0 +1,230 @@
+{
+    "schemaVersion":  1,
+    "assets":  [
+                   {
+                       "catalogId":  "fdc:171478",
+                       "publicId":  "nutrition/fdc_171478",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_171478.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  34721,
+                       "sha256":  "3965830b6319a80933851a340acc350c1b2683f08ca41b24191208a7fb107324"
+                   },
+                   {
+                       "catalogId":  "fdc:168250",
+                       "publicId":  "nutrition/fdc_168250",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_168250.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  38594,
+                       "sha256":  "932a7874a0c72d7d0926a9ef776976e8e805b55571997da6228ae0a3af1f580c"
+                   },
+                   {
+                       "catalogId":  "fdc:172170",
+                       "publicId":  "nutrition/fdc_172170",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_172170.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  47672,
+                       "sha256":  "fc08cd2670229c4e1df0512da34a7654017a1e416915ffe858a035fe7bc3cfa5"
+                   },
+                   {
+                       "catalogId":  "fdc:168409",
+                       "publicId":  "nutrition/fdc_168409",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_168409.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  38036,
+                       "sha256":  "8685ac429499c4f51e0bcb6d0b60c53ca989e5576a43134a5e03e8b60bd8f1c4"
+                   },
+                   {
+                       "catalogId":  "fdc:171265",
+                       "publicId":  "nutrition/fdc_171265",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_171265.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  22291,
+                       "sha256":  "f924378393a6257de3f66334158a769246ca9f8d703bb3a0b2f78b3cb3fd8f4d"
+                   },
+                   {
+                       "catalogId":  "fdc:174277",
+                       "publicId":  "nutrition/fdc_174277",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_174277.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  25142,
+                       "sha256":  "2baf6608940df86ced068942726e72a85c1d4e5b113e1be0fcd7ad0045aa9447"
+                   },
+                   {
+                       "catalogId":  "fdc:174258",
+                       "publicId":  "nutrition/fdc_174258",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_174258.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  40007,
+                       "sha256":  "ae37e30b47ed5cd534365152e6cecdec3dff6cff40d3ea95445cc10791f1424e"
+                   },
+                   {
+                       "catalogId":  "fdc:172675",
+                       "publicId":  "nutrition/fdc_172675",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_172675.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  37794,
+                       "sha256":  "1e9b228c6472814b48f389bbbf127ea418fb5c9a83ed9dfe0c3819636abdc424"
+                   },
+                   {
+                       "catalogId":  "fdc:175168",
+                       "publicId":  "nutrition/fdc_175168",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_175168.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  39713,
+                       "sha256":  "ec3412df37840c29b83d4babc9bf00e86ce1620e5d90bd3d8cb9801099bff487"
+                   },
+                   {
+                       "catalogId":  "fdc:175180",
+                       "publicId":  "nutrition/fdc_175180",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_175180.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  34756,
+                       "sha256":  "11faac726c4365719ceedd64488f44a30f8004e3b51950096434591f9e97e5c8"
+                   },
+                   {
+                       "catalogId":  "fdc:334194",
+                       "publicId":  "nutrition/fdc_334194",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_334194.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  40217,
+                       "sha256":  "1d4a76a207f97fefea27b9fe2967c5900881d43380197a0cd57447ae98f28ecb"
+                   },
+                   {
+                       "catalogId":  "fdc:330137",
+                       "publicId":  "nutrition/fdc_330137",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_330137.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  30492,
+                       "sha256":  "14c3094cccc36c552bd18cf1797ce7f4defa94b09ff2beec7d2aec8e41e14d53"
+                   },
+                   {
+                       "catalogId":  "fdc:169704",
+                       "publicId":  "nutrition/fdc_169704",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_169704.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  31870,
+                       "sha256":  "d94b56149c04c3666fdb6688d9deb8c0958aa8d83d7dea15afeb536f3ae4e7bf"
+                   },
+                   {
+                       "catalogId":  "fdc:169999",
+                       "publicId":  "nutrition/fdc_169999",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_169999.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  30116,
+                       "sha256":  "e31717e5c7f2578cadfb1840ccc0ea1cf7e4165a593cb92748ee130b7ff78c02"
+                   },
+                   {
+                       "catalogId":  "fdc:168449",
+                       "publicId":  "nutrition/fdc_168449",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_168449.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  33673,
+                       "sha256":  "3b713ccd20badd5f1808bb2c3d0fbd2e59b149976ea5216b3343069c2e69d97b"
+                   },
+                   {
+                       "catalogId":  "fdc:2258586",
+                       "publicId":  "nutrition/fdc_2258586",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_2258586.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  35407,
+                       "sha256":  "e4dc1ddd9b316b0f939955f536c81c4d97f91d29b547bb776eeeeabab3f1b326"
+                   },
+                   {
+                       "catalogId":  "fdc:2685572",
+                       "publicId":  "nutrition/fdc_2685572",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_2685572.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  40861,
+                       "sha256":  "866f8f2b022cd7c1b363ef2168a93adb0e5eb7fd660eac6d3355c7f264c43019"
+                   },
+                   {
+                       "catalogId":  "fdc:1999633",
+                       "publicId":  "nutrition/fdc_1999633",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_1999633.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  45238,
+                       "sha256":  "cb0914ad795e15869d438eb6494efe9b989be4988528343b750da7c02f54fb17"
+                   },
+                   {
+                       "catalogId":  "fdc:2710834",
+                       "publicId":  "nutrition/fdc_2710834",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_2710834.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  31354,
+                       "sha256":  "c94f93aed570fc6f6d96364c75545b1f099877ac1364260bf30bfa54269fbb2c"
+                   },
+                   {
+                       "catalogId":  "fdc:169926",
+                       "publicId":  "nutrition/fdc_169926",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_169926.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  33458,
+                       "sha256":  "6939c85ab299a53ff45d4caf6dd9142645ab7e711d583d83ea32a9e0bb837ea0"
+                   },
+                   {
+                       "catalogId":  "fdc:167765",
+                       "publicId":  "nutrition/fdc_167765",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_167765.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  39961,
+                       "sha256":  "300b2ec3ac1cbfc613eaa371c47845b40e56a034331b2ad99ffeb7140f2bff67"
+                   },
+                   {
+                       "catalogId":  "fdc:2346398",
+                       "publicId":  "nutrition/fdc_2346398",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_2346398.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  35209,
+                       "sha256":  "8d42084c3756144238d43fecfe9414cd7952f5e3efd7256d32a14fb2e9459520"
+                   },
+                   {
+                       "catalogId":  "fdc:168411",
+                       "publicId":  "nutrition/fdc_168411",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_168411.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  32853,
+                       "sha256":  "9fdf1e81817a1f8e1d4d0b344e8cfa0df12f174890b502561c25bd382992342f"
+                   },
+                   {
+                       "catalogId":  "fdc:173806",
+                       "publicId":  "nutrition/fdc_173806",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_173806.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  40848,
+                       "sha256":  "fa3b84cdfaf3fcbfb6d7a6f43c02534c5fcf0639f593ecdab6b6a1462184f593"
+                   },
+                   {
+                       "catalogId":  "fdc:2515374",
+                       "publicId":  "nutrition/fdc_2515374",
+                       "file":  "KgyMs/app/src/main/res/drawable-nodpi/food_fdc_2515374.jpg",
+                       "width":  640,
+                       "height":  480,
+                       "bytes":  34776,
+                       "sha256":  "6e2fadc0792ee8858cf5208372dfbf8b01fcba15e22702afb4ddc6b6793b9df3"
+                   }
+               ]
+}

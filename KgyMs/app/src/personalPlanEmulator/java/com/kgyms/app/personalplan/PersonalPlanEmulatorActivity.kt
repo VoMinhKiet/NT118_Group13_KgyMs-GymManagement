@@ -2,6 +2,7 @@ package com.kgyms.app.personalplan
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
@@ -10,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -31,6 +33,9 @@ import com.kgyms.app.ui.member.MemberAccountState
 import com.kgyms.app.ui.member.MemberDashboardAppearance
 import com.kgyms.app.ui.member.home.MemberHomeAction
 import com.kgyms.app.ui.member.home.MemberHomeScreen
+import com.kgyms.app.ui.member.nutrition.NutritionRecipeScreen
+import com.kgyms.app.ui.member.nutrition.MemberNutritionTab
+import com.kgyms.app.ui.member.nutrition.rememberNutritionIntakeRepository
 import com.kgyms.app.ui.member.plan.*
 import com.kgyms.app.ui.member.profile.ProfileAppearance
 import com.kgyms.app.ui.member.workout.MemberWorkoutScreen
@@ -121,6 +126,12 @@ class PersonalPlanEmulatorActivity : ComponentActivity() {
         var screen by rememberSaveable(uid) { mutableStateOf("home") }
         var route by rememberSaveable(uid) { mutableStateOf("plan") }
         var request by rememberSaveable(uid) { mutableIntStateOf(0) }
+        var recipe by rememberSaveable(uid) { mutableStateOf<String?>(null) }
+        val homeHolder = rememberSaveableStateHolder()
+        val intake = rememberNutritionIntakeRepository(uid)
+        BackHandler(screen in listOf("recipe", "nutrition")) {
+            screen = if (screen == "nutrition" && recipe != null) "recipe" else "home"
+        }
         fun open(id: String) { route = "session:$id"; request++; screen = "workout" }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = { screen = "home" }, modifier = Modifier.testTag("demo_tab_home")) { Text("Home") }
@@ -134,13 +145,27 @@ class PersonalPlanEmulatorActivity : ComponentActivity() {
                 "plan" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) { PersonalPlanOverview({ screen = "create" }, ::open) }
                 "workout" -> MemberWorkoutScreen(route, request, { screen = "plan" }, { screen = "home" },
                     dataSource = ReferenceMemberWorkoutDataSource, onCreatePersonalPlan = { screen = "create" })
-                else -> MemberHomeScreen(onAction = { action -> when (action) {
+                "home-guide" -> MemberWorkoutScreen(route, request, { screen = "home" }, { screen = "home" },
+                    onEntryBack = { screen = "home" })
+                "recipe" -> recipe?.let { id -> NutritionRecipeScreen(id, { screen = "home" }, { screen = "nutrition" }) }
+                "nutrition" -> MemberNutritionTab(
+                    uid, request = if (recipe == null) 0 else 1,
+                    onBack = { screen = if (recipe == null) "home" else "recipe" },
+                    onHome = { screen = "home" }, openMenu = recipe != null, intake = intake,
+                )
+                else -> homeHolder.SaveableStateProvider("home:$uid") {
+                    MemberHomeScreen(onAction = { action -> when (action) {
                     MemberHomeAction.CreatePersonalPlan -> screen = "create"
                     MemberHomeAction.PersonalSchedule -> screen = "plan"
                     is MemberHomeAction.PersonalSession -> open(action.sessionId)
-                    MemberHomeAction.WorkoutLibrary -> { route = "library"; request++; screen = "workout" }
+                    MemberHomeAction.WorkoutLibrary -> { route = "library"; request++; screen = "home-guide" }
+                    is MemberHomeAction.OpenExerciseGuide -> { route = "exercise:${action.exerciseId}"; request++; screen = "home-guide" }
+                    is MemberHomeAction.OpenMealRecipe -> { recipe = action.mealId; screen = "recipe" }
+                    MemberHomeAction.Nutrition -> { recipe = null; screen = "nutrition" }
+                    MemberHomeAction.Progress -> screen = "progress"
                     else -> screen = "plan"
-                } }, data = User(uid = uid, fullName = "Demo member").memberHome("vi", 3, System.currentTimeMillis()))
+                    } }, data = User(uid = uid, fullName = "Demo member").memberHome("vi", 3, System.currentTimeMillis()))
+                }
             }
         }
     }

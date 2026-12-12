@@ -40,6 +40,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kgyms.app.R
+import com.kgyms.app.ui.member.MemberFeatureCard
+import com.kgyms.app.ui.member.MemberFeatureMuted
 import com.kgyms.app.ui.theme.KgyMsTheme
 import com.kgyms.app.data.model.EmptyProfile
 import com.kgyms.app.data.model.ProfileUiData
@@ -77,6 +79,7 @@ fun ProfileScreen(
                 }
             }
             item {
+                MemberFeatureCard {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     ProfileAvatar(
                         avatarUri = avatarUri,
@@ -86,9 +89,10 @@ fun ProfileScreen(
                         onClick = { onAction(ProfileAction.EditProfile) },
                     )
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(profile.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text(profile.email, color = LocalProfilePalette.current.muted, fontSize = 14.sp)
+                        Text(profile.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(profile.email, color = MemberFeatureMuted, style = MaterialTheme.typography.bodySmall)
                     }
+                }
                 }
             }
             if (profile.isRealAccount) item(key = "account_details") { BodySummary(profile) }
@@ -154,8 +158,8 @@ private fun BodySummary(profile: ProfileUiData) {
                 profileText("Chiều cao", "Height") to profile.height,
             ).forEach { (label, value) ->
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(value, fontWeight = FontWeight.Bold, fontSize = 16.sp, textAlign = TextAlign.Center)
-                    Text(label, color = muted, fontSize = 12.sp)
+                    Text(value, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                    Text(label, color = muted, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -206,7 +210,7 @@ private fun MembershipHighlight(state: MembershipUiState?, summary: String, onCl
 @Composable
 private fun ProfileScreenPreview() {
     KgyMsTheme {
-        ProfileAppearance(dark = true, language = "en") {
+        MemberShellAppearance(dark = true, language = "en") {
             ProfileScreen(onAction = {})
         }
     }

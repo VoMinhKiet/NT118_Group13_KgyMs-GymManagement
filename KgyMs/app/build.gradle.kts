@@ -7,6 +7,9 @@ plugins {
 
 val personalPlanEmulatorTests = providers.gradleProperty("personalPlanEmulatorTests").orNull == "true"
 val memberIntegrationEmulatorTests = providers.gradleProperty("memberIntegrationEmulatorTests").orNull == "true"
+val memberRemotePhotos = providers.gradleProperty("memberRemotePhotos").map { it.toBooleanStrict() }.orElse(true).get()
+val nutritionRemotePhotos = providers.gradleProperty("nutritionRemotePhotos").map { it.toBooleanStrict() }.orElse(memberRemotePhotos).get()
+val nutritionIntakeSync = providers.gradleProperty("nutritionIntakeSync").map { it.toBooleanStrict() }.orElse(false).get()
 require(!(personalPlanEmulatorTests && memberIntegrationEmulatorTests)) {
     "Select one emulator test build type."
 }
@@ -30,6 +33,10 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("boolean", "BOB_CHAT_ENABLED", "true")
+        buildConfigField("boolean", "NUTRITION_REMOTE_PHOTOS", nutritionRemotePhotos.toString())
+        buildConfigField("boolean", "EXERCISE_REMOTE_PHOTOS", memberRemotePhotos.toString())
+        buildConfigField("boolean", "NUTRITION_INTAKE_SYNC", nutritionIntakeSync.toString())
 
         testInstrumentationRunner = if (memberIntegrationEmulatorTests) {
             "com.kgyms.app.integration.MemberEmulatorRunner"
@@ -44,12 +51,21 @@ android {
             applicationIdSuffix = ".personalplanemu"
             versionNameSuffix = "-personal-plan-emulator"
             matchingFallbacks += listOf("debug")
+            // Gemini is a cloud service and has no local endpoint in these fixtures.
+            buildConfigField("boolean", "BOB_CHAT_ENABLED", "false")
+            buildConfigField("boolean", "NUTRITION_REMOTE_PHOTOS", "false")
+            buildConfigField("boolean", "EXERCISE_REMOTE_PHOTOS", "false")
+            buildConfigField("boolean", "NUTRITION_INTAKE_SYNC", "false")
         }
         create("memberIntegrationEmulator") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".memberintegrationemu"
             versionNameSuffix = "-member-integration-emulator"
             matchingFallbacks += listOf("debug")
+            buildConfigField("boolean", "BOB_CHAT_ENABLED", "false")
+            buildConfigField("boolean", "NUTRITION_REMOTE_PHOTOS", "false")
+            buildConfigField("boolean", "EXERCISE_REMOTE_PHOTOS", "false")
+            buildConfigField("boolean", "NUTRITION_INTAKE_SYNC", "false")
         }
         release {
             optimization {

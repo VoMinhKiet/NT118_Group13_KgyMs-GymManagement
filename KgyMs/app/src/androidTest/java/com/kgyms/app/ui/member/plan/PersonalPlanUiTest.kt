@@ -26,6 +26,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -51,6 +53,13 @@ class PersonalPlanUiTest {
         compose.onNodeWithTag("personal_calendar_$date").performScrollTo().performClick()
     }
     private fun workoutItem(tag: String) = compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag(tag))
+    private fun previewNodes(prefix: String) = compose.onAllNodes(
+        SemanticsMatcher("test tag starts with $prefix") {
+            it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(prefix) == true
+        },
+        useUnmergedTree = true,
+    )
+
     private fun capture(name: String) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
@@ -78,19 +87,33 @@ class PersonalPlanUiTest {
         setupItem("personal_preview"); compose.onNodeWithTag("personal_preview").performClick()
         setupItem("personal_preview_count"); compose.onNodeWithTag("personal_preview_count")
             .assert(hasText("8 buổi • 4 tuần") or hasText("8 sessions • 4 weeks"))
+        selectDate(today)
+        setupItem("personal_selected_date")
+        compose.onNodeWithTag("personal_selected_date").assertTextContains(PlanDates.display(today), substring = true)
+        previewNodes("personal_preview_session_").assertCountEquals(1)
+        selectDate(PlanDates.add(today, 1, zone))
+        setupItem("personal_selected_rest")
+        previewNodes("personal_preview_session_").assertCountEquals(0)
+        previewNodes("personal_preview_exercise_").assertCountEquals(0)
         capture("plan-preview")
         selectDate(PlanDates.add(today, 3, zone))
+        setupItem("personal_selected_date")
+        compose.onNodeWithTag("personal_selected_date")
+            .assertTextContains(PlanDates.display(PlanDates.add(today, 3, zone)), substring = true)
+        previewNodes("personal_preview_session_").assertCountEquals(1)
         setupItem("personal_change_day"); compose.onNodeWithTag("personal_change_day").performClick()
         val moved = PlanDates.add(today, 4, zone)
         compose.onNodeWithTag("personal_move_$moved").performScrollTo().performClick()
-        setupItem("personal_selected_date"); compose.onNodeWithTag("personal_selected_date").assertTextEquals(PlanDates.display(moved))
+        setupItem("personal_selected_date"); compose.onNodeWithTag("personal_selected_date").assertTextContains(PlanDates.display(moved), substring = true)
         selectDate(today)
         setupItem("personal_replace_workout"); compose.onNodeWithTag("personal_replace_workout").performClick()
         val replacement = Generator.candidates(catalog, WorkoutLevel.Beginner).last()
         compose.onNodeWithTag("personal_replace_${replacement.id}").performScrollTo().performClick()
+        setupItem("personal_setup_back"); compose.onNodeWithTag("personal_setup_back").performClick()
+        setupItem("personal_preview"); compose.onNodeWithTag("personal_preview").performClick()
         restore.emulateSavedInstanceStateRestore()
         selectDate(moved)
-        setupItem("personal_selected_date"); compose.onNodeWithTag("personal_selected_date").assertTextEquals(PlanDates.display(moved))
+        setupItem("personal_selected_date"); compose.onNodeWithTag("personal_selected_date").assertTextContains(PlanDates.display(moved), substring = true)
         setupItem("personal_save"); compose.onNodeWithTag("personal_save").performClick()
         workoutItem("personal_local_status"); compose.onNodeWithTag("personal_local_status").assertExists()
         compose.runOnIdle {
@@ -103,18 +126,20 @@ class PersonalPlanUiTest {
         capture("plan-home")
         compose.onNodeWithTag("personal_today_start").performClick()
         val session = state.active!!.sessions.first { it.date == today }
-        workoutItem("hero_personal-workout-${session.id}")
-        compose.onNodeWithTag("hero_personal-workout-${session.id}").assertExists()
+        workoutItem("workout_session_personal-workout-${session.id}")
+        compose.onNodeWithTag("workout_session_personal-workout-${session.id}").assertExists()
         workoutItem("workout_start"); compose.onNodeWithTag("workout_start").performClick()
         val exercise = session.exerciseIds.first()
         workoutItem("mark_$exercise"); compose.onNodeWithTag("mark_$exercise").performClick().assertIsOn()
         workoutItem("workout_start"); compose.onNodeWithTag("workout_start").performClick()
+        compose.onNodeWithTag("workout_confirm_finish").performClick()
         androidx.test.espresso.Espresso.pressBack()
         workoutItem("workout_finished"); compose.onNodeWithTag("workout_finished").assertExists()
         compose.onNodeWithTag("workout_back").performClick()
         workoutItem("workout_plan")
         compose.onNodeWithTag("workout_plan").assertIsSelected()
-        compose.onNodeWithTag("member_tab_progress").performClick()
+        compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("plan_open_progress"))
+        compose.onNodeWithTag("plan_open_progress").performClick()
         compose.onNodeWithTag("progress_completed").assertDoesNotExist()
     }
 
@@ -286,15 +311,27 @@ class PersonalPlanUiTest {
         setupItem("personal_preview_count"); compose.onNodeWithTag("personal_preview_count").assertTextEquals("4 sessions • 4 weeks")
         setupItem("personal_week_next"); compose.onNodeWithTag("personal_week_next").performClick()
         compose.onNodeWithTag("personal_week_1").assertIsSelected()
+        setupItem("personal_selected_date")
+        compose.onNodeWithTag("personal_selected_date")
+            .assertTextContains(PlanDates.display(PlanDates.add(today, 7, zone)), substring = true)
         selectDate(PlanDates.add(today, 8, zone))
         setupItem("personal_selected_rest"); compose.onNodeWithTag("personal_selected_rest").assertExists()
         compose.onNodeWithTag("personal_selected_session").assertDoesNotExist()
+        previewNodes("personal_preview_session_").assertCountEquals(0)
+        previewNodes("personal_preview_exercise_").assertCountEquals(0)
         setupItem("personal_week_3"); compose.onNodeWithTag("personal_week_3").performClick()
         compose.onNodeWithTag("personal_week_3").assertIsSelected()
         selectDate(PlanDates.add(today, 21, zone))
         setupItem("personal_selected_session"); compose.onAllNodesWithTag("personal_selected_session").assertCountEquals(1)
+        compose.onNodeWithTag("personal_selected_date")
+            .assertTextContains(PlanDates.display(PlanDates.add(today, 21, zone)), substring = true)
+        selectDate(PlanDates.add(today, 22, zone))
+        setupItem("personal_selected_rest")
         compose.onNodeWithTag("personal_save").performClick()
-        compose.runOnIdle { assertEquals(4, state.active!!.sessions.size); assertEquals(listOf(day), state.active!!.config.weekdays) }
+        compose.runOnIdle {
+            assertEquals(listOf(0, 7, 14, 21).map { PlanDates.add(today, it, zone) }, state.active!!.sessions.map { it.date })
+            assertEquals(listOf(day), state.active!!.config.weekdays)
+        }
     }
 
     @Test fun previousVersionCanBeViewedWithoutReplacingTheActivePlan() = runBlocking {

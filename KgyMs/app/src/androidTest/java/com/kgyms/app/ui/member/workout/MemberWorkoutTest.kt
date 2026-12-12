@@ -12,8 +12,12 @@ class MemberWorkoutTest {
     @Test fun recommendationTrackingSurvivesTabsAndRecreation() {
         val restore = StateRestorationTester(compose)
         restore.setContent { MemberApp() }
-        compose.onNodeWithTag("member_screen_home").performScrollToNode(hasTestTag("home_workout_upper-body"))
-        compose.onNodeWithTag("home_workout_upper-body").performClick()
+        compose.onNodeWithTag("member_screen_home").performScrollToNode(hasTestTag("home_action_workouts"))
+        compose.onNodeWithTag("home_action_workouts").performClick()
+        compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("level_Intermediate"))
+        compose.onNodeWithTag("level_Intermediate").performClick()
+        compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("hero_upper-body"))
+        compose.onNodeWithTag("hero_upper-body").performClick()
         compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("workout_start"))
         compose.onNodeWithTag("workout_start").performClick()
         compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("mark_press"))
@@ -37,9 +41,13 @@ class MemberWorkoutTest {
         compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("library_row"))
         compose.onNodeWithTag("library_row").performClick()
         compose.onNodeWithTag("workout_back").performClick()
-        // Chip "PT của tôi" mở màn PT thật ở Trang chủ (chưa đăng nhập thì báo cần đăng nhập).
-        compose.onNodeWithTag("workout_trainer").performClick()
+        compose.onNodeWithTag("workout_search").assertExists()
+        compose.onNodeWithTag("workout_back").performClick()
         compose.onNodeWithTag("member_tab_home").assertIsSelected()
-        compose.onNodeWithTag("booking_signed_out").assertIsDisplayed()
+        compose.onNodeWithTag("member_screen_home").performScrollToNode(hasTestTag("home_action_pt"))
+        compose.onNodeWithTag("home_action_pt").performClick()
+        val session = com.kgyms.app.data.mock.MockMemberWorkoutDataSource.snapshot(System.currentTimeMillis()).sessions.first { it.workoutId == "pt-lower" }
+        compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("scheduled_${session.id}"))
+        compose.onNodeWithTag("scheduled_${session.id}").assertIsDisplayed()
     }
 }

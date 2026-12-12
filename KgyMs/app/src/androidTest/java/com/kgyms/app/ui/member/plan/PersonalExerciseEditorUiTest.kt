@@ -96,7 +96,7 @@ class PersonalExerciseEditorUiTest {
         compose.onNodeWithTag("mark_press").assertDoesNotExist()
         compose.onNodeWithTag("workout_back").performClick()
         workoutItem("personal_session_${session.id}"); compose.onNodeWithTag("personal_session_${session.id}").performClick()
-        workoutItem("hero_personal-workout-${session.id}"); compose.onNodeWithTag("hero_personal-workout-${session.id}").assertExists()
+        workoutItem("workout_session_personal-workout-${session.id}"); compose.onNodeWithTag("workout_session_personal-workout-${session.id}").assertExists()
     }
 
     @Test fun savedEditorCancelEmptyDraftRestoreAndRotationKeepRepositoryUnchangedUntilSave() = runBlocking<Unit> {
@@ -308,7 +308,7 @@ class PersonalExerciseEditorUiTest {
         compose.onNodeWithTag("member_screen_home").performScrollToNode(hasTestTag("personal_today_start"))
         compose.onNodeWithTag("personal_today_start").performClick()
         val first = revision.sessions.first()
-        workoutItem("hero_personal-workout-${revision.runtimeSessionId(first)}")
+        workoutItem("workout_session_personal-workout-${revision.runtimeSessionId(first)}")
         workoutItem("workout_start"); compose.onNodeWithTag("workout_start").performClick()
         workoutItem("mark_bridge"); compose.onNodeWithTag("mark_bridge").performClick().assertIsOn()
         workoutItem("workout_start"); compose.onNodeWithTag("workout_start").performClick()
@@ -319,12 +319,15 @@ class PersonalExerciseEditorUiTest {
         compose.onNodeWithTag("workout_back").performClick()
         val other = revision.sessions.first { it.id != first.id && "bridge" in it.exerciseIds }
         val week = (0..3).first { other.date in PlanDates.weekDates(revision, it) }
-        workoutItem("personal_week_$week"); compose.onNodeWithTag("personal_week_$week").performClick()
+        workoutItem("personal_week_picker"); compose.onNodeWithTag("personal_week_picker").performClick()
+        compose.onNodeWithTag("personal_week_$week").performClick()
         workoutItem("personal_calendar_${other.date}"); compose.onNodeWithTag("personal_calendar_${other.date}").performScrollTo().performClick()
         workoutItem("personal_session_${other.id}"); compose.onNodeWithTag("personal_session_${other.id}").performClick()
         workoutItem("workout_start"); compose.onNodeWithTag("workout_start").performClick()
         workoutItem("mark_bridge"); compose.onNodeWithTag("mark_bridge").assertIsOff()
-        compose.onNodeWithTag("member_tab_progress").performClick()
+        compose.onNodeWithTag("member_tab_home").performClick()
+        compose.onNodeWithTag("member_screen_home").performScrollToNode(hasTestTag("home_action_progress"))
+        compose.onNodeWithTag("home_action_progress").performClick()
         compose.onNodeWithTag("progress_completed").assertDoesNotExist()
         assertEquals(revision, state.active)
     }

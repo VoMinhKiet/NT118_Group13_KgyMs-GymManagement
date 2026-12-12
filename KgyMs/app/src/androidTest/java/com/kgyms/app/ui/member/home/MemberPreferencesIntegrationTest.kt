@@ -77,7 +77,8 @@ class MemberPreferencesIntegrationTest {
         compose.onNodeWithText("QR services").assertExists()
         compose.onNodeWithTag("member_tab_plan").performClick()
         compose.onNodeWithText("My Plan").assertExists()
-        compose.onNodeWithTag("member_tab_progress").performClick()
+        compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("plan_open_progress"))
+        compose.onNodeWithTag("plan_open_progress").performClick()
         compose.onNodeWithTag("member_screen_progress").assertIsDisplayed()
     }
 
