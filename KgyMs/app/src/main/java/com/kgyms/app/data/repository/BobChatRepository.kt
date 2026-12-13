@@ -7,20 +7,29 @@ import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseException
 import com.google.firebase.database.Exclude
 import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.PropertyName
 import com.google.firebase.database.ValueEventListener
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class ChatMessageDto(
     val id: String = "",
     val text: String = "",
     // Empty by default so older Firebase rows can fall back to the Boolean sender fields.
     val sender: String? = null,
+    // Firebase strips the "is" prefix from Kotlin's isUser() getter in older records.
+    @get:PropertyName("user")
+    @field:PropertyName("user")
     val isUser: Boolean? = null,
     val senderIsUser: Boolean? = null,
     val timestamp: Long = 0L,
     val groundingSources: List<ChatGroundingSource> = emptyList(),
-    val searchEntryPointHtml: String? = null
+    val searchEntryPointHtml: String? = null,
+    @get:PropertyName("isUser")
+    @field:PropertyName("isUser")
+    val legacyIsUser: Boolean? = null
 ) {
     @get:Exclude
     val isMessageFromUser: Boolean
@@ -29,6 +38,7 @@ data class ChatMessageDto(
             sender.orEmpty().trim().lowercase() == "user" -> true
             isUser != null -> isUser
             senderIsUser != null -> senderIsUser
+            legacyIsUser != null -> legacyIsUser
             else -> true
         }
 }
@@ -39,19 +49,11 @@ data class ChatGroundingSource(
 )
 
 class BobChatRepository(
-    private val database: FirebaseDatabase = try {
-        FirebaseDatabase.getInstance("https://kgyms-72c74-default-rtdb.asia-southeast1.firebasedatabase.app/")
-    } catch (e: Exception) {
-        FirebaseDatabase.getInstance()
-    },
-    private val auth: FirebaseAuth = try { FirebaseAuth.getInstance() } catch (e: Exception) { throw e }
+    private val database: FirebaseDatabase = FirebaseDatabase.getInstance(),
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance()
 ) {
     val currentUid: String?
-        get() = try {
-            auth.currentUser?.uid
-        } catch (e: Exception) {
-            null
-        }
+        get() = auth.currentUser?.uid
 
     private fun historyRef(uid: String) = database.getReference("bob_chat_history").child(uid)
 
@@ -59,6 +61,7 @@ class BobChatRepository(
         uid: String,
         message: ChatMessageDto
     ): Boolean {
+        if (currentUid != uid) return false
         return try {
             historyRef(uid).child(message.id).setValue(message).await()
             true
@@ -75,9 +78,11 @@ class BobChatRepository(
         onUpdate: (List<ChatMessageDto>) -> Unit,
         onUnavailable: () -> Unit
     ): ValueEventListener? {
+        if (currentUid != uid) return null
         return try {
             val listener = object : ValueEventListener {
                 override fun onDataChange(snapshot: DataSnapshot) {
+                    if (currentUid != uid) return
                     val list = mutableListOf<ChatMessageDto>()
                     for (child in snapshot.children) {
                         val key = child.key ?: continue
@@ -87,14 +92,16 @@ class BobChatRepository(
                             Log.w("BobChatRepo", "Skipping malformed chat history row", error)
                             null
                         }
-                        if (message != null) list.add(message.copy(id = key))
+                        if (message != null && message.text.isNotBlank()) {
+                            list.add(message.copy(id = key))
+                        }
                     }
                     onUpdate(list.sortedBy { it.timestamp })
                 }
 
                 override fun onCancelled(error: DatabaseError) {
                     Log.e("BobChatRepo", "observeHistory cancelled: ${error.message}")
-                    onUnavailable()
+                    if (currentUid == uid) onUnavailable()
                 }
             }
             historyRef(uid).addValueEventListener(listener)
@@ -106,7 +113,9 @@ class BobChatRepository(
     }
 
     suspend fun clearHistory(uid: String): Boolean {
+        if (currentUid != uid) return false
         return try {
+            if (!awaitConnection() || currentUid != uid) return false
             historyRef(uid).removeValue().await()
             true
         } catch (cancelled: CancellationException) {
@@ -114,6 +123,26 @@ class BobChatRepository(
         } catch (e: Exception) {
             Log.e("BobChatRepo", "clearHistory failed: ${e.message}", e)
             false
+        }
+    }
+
+    private suspend fun awaitConnection(): Boolean {
+        val reference = database.getReference(".info/connected")
+        val connection = CompletableDeferred<Boolean>()
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                if (snapshot.getValue(Boolean::class.java) == true) connection.complete(true)
+            }
+
+            override fun onCancelled(error: DatabaseError) {
+                connection.complete(false)
+            }
+        }
+        reference.addValueEventListener(listener)
+        return try {
+            withTimeoutOrNull(2_000L) { connection.await() } == true
+        } finally {
+            reference.removeEventListener(listener)
         }
     }
 

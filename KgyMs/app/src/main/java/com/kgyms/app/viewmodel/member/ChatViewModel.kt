@@ -4,6 +4,8 @@ import android.util.Log
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
@@ -16,11 +18,14 @@ import com.kgyms.app.data.repository.BobChatRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.text.Normalizer
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
 import java.math.BigDecimal
 import java.math.MathContext
@@ -29,7 +34,8 @@ import java.util.Locale
 import java.util.UUID
 
 class ChatViewModel(
-    private val repository: BobChatRepository = BobChatRepository()
+    private val repository: BobChatRepository = BobChatRepository(),
+    private val uid: String? = repository.currentUid,
 ) : ViewModel() {
 
     private val _messages = MutableStateFlow<List<ChatMessageDto>>(emptyList())
@@ -37,38 +43,57 @@ class ChatViewModel(
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+    private val _isHistoryLoading = MutableStateFlow(uid != null)
+    val isHistoryLoading: StateFlow<Boolean> = _isHistoryLoading.asStateFlow()
     private val _isClearing = MutableStateFlow(false)
     val isClearing: StateFlow<Boolean> = _isClearing.asStateFlow()
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+    private val _historyWarning = MutableStateFlow<String?>(null)
+    val historyWarning: StateFlow<String?> = _historyWarning.asStateFlow()
+    private val failedMessage = MutableStateFlow<ChatMessageDto?>(null)
+    val failedRequest: StateFlow<ChatMessageDto?> = failedMessage.asStateFlow()
 
-    // Never write an unauthenticated session into a shared Firebase demo account.
-    private val uid = repository.currentUid
     private var listener: ValueEventListener? = null
     private var activeRequest: Job? = null
     private var remoteMessages = emptyList<ChatMessageDto>()
     private val pendingMessages = linkedMapOf<String, ChatMessageDto>()
     private val savedMessageIds = mutableSetOf<String>()
     private var welcome: ChatMessageDto? = null
+    private var receivedHistory = false
+    private var historyReadFailed = false
     private var historyVersion = 0
     private var lastMessageTimestamp = 0L
-    // Avoid repeating a Google Search request that has already hit the project's quota.
-    private var googleSearchUnavailableForSession = false
+    private var googleSearchRetryAfter = 0L
 
     init {
+        showWelcome(INITIAL_WELCOME)
         listener = uid?.let { repository.observeHistory(it, ::onHistoryUpdated, ::onHistoryUnavailable) }
-        when {
-            uid == null -> showWelcome(INITIAL_WELCOME)
-            listener == null -> onHistoryUnavailable()
+        if (uid != null) {
+            if (listener == null) {
+                onHistoryUnavailable()
+            } else {
+                viewModelScope.launch {
+                    delay(INITIAL_HISTORY_WAIT_MILLIS)
+                    _isHistoryLoading.value = false
+                }
+            }
         }
     }
 
     private fun onHistoryUpdated(messages: List<ChatMessageDto>) {
+        _isHistoryLoading.value = false
+        if (!receivedHistory) {
+            receivedHistory = true
+            if (messages.any { it.id !in pendingMessages }) welcome = null
+        }
         remoteMessages = messages
+        lastMessageTimestamp = maxOf(lastMessageTimestamp, messages.lastOrNull()?.timestamp ?: 0)
         messages.forEach { message ->
             if (savedMessageIds.remove(message.id)) pendingMessages.remove(message.id)
         }
-        if (messages.isEmpty() && pendingMessages.isEmpty() && welcome == null && !_isClearing.value) {
+        if (_isClearing.value) return
+        if (messages.isEmpty() && pendingMessages.isEmpty() && welcome == null) {
             showWelcome(INITIAL_WELCOME)
         } else {
             publishHistory()
@@ -76,12 +101,13 @@ class ChatViewModel(
     }
 
     private fun onHistoryUnavailable() {
-        if (_messages.value.isEmpty()) showWelcome(INITIAL_WELCOME)
-        _statusMessage.value = "Không tải được lịch sử chat. Tin nhắn mới có thể chưa được lưu."
+        _isHistoryLoading.value = false
+        historyReadFailed = true
+        _historyWarning.value = HISTORY_READ_WARNING
     }
 
     private fun publishHistory() {
-        _messages.value = (listOfNotNull(welcome) + remoteMessages + pendingMessages.values)
+        _messages.value = listOfNotNull(welcome) + (remoteMessages + pendingMessages.values)
             .distinctBy { it.id }
             .sortedBy { it.timestamp }
     }
@@ -106,9 +132,7 @@ class ChatViewModel(
             val saved = repository.saveMessage(accountUid, message)
             if (version != historyVersion) return@launch
             when {
-                !saved -> if (!_isClearing.value) {
-                    _statusMessage.value = "Không lưu được tin nhắn vào lịch sử chat."
-                }
+                !saved -> _historyWarning.value = "Một số tin nhắn chỉ được giữ trong phiên này."
                 remoteMessages.any { it.id == message.id } -> pendingMessages.remove(message.id)
                 else -> savedMessageIds.add(message.id)
             }
@@ -120,27 +144,44 @@ class ChatViewModel(
         return lastMessageTimestamp
     }
 
-    fun sendMessage(userText: String) {
+    fun sendMessage(userText: String): Boolean {
         val messageText = userText.trim()
-        if (messageText.isEmpty() || _isLoading.value || _isClearing.value) return
+        if (messageText.isEmpty() || _isLoading.value || _isClearing.value || _isHistoryLoading.value) return false
 
+        val message = ChatMessageDto(
+            id = UUID.randomUUID().toString(),
+            text = messageText,
+            sender = "user",
+            isUser = true,
+            senderIsUser = true,
+            timestamp = nextMessageTimestamp()
+        )
+        requestReply(message, saveUserMessage = true)
+        return true
+    }
+
+    fun retryReply() {
+        if (_isLoading.value || _isClearing.value) return
+        failedMessage.value?.let { requestReply(it, saveUserMessage = false) }
+    }
+
+    private fun requestReply(message: ChatMessageDto, saveUserMessage: Boolean) {
         _isLoading.value = true
         activeRequest = viewModelScope.launch {
             _statusMessage.value = null
-            val conversationBeforeMessage = _messages.value
-                .filterNot { it.id == welcome?.id }
-                .takeLast(MAX_HISTORY_MESSAGES)
-            val localUserMessage = ChatMessageDto(
-                id = UUID.randomUUID().toString(),
-                text = messageText,
-                sender = "user",
-                isUser = true,
-                senderIsUser = true,
-                timestamp = nextMessageTimestamp()
-            )
+            failedMessage.value = null
             try {
-                addMessage(localUserMessage)
-                val reply = generateGeminiResponse(messageText, conversationBeforeMessage)
+                if (saveUserMessage) addMessage(message)
+                val history = _messages.value.filterNot { it.id == welcome?.id || it.id == message.id }
+                val reply = withTimeoutOrNull(REPLY_TIMEOUT_MILLIS) {
+                    generateGeminiResponse(message.text, history)
+                }
+                if (reply == null) {
+                    failedMessage.value = message
+                    _statusMessage.value = "Bob phản hồi quá lâu. Bạn có thể thử lại."
+                    return@launch
+                }
+                currentCoroutineContext().ensureActive()
 
                 val localBotMessage = ChatMessageDto(
                     id = UUID.randomUUID().toString(),
@@ -154,11 +195,11 @@ class ChatViewModel(
                 )
                 addMessage(localBotMessage)
             } catch (cancelled: CancellationException) {
+                if (_isClearing.value) failedMessage.value = message
                 throw cancelled
             } catch (error: Exception) {
                 Log.e(TAG, "Failed to send chat message", error)
-                // Keep the user's message visible and show transport failures as status,
-                // not as a fake assistant reply that would be saved in chat history.
+                failedMessage.value = message
                 _statusMessage.value = userFacingAiError(error)
             } finally {
                 _isLoading.value = false
@@ -168,10 +209,9 @@ class ChatViewModel(
 
     private suspend fun generateGeminiResponse(
         currentQuestion: String,
-        conversationHistory: List<ChatMessageDto>,
-        skipGoogleSearch: Boolean = false
+        conversationHistory: List<ChatMessageDto>
     ): GeneratedChatReply {
-        answerCurrentDateTime(currentQuestion)?.let { answer ->
+        answerBobDateTime(currentQuestion)?.let { answer ->
             Log.d(TAG, "Answered a date/time question locally without calling Gemini")
             return GeneratedChatReply(text = answer)
         }
@@ -181,13 +221,15 @@ class ChatViewModel(
             return GeneratedChatReply(text = answer)
         }
 
-        val normalizedQuestion = currentQuestion
-            .lowercase(Locale.ROOT)
-            .replace(Regex("\\s+"), " ")
-            .trim()
+        val normalizedQuestion = currentQuestion.lowercase(Locale.ROOT)
+            .trim().trimEnd('!', '.', '?').trimEnd().replace(Regex("\\s+"), " ")
         if (normalizedQuestion in GREETINGS) {
             return GeneratedChatReply(
-                text = "Chào bạn! Bob luôn sẵn sàng hỗ trợ tại KgyMs. Bạn muốn hỏi về lịch tập, bài tập hay gói hội viên?"
+                text = if (normalizedQuestion in ENGLISH_GREETINGS) {
+                    "Hi! I'm Bob. How can I help?"
+                } else {
+                    "Chào bạn! Bob có thể giúp gì cho bạn?"
+                }
             )
         }
 
@@ -197,9 +239,12 @@ class ChatViewModel(
             Locale.forLanguageTag("vi-VN")
         ).format(Date())
         val needsGoogleSearch = shouldUseGoogleSearch(currentQuestion)
-        val useGoogleSearch = needsGoogleSearch &&
-            !skipGoogleSearch &&
-            !googleSearchUnavailableForSession
+        val useGoogleSearch = needsGoogleSearch && requestStartedAt >= googleSearchRetryAfter
+        val history = buildBobPrompt(conversationHistory, currentQuestion).map { turn ->
+            content(role = if (turn.fromUser) "user" else "model") {
+                text(turn.text)
+            }
+        }
         val model = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = MODEL_NAME,
             systemInstruction = content {
@@ -225,13 +270,8 @@ class ChatViewModel(
             }
         )
 
-        val history = conversationHistory.map { message ->
-            content(role = if (message.isMessageFromUser) "user" else "model") {
-                text(message.text)
-            }
-        }
         try {
-            val response = model.startChat(history = history).sendMessage(currentQuestion)
+            val response = model.generateContent(history)
             val replyText = response.text?.takeIf { it.isNotBlank() }
                 ?: throw IllegalStateException("Gemini returned an empty response")
             val grounding = response.candidates.firstOrNull()?.groundingMetadata
@@ -248,8 +288,10 @@ class ChatViewModel(
                 "Gemini response completed in ${SystemClock.elapsedRealtime() - requestStartedAt}ms " +
                     "(history=${history.size}, webSources=${sources.size})"
             )
-            val safeReplyText = if (needsGoogleSearch && !useGoogleSearch) {
-                "Bob chưa thể xác minh thông tin mới nhất trên web do Google Search đang bị giới hạn. " +
+            val safeReplyText = if (needsGoogleSearch && sources.isEmpty() &&
+                grounding?.searchEntryPoint?.renderedContent.isNullOrBlank()
+            ) {
+                "Bob chưa có nguồn web để xác minh thông tin mới nhất. " +
                     "Câu trả lời dưới đây dựa trên kiến thức nền và có thể đã cũ:\n\n$replyText"
             } else {
                 replyText
@@ -269,12 +311,11 @@ class ChatViewModel(
                 error
             )
             if (useGoogleSearch && isQuotaError(error)) {
-                googleSearchUnavailableForSession = true
+                googleSearchRetryAfter = SystemClock.elapsedRealtime() + GOOGLE_SEARCH_COOLDOWN_MILLIS
                 Log.w(TAG, "Google Search quota unavailable; retrying once without Search")
                 return generateGeminiResponse(
                     currentQuestion = currentQuestion,
-                    conversationHistory = conversationHistory,
-                    skipGoogleSearch = true
+                    conversationHistory = conversationHistory
                 )
             }
             throw error
@@ -294,88 +335,36 @@ class ChatViewModel(
             .mapNotNull { it.message }
             .joinToString(" ")
             .lowercase(Locale.ROOT)
-        val message = when {
+        return when {
             "app check" in details || "appcheck" in details ->
-                "Firebase đã từ chối App Check. Với bản debug, hãy đăng ký debug token của thiết bị trong Firebase Console."
+                "Bob chưa kết nối được vì Firebase từ chối xác thực ứng dụng."
             "403" in details || "permission_denied" in details ->
-                "Firebase từ chối yêu cầu (403). Kiểm tra App Check và giới hạn API key trong Firebase/Google Cloud Console."
+                "Firebase từ chối yêu cầu của Bob (403)."
             "404" in details || "genai config not found" in details || "api not configured" in details ->
-                "Firebase AI Logic chưa được bật hoặc chưa cấu hình cho dự án KgyMs."
+                "Bob chưa kết nối được với cấu hình AI của KgyMs."
             "429" in details || "quota" in details ->
-                "Dịch vụ AI hoặc Google Search đang hết hạn mức. Tìm kiếm web có thể cần bật billing cho dự án Gemini; kiểm tra hạn mức rồi thử lại."
+                "Dịch vụ AI đang hết hạn mức. Bạn có thể thử lại sau."
             "timeout" in details || "network" in details || "connection" in details ->
                 "Không kết nối được dịch vụ AI. Kiểm tra mạng rồi thử lại."
-            else -> "Bob chưa gọi được dịch vụ AI. Kiểm tra mạng và cấu hình Firebase; xem Logcat với tag $TAG để biết chi tiết."
+            "empty response" in details -> "Bob chưa tạo được câu trả lời. Bạn có thể thử lại hoặc đổi cách hỏi."
+            else -> "Bob gặp lỗi khi trả lời. Bạn có thể thử lại."
         }
-        return "$message Tin nhắn của bạn vẫn được giữ trong cuộc trò chuyện."
     }
 
     private fun shouldUseGoogleSearch(question: String): Boolean {
-        val normalized = normalizeForIntent(question)
-        return WEB_SEARCH_INTENTS.any(normalized::contains) ||
+        val normalized = normalizeBobQuestion(question)
+        val words = " $normalized "
+        return WEB_SEARCH_INTENTS.any { " $it " in words } ||
             normalized.startsWith("ai la ") ||
-            " la ai" in normalized ||
-            normalized.startsWith("who is ") ||
-            "latest" in normalized ||
-            "most recent" in normalized
+            " la ai " in words ||
+            normalized.startsWith("who is ")
     }
-
-    private fun normalizeForIntent(question: String): String =
-        Normalizer.normalize(question.lowercase(Locale.ROOT), Normalizer.Form.NFD)
-            .replace(Regex("\\p{Mn}+"), "")
-            .replace('đ', 'd')
-            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
-            .trim()
-            .replace(Regex("\\s+"), " ")
 
     private data class GeneratedChatReply(
         val text: String,
         val groundingSources: List<ChatGroundingSource> = emptyList(),
         val searchEntryPointHtml: String? = null
     )
-
-    private fun answerCurrentDateTime(question: String): String? {
-        val normalized = normalizeForIntent(question)
-
-        val asksTime = listOf(
-            "may gio", "may h", "gio hien tai", "gio luc nay", "gio la bao nhieu",
-            "what time is it", "current time"
-        ).any(normalized::contains)
-        val asksWeekday = "thu may" in normalized && (
-            "hom nay" in normalized || "bay gio" in normalized || "today" in normalized ||
-                normalized in setOf(
-                    "thu may", "thu may vay", "thu may roi", "thu may the", "cho minh hoi thu may"
-                )
-            )
-        val hasDateWord = "ngay" in normalized || "date" in normalized
-        val hasDateQuestionWord = listOf("may", "nao", "bao nhieu", "thang", "what date")
-            .any(normalized::contains)
-        val asksDate = (hasDateWord && hasDateQuestionWord && (
-            "hom nay" in normalized || "bay gio" in normalized || "today" in normalized ||
-                normalized.startsWith("ngay ")
-            )) || normalized in setOf("ngay hom nay", "ngay thang hom nay")
-
-        if (!asksTime && !asksWeekday && !asksDate) return null
-
-        val now = Date()
-        val locale = Locale.forLanguageTag("vi-VN")
-        val weekday = SimpleDateFormat("EEEE", locale).format(now)
-        val date = SimpleDateFormat("dd/MM/yyyy", locale).format(now)
-        val time = SimpleDateFormat("HH:mm", locale).format(now)
-        val parts = buildList {
-            if (asksWeekday || asksDate) {
-                add(
-                    when {
-                        asksWeekday && asksDate -> "Hôm nay là $weekday, ngày $date"
-                        asksWeekday -> "Hôm nay là $weekday"
-                        else -> "Hôm nay là ngày $date"
-                    }
-                )
-            }
-            if (asksTime) add("bây giờ là $time theo giờ trên thiết bị")
-        }
-        return parts.joinToString(", ") + "."
-    }
 
     private fun calculateQuickMath(question: String): String? {
         val expression = question.trim()
@@ -416,12 +405,15 @@ class ChatViewModel(
                 _isLoading.value = false
                 if (uid != null && !repository.clearHistory(uid)) {
                     _statusMessage.value = "Không xóa được lịch sử. Kiểm tra kết nối rồi thử lại nhé."
+                    publishHistory()
                     return@launch
                 }
                 historyVersion++
                 remoteMessages = emptyList()
                 pendingMessages.clear()
                 savedMessageIds.clear()
+                _historyWarning.value = HISTORY_READ_WARNING.takeIf { historyReadFailed }
+                failedMessage.value = null
                 _statusMessage.value = null
                 showWelcome("Xin chào! Lịch sử trò chuyện đã được làm mới. Bạn có thể hỏi Bob về KgyMs hoặc các kiến thức chung như học tập, toán, khoa học và công nghệ.")
             } finally {
@@ -434,13 +426,20 @@ class ChatViewModel(
         uid?.let { repository.removeListener(it, listener) }
     }
 
-    private companion object {
-        const val TAG = "BOB_CHAT_VM"
-        const val MODEL_NAME = "gemini-4-hydrogen"
-        const val MAX_HISTORY_MESSAGES = 15
-        val WEB_SEARCH_INTENTS = setOf(
+    companion object {
+        internal fun factory(accountUid: String?) = viewModelFactory {
+            initializer { ChatViewModel(uid = accountUid) }
+        }
+
+        private const val TAG = "BOB_CHAT_VM"
+        private const val MODEL_NAME = "gemini-4-hydrogen"
+        private const val INITIAL_HISTORY_WAIT_MILLIS = 1_500L
+        private const val REPLY_TIMEOUT_MILLIS = 60_000L
+        private const val GOOGLE_SEARCH_COOLDOWN_MILLIS = 300_000L
+        private const val HISTORY_READ_WARNING = "Không tải được lịch sử trò chuyện."
+        private val WEB_SEARCH_INTENTS = setOf(
             "tong thong", "thu tuong", "president", "prime minister", "election", "elections",
-            "news", "tin tuc", "moi nhat", "hien nay", "hien tai", "cap nhat", "latest",
+            "news", "tin tuc", "moi nhat", "hien nay", "hien tai", "cap nhat", "latest", "most recent",
             "gia hom nay", "price today", "stock price", "exchange rate", "ty gia", "thoi tiet",
             "weather", "lich thi dau", "ket qua hom nay", "khi nao ra", "release date"
         )
@@ -451,6 +450,7 @@ class ChatViewModel(
             RegexOption.IGNORE_CASE
         )
         const val INITIAL_WELCOME = "Xin chào! Tôi là **Bob**, trợ lý AI của KgyMs. Bạn có thể hỏi về phòng tập hoặc các kiến thức chung như học tập, toán, khoa học, công nghệ và đời sống."
-        val GREETINGS = setOf("chào", "chào bạn", "xin chào", "alo", "lô", "hi", "hello", "hey", "chao", "lo")
+        private val ENGLISH_GREETINGS = setOf("hi", "hello", "hey")
+        private val GREETINGS = setOf("chào", "chào bạn", "xin chào", "alo", "lô", "chao", "lo") + ENGLISH_GREETINGS
     }
 }

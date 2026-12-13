@@ -2,14 +2,9 @@ package com.kgyms.app.ui.member
 
 import androidx.compose.runtime.collectAsState
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import com.kgyms.app.ui.components.ScreenMotion
-import com.kgyms.app.ui.member.bot.BobChatButton
-import com.kgyms.app.ui.member.bot.BobOrange
+import com.kgyms.app.ui.member.bot.BobChatLauncher
+import com.kgyms.app.ui.member.bot.BobChatSheet
 import androidx.compose.runtime.LaunchedEffect
 import com.kgyms.app.viewmodel.push.PaymentDeepLink
 import androidx.activity.compose.BackHandler
@@ -54,7 +49,6 @@ import com.kgyms.app.ui.member.profile.ProfileNotificationInbox
 import com.kgyms.app.data.model.EmptyProfile
 import com.kgyms.app.data.model.ProfileUiData
 import com.kgyms.app.ui.member.workout.MemberWorkoutScreen
-import com.kgyms.app.ui.member.bot.BobChatScreen
 import com.kgyms.app.ui.member.home.MemberHomeAction
 import com.kgyms.app.ui.member.home.MemberHomeScreen
 import com.kgyms.app.ui.member.qr.MemberQrScreen
@@ -119,7 +113,6 @@ fun MemberApp(
 }
 
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
 private fun MemberShell(
     modifier: Modifier,
     profileContent: @Composable (@Composable () -> Unit) -> Unit,
@@ -244,20 +237,10 @@ private fun MemberShell(
         },
         floatingActionButton = {
             // Bob chỉ hiện ở Trang chủ, để không che nút ở màn quét QR, thanh toán, đặt lịch hay lúc đang tập.
-            AnimatedVisibility(
+            BobChatLauncher(
                 visible = showBob,
-                enter = fadeIn() + scaleIn(initialScale = 0.8f),
-                exit = fadeOut() + scaleOut(targetScale = 0.8f),
-            ) {
-                BobChatButton(
-                    label = tr("Hỏi Bob", "Ask Bob"),
-                    description = tr("Mở trò chuyện với Bob", "Chat with Bob"),
-                    container = BobOrange,
-                    content = Color.White,
-                    onClick = { bobChatOpen = true },
-                    modifier = Modifier.testTag("bob_chat_bubble"),
-                )
-            }
+                onClick = { bobChatOpen = true },
+            )
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
@@ -406,18 +389,8 @@ private fun MemberShell(
         }
     }
     if (showBobSheet) {
-        MemberDesignAppearance {
-            ModalBottomSheet(
-                onDismissRequest = { bobChatOpen = false },
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-            ) {
-                stateHolder.SaveableStateProvider("bob-chat") {
-                    BobChatScreen(
-                        onHome = { bobChatOpen = false },
-                        modifier = Modifier.fillMaxWidth().fillMaxHeight()
-                    )
-                }
-            }
+        stateHolder.SaveableStateProvider("bob-chat") {
+            BobChatSheet(onDismissRequest = { bobChatOpen = false })
         }
     }
     }

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,30 +35,53 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kgyms.app.ui.member.LocalMemberAccount
+import com.kgyms.app.ui.member.MemberDesignAppearance
 import com.kgyms.app.ui.member.profile.profileText as tr
 import com.kgyms.app.viewmodel.member.ChatViewModel
 import com.kgyms.app.ui.member.MemberTextButton as TextButton
 import com.kgyms.app.ui.member.MemberIconButton as IconButton
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun BobChatSheet(
+    onDismissRequest: () -> Unit,
+    accountUid: String? = LocalMemberAccount.current?.uid,
+) {
+    MemberDesignAppearance {
+        ModalBottomSheet(
+            onDismissRequest = onDismissRequest,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            BobChatScreen(
+                onHome = onDismissRequest,
+                modifier = Modifier.fillMaxSize(),
+                viewModel = bobChatViewModel(accountUid),
+            )
+        }
+    }
+}
+
+@Composable
 fun BobChatScreen(
     onHome: () -> Unit = {},
     modifier: Modifier = Modifier,
-    viewModel: ChatViewModel = viewModel(
-        key = LocalMemberAccount.current?.uid?.let { "bob-$it" } ?: "bob-guest"
-    )
+    viewModel: ChatViewModel = bobChatViewModel(LocalMemberAccount.current?.uid)
 ) {
-    var userInput by remember { mutableStateOf("") }
+    var userInput by rememberSaveable(viewModel) { mutableStateOf("") }
     val messages by viewModel.messages.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val isHistoryLoading by viewModel.isHistoryLoading.collectAsState()
     val isClearing by viewModel.isClearing.collectAsState()
     val statusMessage by viewModel.statusMessage.collectAsState()
-    val canSend = userInput.isNotBlank() && !isLoading && !isClearing
+    val historyWarning by viewModel.historyWarning.collectAsState()
+    val failedRequest by viewModel.failedRequest.collectAsState()
+    val canSend = userInput.isNotBlank() && !isLoading && !isClearing && !isHistoryLoading
+    val send = { if (viewModel.sendMessage(userInput)) userInput = "" }
     val listState = rememberLazyListState()
-    var showClearDialog by remember { mutableStateOf(false) }
+    var showClearDialog by rememberSaveable(viewModel) { mutableStateOf(false) }
 
     // Tự động cuộn xuống tin nhắn mới nhất
-    LaunchedEffect(messages.size, isLoading) {
+    LaunchedEffect(messages.lastOrNull()?.id, messages.size, isLoading) {
         if (messages.isNotEmpty() || isLoading) {
             val lastIndex = if (isLoading) messages.size else messages.lastIndex
             listState.animateScrollToItem(lastIndex)
@@ -200,14 +224,24 @@ fun BobChatScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        val visibleStatus = if (isClearing) tr("Đang xóa lịch sử…", "Clearing history…") else statusMessage
-        visibleStatus?.let { message ->
+        val visibleStatus = when {
+            isClearing -> tr("Đang xóa lịch sử…", "Clearing history…")
+            isHistoryLoading -> tr("Đang tải lịch sử…", "Loading history…")
+            else -> statusMessage
+        }
+        listOfNotNull(visibleStatus, historyWarning.takeUnless { isClearing }).forEach { message ->
             Text(
                 text = message,
-                color = if (isClearing) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                color = if (isClearing || isHistoryLoading) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.error,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
+        }
+        if (failedRequest != null && !isClearing && !isLoading) {
+            TextButton(onClick = viewModel::retryReply) {
+                Text(tr("Thử trả lời lại", "Retry reply"))
+            }
         }
 
         // Input row
@@ -224,25 +258,15 @@ fun BobChatScreen(
                     .height(56.dp),
                 shape = RoundedCornerShape(28.dp),
                 singleLine = true,
-                enabled = !isLoading && !isClearing,
+                enabled = !isClearing,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(
-                    onSend = {
-                        if (canSend) {
-                            viewModel.sendMessage(userInput)
-                            userInput = ""
-                        }
-                    }
+                    onSend = { send() }
                 )
             )
             Spacer(modifier = Modifier.width(8.dp))
             IconButton(
-                onClick = {
-                    if (canSend) {
-                        viewModel.sendMessage(userInput)
-                        userInput = ""
-                    }
-                },
+                onClick = send,
                 enabled = canSend,
                 modifier = Modifier
                     .size(56.dp)
@@ -288,6 +312,12 @@ fun BobChatScreen(
 }
 
 @Composable
+private fun bobChatViewModel(accountUid: String?): ChatViewModel = viewModel(
+    key = accountUid?.let { "bob-account-$it" } ?: "bob-guest",
+    factory = ChatViewModel.factory(accountUid),
+)
+
+@Composable
 private fun SearchSuggestions(renderedHtml: String) {
     AndroidView(
         modifier = Modifier
@@ -302,9 +332,13 @@ private fun SearchSuggestions(renderedHtml: String) {
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                         val uri = request?.url ?: return true
-                        if (uri.scheme == "https" || uri.scheme == "http") {
+                        if (request.isForMainFrame && request.hasGesture() &&
+                            (uri.scheme == "https" || uri.scheme == "http")
+                        ) {
                             runCatching {
-                                viewContext.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                viewContext.startActivity(
+                                    Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+                                )
                             }
                         }
                         return true
