@@ -1,5 +1,9 @@
 package com.kgyms.app.data.firebase
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import com.kgyms.app.data.model.AssetUnits
 import com.kgyms.app.data.model.AssetUnit
 import com.google.firebase.database.DataSnapshot
@@ -26,18 +30,10 @@ class AssetService(
     private val assetsReference = database.getReference("assets")
 
     /** Lắng nghe realtime toàn bộ danh sách máy, sắp xếp theo tên. */
-    fun observeAssets(): Flow<List<Asset>> = callbackFlow {
+    fun observeAssets(): Flow<List<Asset>> = callbackFlow<DataSnapshot> {
         val listener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
-                val assets = snapshot.children
-                    .mapNotNull { child ->
-                        val key = child.key ?: return@mapNotNull null
-                        // Bỏ qua bản ghi giữ chỗ như "_sample".
-                        if (key.startsWith("_")) null else child.toAsset(key)
-                    }
-                    .sortedBy { it.name.lowercase() }
-
-                trySend(assets)
+                trySend(snapshot)
             }
 
             override fun onCancelled(error: DatabaseError) {
@@ -51,6 +47,17 @@ class AssetService(
             assetsReference.removeEventListener(listener)
         }
     }
+        .conflate()
+        .map { snapshot ->
+            snapshot.children
+                .mapNotNull { child ->
+                    val key = child.key ?: return@mapNotNull null
+                    // Bỏ qua bản ghi giữ chỗ như "_sample".
+                    if (key.startsWith("_")) null else child.toAsset(key)
+                }
+                .sortedBy { it.name.lowercase() }
+        }
+        .flowOn(Dispatchers.Default)
 
     /** Thêm máy mới với key do Firebase sinh (push), trả về id. */
     suspend fun addAsset(asset: Asset): String {

@@ -42,6 +42,7 @@ internal data class MemberDesignColors(
     val energy: FitnessTone,
 )
 
+// The Member palette is scoped separately from Admin.
 private val lightFoundation = DashboardLightPalette.copy(
     background = Color(0xFFF8FBF8), card = Color.White, border = Color(0xFFDEEAE1),
     accent = Color(0xFF087846), tint = Color(0xFFE5F5E9),
@@ -134,12 +135,7 @@ internal fun MemberFeatureCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val dark = LocalProfilePalette.current.background.luminance() < .5f
-    val gradient = if (dark) {
-        listOf(Color(0xFF103934), Color(0xFF114744), Color(0xFF0C302D))
-    } else {
-        listOf(Color(0xFF104D48), Color(0xFF09615A), Color(0xFF154849))
-    }
+    val gradient = memberBrandColors()
     Surface(modifier.fillMaxWidth(), shape = MemberCardShape, color = gradient.first(),
         contentColor = MemberFeatureInk, shadowElevation = 3.dp) {
         Box {
@@ -171,7 +167,25 @@ internal fun MemberDesignAppearance(
             LocalProfilePalette provides design.palette,
             LocalContentColor provides design.palette.text,
         ) {
-            MaterialTheme(colorScheme = scheme, content = content)
+            MaterialTheme(colorScheme = scheme) { MemberPressEffect(content) }
         }
     }
 }
+
+/** Màu gói PT trong giao diện xanh lá của Member; null ngoài Member (Admin giữ màu gốc). */
+@Composable
+internal fun memberPtColor(): Color? = LocalMemberDesign.current?.activity?.fill
+
+@Composable
+internal fun memberPtBrush(): Brush? = LocalMemberDesign.current?.let {
+    Brush.horizontalGradient(if (isMemberLightTheme()) listOf(it.activity.ink, it.activity.fill) else listOf(Color(0xFF1C6672), Color(0xFF123F4A)))
+}
+
+/** Dải màu thương hiệu đã dùng trong giao diện Member. */
+@Composable
+internal fun memberBrandColors(): List<Color> =
+    if (isMemberLightTheme()) listOf(Color(0xFF104D48), Color(0xFF09615A), Color(0xFF154849))
+    else listOf(Color(0xFF103934), Color(0xFF114744), Color(0xFF0C302D))
+
+@Composable
+internal fun memberBrandBrush(): Brush = Brush.linearGradient(memberBrandColors())

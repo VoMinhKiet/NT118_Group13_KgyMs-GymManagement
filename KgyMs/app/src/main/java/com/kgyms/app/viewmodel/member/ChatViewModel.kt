@@ -417,7 +417,6 @@ class ChatViewModel(
 
     override fun onCleared() {
         repository.removeListener(uid, listener)
-        super.onCleared()
     }
 
     private companion object {

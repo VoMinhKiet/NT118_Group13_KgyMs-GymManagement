@@ -54,6 +54,7 @@ import com.kgyms.app.viewmodel.chat.ChatViewModel
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 private const val MAX_VIDEO_MS = 60_000L
 private const val MAX_VIDEO_BYTES = 30L * 1024 * 1024

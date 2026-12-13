@@ -30,6 +30,8 @@ import com.kgyms.app.data.repository.NutritionIntakeState
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.profileText as tr
 import kotlin.math.abs
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
+import com.kgyms.app.ui.member.MemberIconButton as IconButton
 
 @Composable
 internal fun NutritionDashboard(

@@ -18,6 +18,7 @@ import com.kgyms.app.data.model.NutritionPlanData
 import com.kgyms.app.data.model.NutritionSyncStatus
 import com.kgyms.app.data.repository.NutritionViewData
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 @Composable
 internal fun NutritionSyncBanner(

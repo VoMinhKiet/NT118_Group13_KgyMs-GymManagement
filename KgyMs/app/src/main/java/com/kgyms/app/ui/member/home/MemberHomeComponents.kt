@@ -37,6 +37,7 @@ import com.kgyms.app.data.model.HomeWeeklyGoal
 import com.kgyms.app.ui.member.recommendation.WeeklyAchievement
 import com.kgyms.app.ui.member.workout.exerciseSuccessInk
 import com.kgyms.app.data.model.MemberHomeUiData
+import com.kgyms.app.ui.member.MemberIconButton as IconButton
 
 @Composable
 internal fun HomeHeader(home: MemberHomeUiData, onProfile: () -> Unit, onNotifications: () -> Unit) {
@@ -130,7 +131,7 @@ internal fun HomeQuickActions(onAction: (MemberHomeAction) -> Unit, onPT: () -> 
         HomeShortcut("workouts", tr("Tập luyện", "Workouts"), R.drawable.home_icon_workout, design.activity, MemberHomeAction.Workouts),
         HomeShortcut("nutrition", tr("Dinh dưỡng", "Nutrition"), R.drawable.home_icon_nutrition, primary, MemberHomeAction.Nutrition),
         HomeShortcut("progress", tr("Tiến độ", "Progress"), R.drawable.home_icon_progress, design.energy, MemberHomeAction.Progress),
-        HomeShortcut("pt", tr("HLV của tôi", "My PT"), R.drawable.home_icon_pt, primary, null),
+        HomeShortcut("pt", tr("PT của tôi", "My trainer"), R.drawable.home_icon_pt, primary, null),
     )
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         shortcuts.forEach { shortcut ->

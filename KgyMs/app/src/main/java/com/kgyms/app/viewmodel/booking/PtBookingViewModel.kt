@@ -3,6 +3,7 @@ package com.kgyms.app.viewmodel.booking
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kgyms.app.data.model.PtBooking
+import com.kgyms.app.data.model.PtBookingStatus
 import com.kgyms.app.data.repository.PtBookingRepository
 import com.kgyms.app.data.util.BookingSlots
 import com.kgyms.app.viewmodel.membership.MembershipUiState
@@ -64,6 +65,17 @@ data class PtBookingUiState(
 ) {
     val upcoming: List<PtBooking> get() = bookings.filter { it.isUpcoming(now) }.sortedBy { it.scheduledAt }
     val history: List<PtBooking> get() = bookings.filter { !it.isUpcoming(now) }.sortedByDescending { it.scheduledAt }.take(5)
+
+    /**
+     * Số buổi đang bị giữ chỗ của gói, khớp với server: yêu cầu còn chờ/đề xuất chưa tới giờ,
+     * và lịch đã xác nhận nhưng PT chưa ghi nhận hoàn thành/vắng.
+     */
+    fun reservedFor(membershipId: String): Int = bookings.count {
+        it.membershipId == membershipId && (it.status == PtBookingStatus.CONFIRMED || it.isUpcoming(now))
+    }
+
+    /** Số buổi còn đặt thêm được; null = gói không giới hạn buổi. */
+    fun bookableFor(option: PtOption): Int? = option.remaining?.let { (it - reservedFor(option.membershipId)).coerceAtLeast(0) }
 }
 
 class PtBookingViewModel(

@@ -49,6 +49,8 @@ import com.kgyms.app.ui.member.progress.LocalWorkoutHistory
 import com.kgyms.app.ui.member.workout.ExerciseCard
 import com.kgyms.app.ui.member.workout.exerciseSuccessInk
 import com.kgyms.app.ui.member.workout.localized
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
+import com.kgyms.app.ui.member.MemberIconButton as IconButton
 
 @Composable
 internal fun PlanAppearance(content: @Composable () -> Unit) = MemberDesignAppearance(content = content)
@@ -401,7 +403,7 @@ internal fun PlanShortcuts(onWorkouts: () -> Unit, onTrainer: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PlanShortcut(tr("Bài tập", "Workouts"), R.drawable.home_icon_workout, "plan_explore",
             memberDesign().activity, Modifier.weight(1f), onWorkouts)
-        PlanShortcut(tr("HLV", "My PT"), R.drawable.home_icon_pt, "workout_assigned",
+        PlanShortcut(tr("PT của tôi", "My trainer"), R.drawable.home_icon_pt, "workout_assigned",
             FitnessTone(p.accent, p.tint, p.accent), Modifier.weight(1f), onTrainer)
     }
 }

@@ -7,7 +7,7 @@
 import { addDays, formatDay, parseDay, timestamp, vnDay } from '../domain/dates.js';
 import { MembershipStatus } from '../domain/models.js';
 import { badRequest, HttpError } from '../errors.js';
-import { writeLog } from './activityLog.js';
+import { personName, writeLog } from './activityLog.js';
 import { releaseBookings } from './bookings.js';
 import { canSend, pairOf } from './chat.js';
 import type { Ctx } from './context.js';
@@ -54,7 +54,7 @@ export async function setFreeze(ctx: Ctx, adminUid: string, membershipId: string
     await ctx.db.update({ [`${path}/status`]: MembershipStatus.FROZEN, [`${path}/frozenAt`]: ctx.now() });
     await releaseBookings(ctx, adminUid);
     await notify(ctx, uid, 'Gói tập đã được bảo lưu', `Còn được cộng tối đa ${allowance - used} ngày khi mở lại.`);
-    await writeLog(ctx, adminUid, 'membership', 'bảo lưu gói tập');
+    await writeLog(ctx, adminUid, 'membership', `bảo lưu gói "${String(pkg.name ?? 'gói tập')}" của ${await personName(ctx, uid)}`);
     return { status: MembershipStatus.FROZEN, endDate: String(m.endDate) };
   }
 
@@ -69,7 +69,7 @@ export async function setFreeze(ctx: Ctx, adminUid: string, membershipId: string
     [`${path}/frozenAt`]: null
   });
   await notify(ctx, uid, 'Gói tập đã mở bảo lưu', `Được cộng ${added} ngày, hạn mới ${endDate}.`);
-  await writeLog(ctx, adminUid, 'membership', `mở bảo lưu, cộng ${added} ngày`);
+  await writeLog(ctx, adminUid, 'membership', `mở bảo lưu gói "${String(pkg.name ?? 'gói tập')}" của ${await personName(ctx, uid)}, cộng ${added} ngày (hạn mới ${endDate})`);
   return { status: MembershipStatus.ACTIVE, endDate };
 }
 
@@ -118,7 +118,7 @@ export async function addInbody(ctx: Ctx, adminUid: string, uid: string, body: u
     }
   });
   await notify(ctx, uid, 'Có kết quả InBody mới', 'Mở Hồ sơ → Kết quả InBody để xem.');
-  await writeLog(ctx, adminUid, 'membership', 'nhập kết quả InBody');
+  await writeLog(ctx, adminUid, 'membership', `nhập kết quả InBody cho ${await personName(ctx, uid)}`);
   return { id };
 }
 
@@ -151,7 +151,8 @@ export async function savePlan(ctx: Ctx, uid: string, conversationId: string, bo
   const plan = text(record(body).text, 5000);
   if (!plan) throw badRequest('empty_plan', 'Giáo án đang trống.');
   await ctx.db.update({ [`${base}/plan`]: plan, [`${base}/planUpdatedAt`]: timestamp(ctx.now()) });
-  await notify(ctx, pair.memberUid, 'PT đã cập nhật giáo án', 'Mở Trang chủ → Giáo án & tiến độ để xem.');
+  await notify(ctx, pair.memberUid, 'PT đã cập nhật giáo án', 'Mở Trang chủ → PT của tôi → Giáo án để xem.');
+  await writeLog(ctx, uid, 'booking', `cập nhật giáo án cho ${await personName(ctx, pair.memberUid)}`);
   return { ok: true };
 }
 
@@ -166,6 +167,7 @@ export async function addProgress(ctx: Ctx, uid: string, conversationId: string,
   await ctx.db.update({
     [`${base}/progress/${id}`]: { note, weightKg, date: timestamp(ctx.now()), createdAt: ctx.now() }
   });
-  await notify(ctx, pair.memberUid, 'PT đã ghi tiến độ mới', 'Mở Trang chủ → Giáo án & tiến độ để xem.');
+  await notify(ctx, pair.memberUid, 'PT đã ghi tiến độ mới', 'Mở Trang chủ → PT của tôi → Giáo án để xem.');
+  await writeLog(ctx, uid, 'booking', `ghi tiến độ tuần cho ${await personName(ctx, pair.memberUid)}${weightKg ? ` (${weightKg} kg)` : ''}`);
   return { id };
 }

@@ -2,8 +2,11 @@ package com.kgyms.app.viewmodel.workout
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kgyms.app.data.model.ExerciseLibrary
+import com.kgyms.app.data.repository.ExerciseLibraryRepository
 import com.kgyms.app.data.repository.ExerciseVideoRepository
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -38,9 +41,10 @@ internal data class ExerciseVideoCatalog(
     }
 }
 
-/** Phía hội viên: chỉ đọc link video theo id bài tập. */
+/** Phía hội viên: đọc link video theo id bài tập và thư viện bài admin thêm/ẩn. */
 class ExerciseVideoViewModel(
     repository: ExerciseVideoRepository = ExerciseVideoRepository(),
+    libraryRepository: ExerciseLibraryRepository = ExerciseLibraryRepository(),
 ) : ViewModel() {
     internal val catalog = combine(
         repository.observeVideos().map { ExerciseVideoCatalog(urls = it) }
@@ -50,4 +54,10 @@ class ExerciseVideoViewModel(
             .onStart { emit(null) }.catch { emit(null) },
     ) { links, connected -> links.copy(connected = connected) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), ExerciseVideoCatalog())
+
+    /** Mỗi lần đổi, catalog bài tập (WorkoutReferenceCatalog) đã có bản mới để đọc lại. */
+    val library: StateFlow<ExerciseLibrary> = libraryRepository.observeLibrary()
+        // Lỗi đọc thì chỉ dùng bài có sẵn.
+        .catch { emit(ExerciseLibrary()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ExerciseLibrary())
 }

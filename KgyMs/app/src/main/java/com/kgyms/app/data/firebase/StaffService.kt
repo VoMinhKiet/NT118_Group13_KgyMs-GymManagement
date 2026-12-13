@@ -1,5 +1,10 @@
 package com.kgyms.app.data.firebase
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import com.kgyms.app.data.model.MembershipStatus
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
@@ -54,20 +59,41 @@ class StaffService(
             .groupBy({ it.text("trainerUid") }, { it.text("name") })
     }
 
-    /** Tạo mới hoặc ghi đè hồ sơ, đồng thời đặt cờ isStaff và gỡ PT khỏi gói nếu không còn là PT đang làm. */
-    suspend fun saveStaff(staff: StaffMember) {
+    /**
+     * Tạo mới hoặc ghi đè hồ sơ, đồng thời đặt cờ isStaff. Nếu không còn là PT đang làm thì gỡ PT khỏi
+     * gói đang bán và khỏi gói của hội viên còn hiệu lực, để admin thấy ở "Chờ gán PT" và gán PT mới.
+     * @return số gói hội viên vừa được gỡ PT.
+     */
+    suspend fun saveStaff(staff: StaffMember): Int {
         require(staff.uid.isNotBlank()) { "Thiếu người dùng." }
         val keepsTrainerRole = staff.isTrainer && staff.isActive
         val updates = mutableMapOf<String, Any?>(
             "staff/${staff.uid}" to staff.toMap(),
             "users/${staff.uid}/isStaff" to keepsTrainerRole
         )
-        if (!keepsTrainerRole) updates += unassignPackages(staff.uid)
+        var released = 0
+        if (!keepsTrainerRole) {
+            updates += unassignPackages(staff.uid)
+            val memberships = unassignMemberships(staff.uid)
+            released = memberships.size
+            updates += memberships
+        }
         root.updateChildren(updates).await()
+        return released
+    }
+
+    /** Gói hội viên còn hiệu lực (chờ, đang chạy, bảo lưu) đang do PT [uid] phụ trách. Gói đã hết hạn giữ nguyên để còn lịch sử. */
+    private suspend fun unassignMemberships(uid: String): Map<String, Any?> {
+        val live = setOf(MembershipStatus.PENDING, MembershipStatus.ACTIVE, MembershipStatus.FROZEN)
+        val memberships = root.child("memberships").orderByChild("trainerUid").equalTo(uid).get().await()
+        return memberships.children
+            .filter { it.text("status") in live }
+            .mapNotNull { it.key }
+            .associate { "memberships/$it/trainerUid" to "" }
     }
 
     /** Đổi trạng thái làm việc (nghỉ việc / làm lại). */
-    suspend fun setStatus(staff: StaffMember, status: String) = saveStaff(staff.copy(status = status))
+    suspend fun setStatus(staff: StaffMember, status: String): Int = saveStaff(staff.copy(status = status))
 
     private suspend fun unassignPackages(uid: String): Map<String, Any?> {
         val packages = root.child("packages").orderByChild("trainerUid").equalTo(uid).get().await()
@@ -100,10 +126,10 @@ class StaffService(
 
     private fun DataSnapshot.text(name: String) = child(name).value?.toString().orEmpty()
 
-    private fun <T> DatabaseReference.observe(map: (DataSnapshot) -> T): Flow<T> = callbackFlow {
+    private fun <T> DatabaseReference.observe(map: (DataSnapshot) -> T): Flow<T> = callbackFlow<DataSnapshot> {
         val listener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
-                trySend(map(snapshot))
+                trySend(snapshot)
             }
 
             override fun onCancelled(error: DatabaseError) {
@@ -113,4 +139,6 @@ class StaffService(
         addValueEventListener(listener)
         awaitClose { removeEventListener(listener) }
     }
+        // Chuyển snapshot thành model ở luồng nền để không chặn giao diện; chỉ giữ bản mới nhất.
+        .conflate().map(map).flowOn(Dispatchers.Default)
 }

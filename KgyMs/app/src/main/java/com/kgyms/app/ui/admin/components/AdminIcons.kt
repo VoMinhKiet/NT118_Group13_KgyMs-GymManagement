@@ -110,6 +110,44 @@ object AdminIcons {
         stroke("calendar") { moveTo(4f, 6f); lineTo(20f, 6f); lineTo(20f, 20f); lineTo(4f, 20f); close(); moveTo(4f, 10f); lineTo(20f, 10f); moveTo(8f, 3f); lineTo(8f, 7f); moveTo(16f, 3f); lineTo(16f, 7f) }
     }
 
+    /** Ba chấm dọc: mở menu thao tác. */
+    val More: ImageVector by lazy {
+        stroke("more") {
+            moveTo(12f, 5f); lineTo(12f, 5.2f)
+            moveTo(12f, 12f); lineTo(12f, 12.2f)
+            moveTo(12f, 19f); lineTo(12f, 19.2f)
+        }
+    }
+
+    /** Khay rỗng: dùng cho màn trống. */
+    val Inbox: ImageVector by lazy {
+        stroke("inbox") {
+            moveTo(4f, 13f); lineTo(6.5f, 5f); lineTo(17.5f, 5f); lineTo(20f, 13f)
+            lineTo(20f, 19f); lineTo(4f, 19f); close()
+            moveTo(4f, 13f); lineTo(9f, 13f); lineTo(10f, 15.5f); lineTo(14f, 15.5f); lineTo(15f, 13f); lineTo(20f, 13f)
+        }
+    }
+
+    val Check: ImageVector by lazy {
+        stroke("check") { moveTo(5f, 12.5f); lineTo(10f, 17.5f); lineTo(19f, 7f) }
+    }
+
+    val Search: ImageVector by lazy {
+        stroke("search") {
+            moveTo(4f, 10.5f); curveTo(4f, 2f, 17f, 2f, 17f, 10.5f)
+            curveTo(17f, 19f, 4f, 19f, 4f, 10.5f); close()
+            moveTo(15.2f, 15.2f); lineTo(20f, 20f)
+        }
+    }
+
+    val Close: ImageVector by lazy {
+        stroke("close") { moveTo(6f, 6f); lineTo(18f, 18f); moveTo(18f, 6f); lineTo(6f, 18f) }
+    }
+
+    val ArrowUp: ImageVector by lazy {
+        stroke("arrow_up") { moveTo(12f, 19f); lineTo(12f, 5f); moveTo(6f, 11f); lineTo(12f, 5f); lineTo(18f, 11f) }
+    }
+
     private fun stroke(name: String, block: PathBuilder.() -> Unit): ImageVector =
         ImageVector.Builder(
             name = "admin_$name",

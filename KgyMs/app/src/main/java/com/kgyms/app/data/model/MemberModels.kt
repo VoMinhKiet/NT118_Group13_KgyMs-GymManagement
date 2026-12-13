@@ -15,7 +15,9 @@ data class MemberProfile(
     val createdAt: String,
     /** "KM000123", rỗng khi chưa cấp. */
     val memberCode: String,
-    val isStaff: Boolean
+    val isStaff: Boolean,
+    /** Link ảnh đại diện trên Cloudinary; rỗng khi chưa có ảnh. */
+    val avatarUrl: String = ""
 ) {
     val displayName: String get() = fullName.ifBlank { email.substringBefore("@") }.ifBlank { uid }
     val isLocked: Boolean get() = status != "active"

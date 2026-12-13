@@ -86,15 +86,17 @@ class ProfilePlanHomeUiTest {
         }
         fun homeItem(tag: String) = compose.onNodeWithTag("member_screen_home").performScrollToNode(hasTestTag(tag))
         homeItem("home_membership")
-        compose.onNodeWithTag("home_membership").assertTextContains("Chưa đăng ký gói", substring = true)
+        compose.onNodeWithTag("home_membership").assertTextContains("Chọn gói để bắt đầu tập", substring = true)
         compose.runOnIdle { memberships.value = listOf(member) }
         compose.onNodeWithTag("home_membership").assertTextContains("Đang chờ kích hoạt", substring = true).performClick()
         compose.onNodeWithTag("packages_tab_owned").assertIsSelected()
         compose.onNodeWithTag("membership_m").assertExists()
         compose.onNodeWithTag("home_preview").assertDoesNotExist()
         Espresso.pressBack()
-        homeItem("home_card_request")
-        compose.onNodeWithTag("home_card_request").performClick()
+        // Đã có gói: thẻ mở "Gói của tôi", tab bên cạnh để gia hạn.
+        homeItem("home_membership")
+        compose.onNodeWithTag("home_membership").performClick()
+        compose.onNodeWithTag("packages_tab_catalog").performClick()
         compose.onNodeWithTag("packages_tab_catalog").assertIsSelected()
         compose.onNodeWithTag("packages_back").performClick()
         compose.onNodeWithTag("member_screen_home").assertExists()

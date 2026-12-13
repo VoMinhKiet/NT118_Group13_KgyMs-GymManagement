@@ -213,7 +213,12 @@ class PaymentRepository(
                 if (payment.membershipId.isNotBlank()) put("memberships/${payment.membershipId}/status", MembershipStatus.CANCELLED)
             }
         )
-        activityLogRepository.log(ActivityLogAction.PAYMENT, "huỷ hoá đơn $paymentId")
+        val packageName = runCatching {
+            val membership = service.getMembership(payment.membershipId)
+            packageService.observePackages().first().firstOrNull { it.id == membership?.packageId }?.name
+        }.getOrNull()
+        activityLogRepository.log(ActivityLogAction.PAYMENT,
+            "huỷ hoá đơn $paymentId" + (packageName?.let { " cho gói \"$it\"" } ?: ""))
     }
 
     /** Các đường dẫn cần ghi khi một hoá đơn được thanh toán: hoá đơn, kích hoạt gói, thông báo. */

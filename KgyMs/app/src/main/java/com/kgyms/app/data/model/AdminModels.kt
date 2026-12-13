@@ -17,8 +17,11 @@ object ActivityLogAction {
     const val WORKOUT = "workout"
     const val NOTIFICATION = "notification"
     const val STAFF = "staff"
+    /** Lịch PT, giáo án và tiến độ do PT ghi. */
+    const val BOOKING = "booking"
+    const val COMPLAINT = "complaint"
 
-    val all = listOf(ACCOUNT, ASSET, MEMBERSHIP, PACKAGE, PAYMENT, CHECK_IN, WORKOUT, NOTIFICATION, STAFF)
+    val all = listOf(ACCOUNT, ASSET, MEMBERSHIP, PACKAGE, PAYMENT, CHECK_IN, WORKOUT, NOTIFICATION, STAFF, BOOKING, COMPLAINT)
 }
 
 /** Một dòng nhật ký — node activityLogs/{logId} trên Firebase Realtime Database. */

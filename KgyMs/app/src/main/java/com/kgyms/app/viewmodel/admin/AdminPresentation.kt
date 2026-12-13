@@ -39,23 +39,6 @@ object AdminFormat {
         }
     }
 
-    /** Nhãn 7 ngày gần nhất kết thúc hôm nay, vd T2..CN. */
-    fun lastSevenDayLabels(): List<String> {
-        val calendar = java.util.Calendar.getInstance()
-        return (6 downTo 0).map { back ->
-            val c = (calendar.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_YEAR, -back) }
-            when (c.get(java.util.Calendar.DAY_OF_WEEK)) {
-                java.util.Calendar.MONDAY -> "T2"
-                java.util.Calendar.TUESDAY -> "T3"
-                java.util.Calendar.WEDNESDAY -> "T4"
-                java.util.Calendar.THURSDAY -> "T5"
-                java.util.Calendar.FRIDAY -> "T6"
-                java.util.Calendar.SATURDAY -> "T7"
-                else -> "CN"
-            }
-        }
-    }
-
     private fun trim(value: Double): String =
         String.format(Locale.ROOT, "%.1f", value).removeSuffix(".0")
 }

@@ -1,5 +1,7 @@
 package com.kgyms.app.viewmodel.admin
 
+import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.Dispatchers
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kgyms.app.data.model.StaffCandidate
@@ -28,7 +30,9 @@ data class StaffRowUi(
     val title: String,
     /** "Strength Coach • Ca 14:00–22:00" */
     val subtitle: String,
-    val tone: AdminTone
+    val tone: AdminTone,
+    /** Link ảnh đại diện; rỗng thì hiện chữ cái đầu. */
+    val avatarUrl: String = ""
 )
 
 data class StaffDetailUi(
@@ -40,10 +44,11 @@ data class StaffDetailUi(
     val statusTone: AdminTone,
     val isActive: Boolean,
     val fields: List<DetailFieldUi>,
-    val bio: String
+    val bio: String,
+    val avatarUrl: String = ""
 )
 
-data class CandidateUi(val uid: String, val name: String, val email: String)
+data class CandidateUi(val uid: String, val name: String, val email: String, val avatarUrl: String = "")
 
 /** Bước 1 của "Thêm nhân sự": chọn user. */
 data class StaffPickerUi(val query: String = "")
@@ -114,7 +119,7 @@ class StaffViewModel(
     private var assignedPackages: Map<String, List<String>> = emptyMap()
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) { // tính toán ở luồng nền, không chặn giao diện
             combine(
                 repository.observeStaff(),
                 repository.observeUsers().onStart { emit(emptyList()) }.catch { emit(emptyList()) },
@@ -132,12 +137,24 @@ class StaffViewModel(
 
     fun onMessageShown() = _state.update { it.copy(message = null) }
 
+    /* ---------- Ảnh đại diện ---------- */
+
+    private val avatarLoader = AdminAvatarLoader(repository::downloadAvatar)
+
+    /** Ảnh mới nhất của tài khoản (users/{uid}/avatarUrl), không có thì dùng bản lưu trong hồ sơ nhân sự. */
+    private fun avatarOf(s: StaffMember): String = users[s.uid]?.avatarUrl?.ifBlank { null } ?: s.avatarUrl
+
+    fun cachedAvatar(url: String, maxSide: Int = 256): ImageBitmap? = avatarLoader.cached(url, maxSide)
+
+    suspend fun loadAvatar(url: String, maxSide: Int = 256): ImageBitmap? = avatarLoader.load(url, maxSide)
+
     fun onFilterSelected(filter: String) = _state.update { it.copy(filter = filter).recompute() }
 
     fun detail(uid: String): StaffDetailUi? = staff.firstOrNull { it.uid == uid }?.let { s ->
         val contact = users[uid]
         val packages = assignedPackages[uid].orEmpty()
         StaffDetailUi(
+            avatarUrl = avatarOf(s),
             uid = uid,
             positionLabel = StaffLabels.position(s.position).uppercase(),
             name = s.fullName,
@@ -283,8 +300,11 @@ class StaffViewModel(
         viewModelScope.launch {
             val result = runSafely { repository.setStatus(s, status) }
             _state.update {
+                val released = result.getOrNull() ?: 0
                 it.copy(message = result.exceptionOrNull()?.toUserMessage()
-                    ?: if (confirm.toActive) "${s.fullName} đã làm việc lại" else "Đã cho ${s.fullName} nghỉ việc")
+                    ?: if (confirm.toActive) "${s.fullName} đã làm việc lại"
+                    else "Đã cho ${s.fullName} nghỉ việc" +
+                        if (released > 0) ". $released gói hội viên đang chờ gán PT mới (xem Hội viên → Chờ gán PT)." else "")
             }
         }
     }
@@ -310,6 +330,7 @@ class StaffViewModel(
             ),
             rows = visible.map { s ->
                 StaffRowUi(
+                    avatarUrl = avatarOf(s),
                     uid = s.uid,
                     title = "${s.fullName} • ${StaffLabels.position(s.position)}",
                     subtitle = listOf(
@@ -332,7 +353,7 @@ class StaffViewModel(
                         it.email.contains(keyword, ignoreCase = true) || it.phone.contains(keyword)
                 }
                 .sortedBy { it.fullName.lowercase() }
-                .map { CandidateUi(it.uid, it.fullName.ifBlank { "(Chưa có tên)" }, listOf(it.email, it.phone).filter { c -> c.isNotBlank() }.joinToString(" • ")) }
+                .map { CandidateUi(it.uid, it.fullName.ifBlank { "(Chưa có tên)" }, listOf(it.email, it.phone).filter { c -> c.isNotBlank() }.joinToString(" • "), it.avatarUrl) }
         )
     }
 

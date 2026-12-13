@@ -30,7 +30,9 @@ internal fun filterCatalogExercises(items: List<ExerciseUiModel>, query: String,
     fun String.normalized() = java.text.Normalizer.normalize(this, java.text.Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"), "").replace('đ','d').replace('Đ','D').lowercase(java.util.Locale.ROOT)
     val words = query.normalized().trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    // Bài admin ẩn không hiện trong thư viện và ô chọn bài (kế hoạch cũ vẫn đọc được qua id).
     return items.filter { e ->
+        if (e.hiddenFromLibrary) return@filter false
         val text = "${e.title.vi} ${e.title.en} ${e.muscleGroup.vi} ${e.muscleGroup.en}".normalized()
         words.all { it in text } && (level.isEmpty() || e.level.name == level) &&
             (muscle.isEmpty() || e.muscleGroup.en == muscle) && (category.isEmpty() || e.category.name == category)

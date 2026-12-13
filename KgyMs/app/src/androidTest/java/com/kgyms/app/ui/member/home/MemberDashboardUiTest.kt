@@ -23,7 +23,6 @@ import com.kgyms.app.ui.member.DashboardDarkPalette
 import com.kgyms.app.ui.member.DashboardLightPalette
 import com.kgyms.app.ui.member.MemberApp
 import com.kgyms.app.ui.member.MemberDashboardAppearance
-import com.kgyms.app.ui.member.PreserveMemberServiceAppearance
 import com.kgyms.app.ui.member.memberDesignColors
 import com.kgyms.app.ui.member.nutrition.NutritionAppearance
 import com.kgyms.app.ui.member.profile.DarkProfilePalette
@@ -67,7 +66,7 @@ class MemberDashboardUiTest {
             "home_action_workouts" to MemberHomeAction.Workouts,
             "home_action_nutrition" to MemberHomeAction.Nutrition,
             "home_action_progress" to MemberHomeAction.Progress,
-            "home_action_pt" to MemberHomeAction.AssignedWorkout,
+            "home_action_pt" to MemberHomeAction.Booking,
             "home_workouts_all" to MemberHomeAction.WorkoutLibrary,
             "home_meals_all" to MemberHomeAction.Nutrition,
             "home_membership" to MemberHomeAction.Membership(false),
@@ -175,12 +174,12 @@ class MemberDashboardUiTest {
         compose.setContent {
             MemberDashboardAppearance(dark) {
                 NutritionAppearance { previousNutrition = LocalProfilePalette.current }
-                PreserveMemberServiceAppearance { previousService = LocalProfilePalette.current }
+                run { previousService = LocalProfilePalette.current }
             }
             MemberShellAppearance(dark, "vi") {
                 member = LocalProfilePalette.current
                 NutritionAppearance { nutrition = LocalProfilePalette.current }
-                PreserveMemberServiceAppearance { service = LocalProfilePalette.current }
+                run { service = LocalProfilePalette.current }
             }
         }
         for (mode in listOf(false, true)) {

@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.admin.screens
 
+import com.kgyms.app.ui.admin.components.rememberPressScale
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.horizontalScroll
@@ -100,7 +102,8 @@ fun AssetScreen(
         when {
             state.isLoading -> AdminLoading()
             state.errorMessage != null -> AdminMessage(state.errorMessage.orEmpty(), AdminTone.Critical)
-            state.groups.isEmpty() -> AdminMessage("Chưa có tài sản nào. Bấm \"Thêm tài sản\" để tạo mới.")
+            state.groups.isEmpty() -> AdminMessage("Chưa có tài sản nào", hint = "Thêm máy móc, dụng cụ để theo dõi số lượng và bảo trì.",
+                icon = AdminIcons.Dumbbell, actionText = "Thêm tài sản", onAction = viewModel::openAddForm)
             else -> state.groups.forEach { group ->
                 AdminSection(group.title)
                 group.rows.forEach { row ->
@@ -211,13 +214,15 @@ private fun TicketSheet(
             AdminLabel("Chọn 1 loại máy")
             state.ticketChoices.forEach { choice ->
                 val selected = choice.id == form.selectedId
+                val (press, flex) = rememberPressScale()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(flex)
                         .clip(AdminRowShape)
                         .background(AdminColors.Surface)
                         .border(1.dp, if (selected) AdminColors.Primary else AdminColors.Border, AdminRowShape)
-                        .clickable { onChange(form.copy(selectedId = choice.id)) }
+                        .clickable(press, LocalIndication.current) { onChange(form.copy(selectedId = choice.id)) }
                         .testTag("ticket_asset_${choice.id}")
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically

@@ -21,7 +21,6 @@ data class MemberNotificationUiState(
     val isLive: Boolean = false,
     val notifications: List<HomeNotification> = emptyList()
 ) {
-    val hasUnread: Boolean get() = notifications.any { !it.isRead }
 }
 
 class MemberNotificationViewModel(

@@ -2,7 +2,10 @@ package com.kgyms.app.data.repository
 
 import com.google.firebase.auth.FirebaseAuth
 import com.kgyms.app.data.firebase.ComplaintService
+import com.kgyms.app.data.model.ActivityLogAction
 import com.kgyms.app.data.model.Complaint
+import com.kgyms.app.data.model.ComplaintCategory
+import com.kgyms.app.data.model.ComplaintStatus
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -14,7 +17,8 @@ import kotlinx.coroutines.flow.map
 data class ComplaintWithSender(val complaint: Complaint, val senderName: String)
 
 class ComplaintRepository(
-    private val service: ComplaintService = ComplaintService()
+    private val service: ComplaintService = ComplaintService(),
+    private val activityLogRepository: ActivityLogRepository = ActivityLogRepository(),
 ) {
     val currentUid: String? get() = FirebaseAuth.getInstance().currentUser?.uid
 
@@ -36,9 +40,17 @@ class ComplaintRepository(
                 createdAt = SimpleDateFormat(TIME_PATTERN, Locale.ROOT).format(Date())
             )
         )
+        activityLogRepository.log(ActivityLogAction.COMPLAINT, "gửi khiếu nại \"$title\" (${ComplaintCategory.label(category)})")
     }
 
-    suspend fun respond(id: String, response: String, status: String) = service.respond(id, response, status)
+    /** @param label mô tả khiếu nại cho nhật ký, vd `KN-12 "Máy chạy hỏng" của Nguyễn Văn A`. */
+    suspend fun respond(id: String, response: String, status: String, label: String = "") {
+        service.respond(id, response, status)
+        activityLogRepository.log(
+            ActivityLogAction.COMPLAINT,
+            "phản hồi khiếu nại ${label.ifBlank { id }}, chuyển sang \"${ComplaintStatus.label(status)}\""
+        )
+    }
 
     private fun List<Complaint>.newestFirst(): List<Complaint> {
         val format = SimpleDateFormat(TIME_PATTERN, Locale.ROOT)

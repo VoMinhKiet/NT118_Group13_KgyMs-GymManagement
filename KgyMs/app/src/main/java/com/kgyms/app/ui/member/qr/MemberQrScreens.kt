@@ -1,5 +1,7 @@
 package com.kgyms.app.ui.member.qr
 
+import com.kgyms.app.ui.components.ScreenMotion
+import androidx.compose.animation.AnimatedContent
 import com.kgyms.app.ui.member.MemberButton as Button
 import android.Manifest
 import android.content.ClipData
@@ -16,8 +18,10 @@ import com.kgyms.app.ui.member.FitnessTone
 import com.kgyms.app.ui.member.LocalMemberDesign
 import com.kgyms.app.ui.member.MemberCardShape
 import com.kgyms.app.ui.member.memberDesign
-import com.kgyms.app.ui.member.PreserveMemberServiceAppearance
 import com.kgyms.app.ui.member.memberAccentBrush
+import com.kgyms.app.ui.member.memberPtBrush
+import com.kgyms.app.ui.member.memberPtColor
+import com.kgyms.app.ui.member.LocalMemberDesign
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.graphics.Brush
 import com.kgyms.app.R
@@ -68,6 +72,8 @@ import com.kgyms.app.viewmodel.qr.QrPaymentDetailUi
 import com.kgyms.app.viewmodel.qr.QrPaymentMessage
 import com.kgyms.app.viewmodel.qr.QrPaymentUiState
 import com.kgyms.app.viewmodel.qr.QrPaymentViewModel
+import com.kgyms.app.ui.member.MemberOutlinedButton as OutlinedButton
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 private enum class QrPage { Hub, CheckIn, Payment }
 
@@ -105,7 +111,10 @@ internal fun MemberQrScreen(
     // Đăng ký trước nên các BackHandler sâu hơn (màn VietQR) được ưu tiên.
     BackHandler(enabled = page != QrPage.Hub) { pageName = QrPage.Hub.name }
 
-    when (page) {
+    AnimatedContent(page, transitionSpec = {
+        ScreenMotion.forward(targetState != QrPage.Hub)
+    }, label = "qr-page") { shown ->
+    when (shown) {
         QrPage.Hub -> QrHub(
             onCheckIn = { pageName = QrPage.CheckIn.name },
             onPayment = { preselect = null; pageName = QrPage.Payment.name },
@@ -116,7 +125,7 @@ internal fun MemberQrScreen(
             onBuyDayPass = { preselect = SpecialPackages.DAY_PASS; pageName = QrPage.Payment.name },
             onViewPackages = { preselect = null; pageName = QrPage.Payment.name }
         )
-        QrPage.Payment -> PreserveMemberServiceAppearance {
+        QrPage.Payment -> run {
             QrPaymentScreen(
                 preselectPackageId = preselect,
                 onPreselectHandled = { preselect = null },
@@ -125,6 +134,7 @@ internal fun MemberQrScreen(
                 onBack = { pageName = QrPage.Hub.name }
             )
         }
+    }
     }
 }
 
@@ -173,7 +183,7 @@ private fun QrCard(
 @Composable
 private fun QrPrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, loading: Boolean = false) {
     val p = LocalProfilePalette.current
-    val dark = p === DashboardDarkPalette
+    val dark = !isMemberLightTheme()
     val design = LocalMemberDesign.current
     val buttonContent = design?.onPrimary ?: if (dark) MaterialTheme.colorScheme.onPrimary else Color.White
     Button(
@@ -469,7 +479,7 @@ private fun QrPaymentScreen(
             onRequestCancel = viewModel::requestCancel,
             onDismissCancel = viewModel::dismissCancel,
             onConfirmCancel = viewModel::confirmCancel,
-            onConfirmPayment = viewModel::confirmPayment,
+            onCheckPayment = viewModel::checkPayment,
             onClose = viewModel::closePayment
         )
     } else {
@@ -543,13 +553,14 @@ private fun PackageList(
 @Composable
 private fun packageColor(isPt: Boolean): Color = when {
     !isPt -> LocalProfilePalette.current.accent
+    memberPtColor() != null -> memberPtColor()!!
     isMemberLightTheme() -> Color(0xFF6A45C2)
     else -> Color(0xFF5CC8DA)
 }
 
 @Composable
 private fun packageHeaderBrush(isPt: Boolean): Brush = if (!isPt) memberAccentBrush()
-    else Brush.horizontalGradient(
+    else memberPtBrush() ?: Brush.horizontalGradient(
         if (isMemberLightTheme()) listOf(Color(0xFF4A2E9E), Color(0xFF8464D0))
         else listOf(Color(0xFF1C6672), Color(0xFF123F4A))
     )
@@ -664,7 +675,7 @@ private fun PaymentDetail(
     onRequestCancel: () -> Unit,
     onDismissCancel: () -> Unit,
     onConfirmCancel: () -> Unit,
-    onConfirmPayment: () -> Unit,
+    onCheckPayment: () -> Unit,
     onClose: () -> Unit
 ) {
     val p = LocalProfilePalette.current
@@ -695,67 +706,41 @@ private fun PaymentDetail(
                     color = p.muted)
             }
             else -> {
-                val paid = detail.isPaid
-                val success = successColor()
-                // Báo thành công đặt trên cùng để thấy ngay, không phải cuộn.
-                if (paid) {
-                    QrCard(Modifier.testTag("qr_payment_paid"), border = success) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            CheckBadge(40.dp)
-                            Column(Modifier.weight(1f)) {
-                                Text(tr("Đã thanh toán thành công", "Payment successful"), style = MaterialTheme.typography.titleMedium,
-                                    color = success, fontWeight = FontWeight.Bold)
-                                Text(tr("KgyMs đã nhận ${detail.amountLabel}. Bấm xác nhận để xem vé của bạn.",
-                                    "KgyMs received ${detail.amountLabel}. Confirm to see your ticket."),
-                                    color = p.muted, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-                }
-
+                // Hoá đơn đã trả tự chuyển sang vé (nhánh showTicket), nên ở đây chỉ còn hoá đơn đang chờ.
                 Surface(shape = RoundedCornerShape(24.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Image(painterResource(R.drawable.notification_large_icon), null, Modifier.size(56.dp))
                         Text(detail.amountLabel, color = Color.Black, style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold)
-                        Box(contentAlignment = Alignment.Center) {
-                            if (detail.qrPayload.isNotBlank()) {
-                                // Đã trả thì làm mờ hẳn mã để không ai quét chuyển lần nữa.
-                                QrCodeImage(detail.qrPayload, tr("Mã VietQR", "VietQR code"),
-                                    Modifier.fillMaxWidth().aspectRatio(1f).alpha(if (paid) 0.08f else 1f).testTag("qr_payment_code"))
-                            }
-                            if (paid) CheckBadge(112.dp)
+                        if (detail.qrPayload.isNotBlank()) {
+                            QrCodeImage(detail.qrPayload, tr("Mã VietQR", "VietQR code"),
+                                Modifier.fillMaxWidth().aspectRatio(1f).testTag("qr_payment_code"))
                         }
                         Text(detail.accountName, color = Color.Black, fontWeight = FontWeight.SemiBold)
                         Text("${detail.bankName} • ${detail.accountNo}", color = Color.DarkGray)
                     }
                 }
 
-                if (!paid) {
-                    WaitingCard(detail)
-                    Text(tr("Quét bằng app ngân hàng hoặc MoMo. Giữ nguyên số tiền và nội dung chuyển khoản.",
-                        "Scan with any banking app or MoMo. Keep the amount and transfer note unchanged."),
-                        color = p.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                    QrCard {
-                        CopyRow(tr("Số tiền", "Amount"), detail.amountLabel, null, copy)
-                        CopyRow(tr("Ngân hàng", "Bank"), detail.bankName, null, copy)
-                        CopyRow(tr("Số tài khoản", "Account no."), detail.accountNo, detail.accountNo, copy)
-                        CopyRow(tr("Chủ tài khoản", "Account name"), detail.accountName, null, copy)
-                        CopyRow(tr("Nội dung", "Transfer note"), detail.transferContent, detail.transferContent, copy)
-                    }
+                WaitingCard(detail)
+                Text(tr("Quét bằng app ngân hàng hoặc MoMo. Giữ nguyên số tiền và nội dung chuyển khoản.",
+                    "Scan with any banking app or MoMo. Keep the amount and transfer note unchanged."),
+                    color = p.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                QrCard {
+                    CopyRow(tr("Số tiền", "Amount"), detail.amountLabel, null, copy)
+                    CopyRow(tr("Ngân hàng", "Bank"), detail.bankName, null, copy)
+                    CopyRow(tr("Số tài khoản", "Account no."), detail.accountNo, detail.accountNo, copy)
+                    CopyRow(tr("Chủ tài khoản", "Account name"), detail.accountName, null, copy)
+                    CopyRow(tr("Nội dung", "Transfer note"), detail.transferContent, detail.transferContent, copy)
                 }
 
-                QrPrimaryButton(tr("Xác nhận thanh toán", "Confirm payment"), onConfirmPayment,
-                    Modifier.testTag("qr_payment_confirm_paid"))
-
-                if (!paid) {
-                    OutlinedButton(
-                        onClick = onRequestCancel, enabled = !isCancelling,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = p.danger),
-                        border = BorderStroke(1.dp, p.danger),
-                        modifier = Modifier.fillMaxWidth().testTag("qr_payment_cancel")
-                    ) { Text(tr("Huỷ hoá đơn", "Cancel invoice")) }
+                OutlinedButton(onClick = onCheckPayment, modifier = Modifier.fillMaxWidth().testTag("qr_payment_check")) {
+                    Text(tr("Tôi đã chuyển khoản, kiểm tra lại", "I've paid, check again"))
                 }
+                TextButton(
+                    onClick = onRequestCancel, enabled = !isCancelling,
+                    colors = ButtonDefaults.textButtonColors(contentColor = p.danger),
+                    modifier = Modifier.fillMaxWidth().testTag("qr_payment_cancel")
+                ) { Text(tr("Huỷ hoá đơn", "Cancel invoice")) }
             }
         }
     }
@@ -778,7 +763,7 @@ private fun PaymentDetail(
 
 @Composable
 private fun successColor(): Color = when {
-    LocalProfilePalette.current === DashboardDarkPalette -> MemberDarkSuccess
+    !isMemberLightTheme() && LocalMemberDesign.current == null -> MemberDarkSuccess
     isMemberLightTheme() -> Color(0xFF1B7F4B)
     else -> Color(0xFF4CD28A)
 }
@@ -787,7 +772,7 @@ private fun successColor(): Color = when {
 private fun CheckBadge(size: Dp) {
     val color = successColor()
     val palette = LocalProfilePalette.current
-    val mark = if (palette === DashboardDarkPalette) palette.background else Color.White
+    val mark = if (!isMemberLightTheme()) palette.background else Color.White
     Canvas(Modifier.size(size)) {
         val s = this.size.minDimension
         drawCircle(color)
@@ -823,8 +808,8 @@ private fun WaitingCard(detail: QrPaymentDetailUi) {
             Text(tr("Vui lòng chuyển khoản trước ${detail.expiresAtLabel}.", "Please transfer before ${detail.expiresAtLabel}."),
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("qr_payment_expires"))
         }
-        Text(tr("Khi KgyMs nhận được tiền, màn này sẽ báo thành công. Sau đó bạn bấm \"Xác nhận thanh toán\".",
-            "Once KgyMs receives the money, this screen shows success. Then tap \"Confirm payment\"."),
+        Text(tr("Khi KgyMs nhận được tiền, màn này tự chuyển sang vé của bạn. Không cần bấm gì thêm.",
+            "Once KgyMs receives the money, this screen turns into your ticket automatically."),
             color = p.muted, style = MaterialTheme.typography.bodySmall)
     }
 }

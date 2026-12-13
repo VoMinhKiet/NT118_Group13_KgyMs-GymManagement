@@ -15,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -32,6 +31,7 @@ import com.kgyms.app.ui.components.KgyMsButton
 import com.kgyms.app.ui.components.KgyMsTextField
 import com.kgyms.app.viewmodel.auth.ForgotPasswordState
 import com.kgyms.app.viewmodel.auth.ForgotPasswordViewModel
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 @Composable
 fun ForgotPasswordScreen(

@@ -53,15 +53,6 @@ internal fun fitnessColors(): FitnessColors = LocalFitnessColors.current
 internal fun fitnessGridColumns(): Int =
     if (LocalConfiguration.current.screenWidthDp >= 360 && LocalDensity.current.fontScale <= 1.25f) 2 else 1
 
-/** Nutrition keeps its semantic food and macro colors within the Member theme. */
-@Composable
-internal fun MemberFitnessAppearance(content: @Composable () -> Unit) {
-    val dark = LocalMemberPreferences.current?.dark ?: (LocalProfilePalette.current.background.luminance() < .5f)
-    MemberDashboardAppearance(dark) {
-        CompositionLocalProvider(LocalFitnessColors provides if (dark) darkFitness else lightFitness, content = content)
-    }
-}
-
 internal val MemberDarkSuccess = Color(0xFF41D9A2)
 private val memberDarkElevated = Color(0xFF2C2C2C)
 
@@ -135,28 +126,6 @@ internal fun memberElevatedSurface(default: Color): Color =
     LocalMemberDesign.current?.neutralElevated
         ?: if (LocalProfilePalette.current === DashboardDarkPalette) memberDarkElevated else default
 
-/** Keep the existing appearance of service screens hosted inside the Member shell. */
-@Composable
-internal fun PreserveMemberServiceAppearance(content: @Composable () -> Unit) {
-    val inheritedPalette = LocalProfilePalette.current
-    val inMemberDesign = LocalMemberDesign.current != null
-    val useServicePalette = inheritedPalette === DashboardDarkPalette || inMemberDesign
-    if (useServicePalette) {
-        val dark = inheritedPalette.background.luminance() < .5f
-        val palette = if (dark) serviceDarkPalette else DashboardLightPalette
-        val scheme = remember(dark) { lavenderMemberColorScheme(dark) }
-        CompositionLocalProvider(
-            LocalMemberDesign provides null,
-            LocalProfilePalette provides palette,
-            LocalContentColor provides palette.text,
-        ) {
-            MaterialTheme(colorScheme = scheme, content = content)
-        }
-    } else {
-        content()
-    }
-}
-
 @Composable
 /** Previous Member presentation for shared consumers and screens outside the Member design scope. */
 internal fun MemberDashboardAppearance(
@@ -167,7 +136,7 @@ internal fun MemberDashboardAppearance(
     val colors = remember(dark) { memberColorScheme(dark) }
     CompositionLocalProvider(LocalMemberDesign provides null, LocalMemberVisualTheme provides true,
         LocalProfilePalette provides p, LocalContentColor provides p.text) {
-        MaterialTheme(colorScheme = colors, content = content)
+        MaterialTheme(colorScheme = colors) { MemberPressEffect(content) }
     }
 }
 

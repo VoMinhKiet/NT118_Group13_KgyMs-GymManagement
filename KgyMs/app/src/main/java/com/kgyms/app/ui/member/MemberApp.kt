@@ -1,6 +1,15 @@
 package com.kgyms.app.ui.member
 
 import androidx.compose.runtime.collectAsState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import com.kgyms.app.ui.components.ScreenMotion
+import com.kgyms.app.ui.member.bot.BobChatButton
+import com.kgyms.app.ui.member.bot.BobOrange
 import androidx.compose.runtime.LaunchedEffect
 import com.kgyms.app.viewmodel.push.PaymentDeepLink
 import androidx.activity.compose.BackHandler
@@ -65,6 +74,13 @@ import com.kgyms.app.ui.member.progress.LocalWorkoutHistory
 import com.kgyms.app.ui.member.progress.rememberWorkoutHistoryState
 
 private enum class MemberTab { Home, Plan, QR, Nutrition, Profile }
+
+/** Độ sâu màn con của Trang chủ, để biết chuyển màn là "mở" hay "quay lại". */
+private fun homeDepth(key: String): Int = when {
+    key == "dashboard" -> 0
+    key == "packages:trainer" -> 2
+    else -> 1
+}
 
 @Composable
 private fun MemberTab.title(): String = when (this) {
@@ -197,17 +213,17 @@ private fun MemberShell(
         when {
             selected == MemberTab.Nutrition -> closeNutrition()
             selected == MemberTab.Plan && planSection == MemberPlanSection.Progress.name -> closeProgress()
-            selected == MemberTab.Plan && planSection == MemberPlanSection.Workout.name -> {
-                workoutEntry = "plan"
-                workoutRequest++
-                planSection = MemberPlanSection.Overview.name
-            }
             else -> select(MemberTab.Home)
         }
     }
     val bar: @Composable () -> Unit = {
         MemberBottomBar(selected) { tab ->
             if (tab == MemberTab.Home) homeDiscovery = emptyList()
+            // Rời tab Kế hoạch khi đang ở Tiến độ thì lần sau vào lại phải thấy Kế hoạch, không phải Tiến độ.
+            if (selected == MemberTab.Plan && tab != MemberTab.Plan) {
+                planSection = MemberPlanSection.Overview.name
+                progressFromHome = false
+            }
             if (tab == MemberTab.Nutrition && selected != tab) {
                 nutritionReturn = if (selected == MemberTab.Plan) MemberTab.Plan.name else MemberTab.Home.name
             }
@@ -232,42 +248,56 @@ private fun MemberShell(
             }
         },
         floatingActionButton = {
-            if (showBob) {
-                val colors = MaterialTheme.colorScheme
-                FloatingActionButton(
+            // Bob chỉ hiện ở Trang chủ, để không che nút ở màn quét QR, thanh toán, đặt lịch hay lúc đang tập.
+            AnimatedVisibility(
+                visible = showBob,
+                enter = fadeIn() + scaleIn(initialScale = 0.8f),
+                exit = fadeOut() + scaleOut(targetScale = 0.8f),
+            ) {
+                BobChatButton(
+                    label = tr("Hỏi Bob", "Ask Bob"),
+                    description = tr("Mở trò chuyện với Bob", "Chat with Bob"),
+                    container = BobOrange,
+                    content = Color.White,
                     onClick = { bobChatOpen = true },
                     modifier = Modifier.testTag("bob_chat_bubble"),
-                    containerColor = colors.secondary,
-                    contentColor = colors.onSecondary,
-                    shape = RoundedCornerShape(18.dp),
-                ) {
-                    Icon(bobChatIcon(), contentDescription = tr("Mở chat với Bob AI", "Chat with Bob AI"),
-                        modifier = Modifier.size(27.dp))
-                }
+                )
             }
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            stateHolder.SaveableStateProvider(selected.name) {
-                if (selected == MemberTab.Home) {
-                    if (homeInbox) {
+            AnimatedContent(selected, transitionSpec = { ScreenMotion.fade() }, label = "member-tab") { tab ->
+            stateHolder.SaveableStateProvider(tab.name) {
+                if (tab == MemberTab.Home) {
+                    // Màn con của Trang chủ: trượt vào khi mở, trượt ra khi quay lại.
+                    val homeKey = when {
+                        homeInbox -> "inbox"
+                        homeBooking && homePackages == null -> "booking"
+                        homePackages != null -> "packages:$homePackages"
+                        else -> "dashboard"
+                    }
+                    AnimatedContent(homeKey, transitionSpec = {
+                        ScreenMotion.forward(homeDepth(targetState) > homeDepth(initialState))
+                    }, label = "member-home") { screen ->
+                    if (screen == "inbox") {
                         val preferences = checkNotNull(LocalMemberPreferences.current)
                         val uid = LocalMemberAccount.current?.uid
                         MemberShellAppearance(preferences.dark, preferences.language) {
                             NotificationSettingsScreen({ homeInbox = false }, uid) { ProfileNotificationInbox(uid) }
                         }
-                    } else if (homeBooking && homePackages == null) {
+                    } else if (screen == "booking") {
                         val preferences = checkNotNull(LocalMemberPreferences.current)
                         MemberShellAppearance(preferences.dark, preferences.language) {
-                            PreserveMemberServiceAppearance {
+                            run {
                                 PtBookingScreen(onBack = { homeBooking = false }, onViewPackages = { homePackages = "trainer" })
                             }
                         }
-                    } else if (homePackages != null) {
-                        PreserveMemberServiceAppearance {
+                    } else if (screen.startsWith("packages:")) {
+                        val packages = screen.removePrefix("packages:")
+                        run {
                             MemberMembershipRoute(model, membershipState(model), { homePackages = null },
-                                onCheckout, openCatalog = homePackages != "owned",
-                                openTrainerOnly = homePackages == "trainer")
+                                onCheckout, openCatalog = packages != "owned",
+                                openTrainerOnly = packages == "trainer")
                         }
                     } else if (homeDiscovery.isNotEmpty()) {
                         val entry = homeDiscovery.last()
@@ -309,8 +339,8 @@ private fun MemberShell(
                                     planSetup = false; workoutEntry = "session:${action.sessionId}"; workoutRequest++
                                     planSection = MemberPlanSection.Workout.name; MemberTab.Plan
                                 }
-                                MemberHomeAction.Workouts, MemberHomeAction.AssignedWorkout -> {
-                                    workoutEntry = if (action == MemberHomeAction.AssignedWorkout) "assigned" else "hub"
+                                MemberHomeAction.Workouts -> {
+                                    workoutEntry = "hub"
                                     workoutRequest++
                                     planSection = MemberPlanSection.Workout.name; MemberTab.Plan
                                 }
@@ -322,9 +352,10 @@ private fun MemberShell(
                             })
                         })
                     }
-                } else if (selected == MemberTab.Profile) {
+                    }
+                } else if (tab == MemberTab.Profile) {
                     profileContent(bar)
-                } else if (selected == MemberTab.Plan) {
+                } else if (tab == MemberTab.Plan) {
                     if (planSection == MemberPlanSection.Progress.name) {
                         MemberProgressScreen(
                             uid = LocalMemberAccount.current?.uid,
@@ -355,10 +386,11 @@ private fun MemberShell(
                                 onHome = { select(MemberTab.Home) },
                                 onCreatePersonalPlan = { planSetup = true },
                                 onProgress = { openProgress(false) },
+                                onTrainer = { homePackages = null; homeInbox = false; homeBooking = true; select(MemberTab.Home) },
                                 dataSource = com.kgyms.app.data.reference.ReferenceMemberWorkoutDataSource)
                         }
                     }
-                } else if (selected == MemberTab.QR) {
+                } else if (tab == MemberTab.QR) {
                     MemberQrScreen(onHome = { select(MemberTab.Home) }, openPackageId = qrPackage, onPackageOpened = { qrPackage = null },
                         openTicketId = paidFromPush, onTicketOpened = PaymentDeepLink::consume)
                 } else {
@@ -372,10 +404,11 @@ private fun MemberShell(
                     )
                 }
             }
+            }
         }
     }
     if (showBobSheet) {
-        MemberDashboardAppearance {
+        MemberDesignAppearance {
             ModalBottomSheet(
                 onDismissRequest = { bobChatOpen = false },
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -502,29 +535,5 @@ private fun MemberTab.icon(): ImageVector =
                     curveTo(4f, 12f, 20f, 12f, 20f, 19f); lineTo(20f, 22f)
                 }
             }
-        }
-    }.build()
-
-private fun bobChatIcon(): ImageVector =
-    ImageVector.Builder(
-        name = "BobChatBubble",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).apply {
-        path(fill = null, stroke = SolidColor(Color.White), strokeLineWidth = 2f) {
-            moveTo(20f, 11.5f)
-            curveTo(20f, 15.1f, 16.4f, 18f, 12f, 18f)
-            curveTo(10.8f, 18f, 9.7f, 17.8f, 8.7f, 17.4f)
-            lineTo(4f, 19f)
-            lineTo(5.3f, 15.5f)
-            curveTo(4.5f, 14.4f, 4f, 13f, 4f, 11.5f)
-            curveTo(4f, 7.9f, 7.6f, 5f, 12f, 5f)
-            curveTo(16.4f, 5f, 20f, 7.9f, 20f, 11.5f)
-            close()
-            moveTo(8.5f, 11.5f); lineTo(8.6f, 11.5f)
-            moveTo(11.95f, 11.5f); lineTo(12.05f, 11.5f)
-            moveTo(15.4f, 11.5f); lineTo(15.5f, 11.5f)
         }
     }.build()

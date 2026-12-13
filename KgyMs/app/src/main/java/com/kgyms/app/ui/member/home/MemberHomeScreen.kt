@@ -117,7 +117,7 @@ private fun MemberHomeDashboard(
                     onOpen = { onAction(MemberHomeAction.PersonalSession(it)) },
                     onView = { onAction(MemberHomeAction.PersonalSchedule) })
             }
-            item(key = "actions") { HomeQuickActions(onAction, { onAction(MemberHomeAction.AssignedWorkout) }) }
+            item(key = "actions") { HomeQuickActions(onAction, { onAction(MemberHomeAction.Booking) }) }
             item(key = "services") {
                 HomeMemberServices(account?.uid.takeIf { hasDefaultFirebase }, membership,
                     onBooking = { onAction(MemberHomeAction.Booking) },
@@ -164,7 +164,7 @@ private fun HomeMemberServices(uid: String?, membership: MembershipUiState, onBo
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stacked = maxWidth < 280.dp || largeText
         val booking: @Composable (Modifier) -> Unit = { modifier ->
-            ServiceCard(R.drawable.home_icon_booking, tr("Đặt lịch", "Bookings"), bookingDetail, memberDesign().activity,
+            ServiceCard(R.drawable.home_icon_booking, tr("Đặt lịch PT", "Book a trainer"), bookingDetail, memberDesign().activity,
                 onClick = onBooking, modifier = modifier.testTag("home_booking"))
         }
         val renew: @Composable (Modifier) -> Unit = { modifier ->

@@ -13,6 +13,7 @@ import com.kgyms.app.ui.member.workout.exerciseSuccessInk
 import com.kgyms.app.ui.member.profile.LocalProfilePalette
 import com.kgyms.app.ui.member.profile.profileText as tr
 import kotlinx.coroutines.launch
+import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 @Composable
 internal fun WorkoutHistorySyncNotice(state:WorkoutHistoryState) {

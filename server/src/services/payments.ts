@@ -116,8 +116,14 @@ export async function cancelInvoice(ctx: Ctx, uid: string, paymentId: string): P
   }
 
   const updates: Record<string, unknown> = { [`payments/${paymentId}/status`]: PaymentStatus.CANCELLED };
+  let packageName = '';
   if (payment.membershipId) {
     const membership = await ctx.db.get(`memberships/${payment.membershipId}`);
+    const packageId = (membership as Record<string, unknown> | null)?.packageId;
+    if (typeof packageId === 'string' && packageId) {
+      const pkg = (await ctx.db.get(`packages/${packageId}`)) as Record<string, unknown> | null;
+      if (typeof pkg?.name === 'string') packageName = pkg.name;
+    }
     if (membership && typeof membership === 'object' && (membership as Record<string, unknown>).status === MembershipStatus.PENDING) {
       updates[`memberships/${payment.membershipId}/status`] = MembershipStatus.CANCELLED;
     }
@@ -134,5 +140,5 @@ export async function cancelInvoice(ctx: Ctx, uid: string, paymentId: string): P
   delete updates[`payments/${paymentId}/status`];
   if (Object.keys(updates).length > 0) await ctx.db.update(updates);
 
-  await writeLog(ctx, uid, 'payment', `huỷ hoá đơn ${paymentId}`);
+  await writeLog(ctx, uid, 'payment', `huỷ hoá đơn ${paymentId}${packageName ? ` cho gói "${packageName}"` : ''}`);
 }
