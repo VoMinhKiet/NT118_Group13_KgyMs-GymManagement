@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mergeNutritionIntakeRules } from './build-nutrition-intake-rules.mjs';
+import { mergeNutritionCalendarRules } from './build-nutrition-calendar-rules.mjs';
 
 const project = 'kgyms-72c74';
 const endpoint = 'https://kgyms-72c74-default-rtdb.asia-southeast1.firebasedatabase.app/.settings/rules.json';
@@ -19,35 +20,42 @@ export function readEmulatorLog(file) {
   return bytes.toString(encoding).replace(/^\uFEFF/, '').replaceAll('\r', '');
 }
 
-export function confirmEmulatorReport(log) {
+export function confirmEmulatorReport(log, expected = 4) {
   // Accept both TAP and Node's default reporter from the previously shipped preparation tool.
   const summary = Object.fromEntries([...log.replace(/\u001b\[[0-9;]*m/g, '')
     .matchAll(/^\s*(?:#|ℹ)\s+(tests|pass|fail|cancelled|skipped|todo)\s+(\d+)\s*$/gm)]
     .map(([, key, value]) => [key, Number(value)]));
-  assert.deepEqual(summary, { tests: 4, pass: 4, fail: 0, cancelled: 0, skipped: 0, todo: 0 },
-    'The isolated Emulator must actually run all four tests');
+  assert.deepEqual(summary, { tests: expected, pass: expected, fail: 0, cancelled: 0, skipped: 0, todo: 0 },
+    `The isolated Emulator must actually run all ${expected} tests`);
 }
 
 function reviewedRules(folder) {
   const log = join(folder, 'firebase-emulator.log');
   const report = readFileSync(join(folder, 'report.txt'), 'utf8');
   assert.match(report, /^PASS isolated Database Emulator\s*$/m, 'Missing successful isolated Emulator step');
-  confirmEmulatorReport(readEmulatorLog(log));
+  const receipt = join(folder, 'emulator-validation.json');
+  const validation = existsSync(receipt) ? read(receipt) : {};
+  assert.ok(validation.scope === undefined || validation.scope === 'Calendar', 'Unknown Rules review scope');
+  const calendar = validation.scope === 'Calendar';
+  confirmEmulatorReport(readEmulatorLog(log), calendar ? 8 : 4);
   const baseline = join(folder, 'rules-review', 'rules-baseline.json');
   const candidate = join(folder, 'rules-review', 'nutrition-intake.rules.json');
   const expectedHash = readFileSync(join(folder, 'rules-review', 'baseline.sha256'), 'utf8').trim();
   assert.equal(hash(baseline), expectedHash, 'Reviewed baseline hash changed');
   const reviewed = read(candidate);
-  assert.deepEqual(reviewed, parse(mergeNutritionIntakeRules(readFileSync(baseline, 'utf8'))),
-    'Reviewed candidate differs from the exact two-branch addition');
-  const receipt = join(folder, 'emulator-validation.json');
+  const merge = calendar ? mergeNutritionCalendarRules : mergeNutritionIntakeRules;
+  assert.deepEqual(reviewed, parse(merge(readFileSync(baseline, 'utf8'))),
+    'Reviewed candidate differs from the exact Nutrition Rules addition');
   if (existsSync(receipt)) {
-    const validation = read(receipt);
     assert.equal(validation.rulesSha256, hash(candidate), 'Rules changed since Emulator run');
     assert.equal(validation.baselineSha256, hash(baseline), 'Baseline changed since Emulator run');
     assert.equal(validation.emulatorLogSha256, hash(log), 'Emulator log changed since validation');
     const suite = fileURLToPath(new URL('../test/nutrition-intake-rules.test.mjs', import.meta.url));
     assert.equal(validation.suiteSha256, hash(suite), 'Current Rules test suite differs from the reviewed run');
+    if (calendar) {
+      const calendarSuite = fileURLToPath(new URL('../test/nutrition-calendar-rules.test.mjs', import.meta.url));
+      assert.equal(validation.calendarSuiteSha256, hash(calendarSuite), 'Calendar Rules test suite differs from the reviewed run');
+    }
   }
   return { before: read(baseline), after: reviewed };
 }
@@ -103,8 +111,8 @@ async function transport() {
 
 async function main() {
   const [mode, input, output] = process.argv.slice(2);
-  if (mode === 'ValidateLog' && input && !output) {
-    confirmEmulatorReport(readEmulatorLog(input));
+  if (mode === 'ValidateLog' && input && (!output || output === 'Calendar')) {
+    confirmEmulatorReport(readEmulatorLog(input), output === 'Calendar' ? 8 : 4);
     return;
   }
   if (mode === 'ValidateReview' && input && !output) {
@@ -117,9 +125,11 @@ async function main() {
     ? { before: read(join(folder, 'proposed.json')), after: read(join(folder, 'live-before.json')) }
     : reviewedRules(folder);
   if (mode === 'Rollback') {
-    assert.deepEqual(pair.before, parse(mergeNutritionIntakeRules(JSON.stringify(pair.after))),
-      'Rollback files do not describe the M4 release');
-    assert.deepEqual(read(join(folder, 'live-after.json')), pair.before, 'Rollback requires a verified M4 publication');
+    const merge = pair.before.rules.memberNutritionCalendar && !pair.after.rules.memberNutritionCalendar
+      ? mergeNutritionCalendarRules : mergeNutritionIntakeRules;
+    assert.deepEqual(pair.before, parse(merge(JSON.stringify(pair.after))),
+      'Rollback files do not describe the verified additive Nutrition release');
+    assert.deepEqual(read(join(folder, 'live-after.json')), pair.before, 'Rollback requires a verified publication');
   }
   mkdirSync(out);
   const record = (name, value) => save(out, name, value);
@@ -144,7 +154,7 @@ async function main() {
     const live = await get();
     record('live-after.json', live.rules);
     assert.deepEqual(live.rules, pair.after, 'Live Rules differ from the reviewed candidate');
-    console.log('PASS read-only verification of the deployed M4 Rules.');
+    console.log('PASS read-only verification of the deployed Nutrition Rules.');
     return;
   }
   const syntaxCheck = async (rules, etag) => {

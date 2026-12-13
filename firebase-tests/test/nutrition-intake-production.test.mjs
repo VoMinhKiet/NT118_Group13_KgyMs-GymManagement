@@ -19,6 +19,13 @@ test('release evidence rejects skipped or incomplete isolated tests', () => {
   assert.throws(() => confirmEmulatorReport('PASS isolated Database Emulator'));
 });
 
+test('calendar release requires both suites to run without skips', () => {
+  assert.throws(() => confirmEmulatorReport(summary, 8));
+  const combined = summary.replace('# tests 4', '# tests 8').replace('# pass 4', '# pass 8');
+  confirmEmulatorReport(combined, 8);
+  assert.throws(() => confirmEmulatorReport(combined.replace('# skipped 0', '# skipped 1'), 8));
+});
+
 test('Windows PowerShell 5.1 Tee-Object UTF-16 log is accepted', () => {
   const folder = mkdtempSync(join(tmpdir(), 'kgyms-intake-test-'));
   const log = join(folder, 'emulator.log');

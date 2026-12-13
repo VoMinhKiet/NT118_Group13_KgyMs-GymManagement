@@ -75,45 +75,54 @@ export const nutritionIntakeRules = {
 };
 
 export function mergeNutritionIntakeRules(source) {
+  return mergeNutritionBranches(source, nutritionIntakeRules,
+    ['users', 'memberNutritionPlans', 'exerciseVideos', 'nutritionImageCatalog', 'exerciseImageCatalog']);
+}
+
+export function mergeNutritionBranches(source, additions, required) {
   const parse = value => JSON.parse(value.replace(/^\uFEFF/, ''));
   const parsed = parse(source);
   assert.deepEqual(Object.keys(parsed), ['rules'], 'Expected a Realtime Database Rules export');
   const existing = parsed.rules;
-  for (const key of ['users', 'memberNutritionPlans', 'exerciseVideos', 'nutritionImageCatalog', 'exerciseImageCatalog']) {
+  for (const key of required) {
     assert.ok(existing?.[key], 'Live export is missing ' + key);
   }
   for (const permission of ['.read', '.write']) {
     assert.ok(!Object.hasOwn(existing, permission) || existing[permission] === false || existing[permission] === 'false',
       'Review inherited root permissions before merging');
   }
-  for (const key of Object.keys(nutritionIntakeRules)) {
+  for (const key of Object.keys(additions)) {
     assert.ok(!Object.hasOwn(existing, key), 'Intake branch already exists. Review instead of replacing ' + key);
   }
   const rootClose = source.lastIndexOf('}');
   const insertion = source.slice(0, source.lastIndexOf('}', rootClose - 1)).trimEnd().length;
   const newline = source.includes('\r\n') ? '\r\n' : '\n';
-  const added = JSON.stringify(nutritionIntakeRules, null, 2).split('\n').slice(1, -1).map(line => '  ' + line).join(newline);
+  const added = JSON.stringify(additions, null, 2).split('\n').slice(1, -1).map(line => '  ' + line).join(newline);
   const merged = source.slice(0, insertion) + ',' + newline + added + source.slice(insertion);
-  assert.deepEqual(parse(merged).rules, { ...existing, ...nutritionIntakeRules });
+  assert.deepEqual(parse(merged).rules, { ...existing, ...additions });
   return merged;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [file, output, ...other] = process.argv.slice(2);
-  assert.ok(file && output && other.length === 0, 'Usage: node build-nutrition-intake-rules.mjs <latest-rules.json> <new-output-dir>');
+export function writeNutritionReview(file, output, merge, additions) {
   const baseline = readFileSync(file);
-  const merged = mergeNutritionIntakeRules(baseline.toString('utf8'));
+  const merged = merge(baseline.toString('utf8'));
   const folder = resolve(output);
   mkdirSync(folder);
   const write = (name, value) => writeFileSync(resolve(folder, name), value, { flag: 'wx' });
   const writeJson = (name, value) => write(name, JSON.stringify(value, null, 2) + '\n');
   write('rules-baseline.json', baseline);
   write('nutrition-intake.rules.json', merged);
-  writeJson('nutrition-intake.rules.additions.json', { rules: nutritionIntakeRules });
+  writeJson('nutrition-intake.rules.additions.json', { rules: additions });
   write('baseline.sha256', createHash('sha256').update(baseline).digest('hex') + '\n');
   writeJson('firebase.json', {
     database: { rules: 'nutrition-intake.rules.json' },
     emulators: { database: { host: '127.0.0.1', port: 9016 }, ui: { enabled: false } },
   });
-  console.log('Verified two new branches and every existing Rule in ' + folder);
+  console.log('Verified additive Rules and every existing Rule in ' + folder);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [file, output, ...other] = process.argv.slice(2);
+  assert.ok(file && output && other.length === 0, 'Usage: node build-nutrition-intake-rules.mjs <latest-rules.json> <new-output-dir>');
+  writeNutritionReview(file, output, mergeNutritionIntakeRules, nutritionIntakeRules);
 }

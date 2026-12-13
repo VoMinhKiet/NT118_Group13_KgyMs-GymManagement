@@ -153,7 +153,7 @@ internal class NutritionIntakeRepository(
             if (available) connection.observe(date)
                 .retryWhen { failure, _ ->
                     if (failure is CancellationException) throw failure
-                    updateSync(errorStatus(failure))
+                    updateSync(syncError(failure))
                     delay(15_000)
                     connection.connected.value
                 }
@@ -175,7 +175,7 @@ internal class NutritionIntakeRepository(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            updateSync(errorStatus(failure))
+            updateSync(syncError(failure))
         }
     }
 
@@ -193,7 +193,7 @@ internal class NutritionIntakeRepository(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            result = errorStatus(failure)
+            result = syncError(failure)
         }
         if (handled || result != IntakeSyncStatus.Synced) updateSync(result)
         result
@@ -280,12 +280,12 @@ internal class NutritionIntakeRepository(
 
     private fun updateSync(status: IntakeSyncStatus) = mutable.update { it.copy(sync = status) }
 
-    private fun errorStatus(failure: Throwable) = when (failure) {
-        is NutritionOffline, is NutritionOwnerChanged, is PersonalPlanOffline -> IntakeSyncStatus.Offline
-        is NutritionDenied -> IntakeSyncStatus.Denied
-        is NutritionUnreadable -> IntakeSyncStatus.Invalid
-        else -> IntakeSyncStatus.Error
-    }
-
     private fun newId() = UUID.randomUUID().toString()
+}
+
+internal fun syncError(failure: Throwable) = when (failure) {
+    is NutritionOffline, is NutritionOwnerChanged, is PersonalPlanOffline -> IntakeSyncStatus.Offline
+    is NutritionDenied -> IntakeSyncStatus.Denied
+    is NutritionUnreadable -> IntakeSyncStatus.Invalid
+    else -> IntakeSyncStatus.Error
 }

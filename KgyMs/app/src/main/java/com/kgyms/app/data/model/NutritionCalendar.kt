@@ -9,6 +9,7 @@ internal data class NutritionCalendar(
     val excludedFromImport: Set<DatedMealTarget> = emptySet(),
     val meals: Map<DatedMealTarget, ScheduledMeal> = emptyMap(),
     val lastSetup: NutritionSetup? = null,
+    val sync: CalendarMealJournal? = null,
 ) {
     fun on(date: String): Map<MealSlot, ScheduledMeal> =
         MealSlot.entries.mapNotNull { slot -> meals[DatedMealTarget(date, slot)]?.let { slot to it } }.toMap()

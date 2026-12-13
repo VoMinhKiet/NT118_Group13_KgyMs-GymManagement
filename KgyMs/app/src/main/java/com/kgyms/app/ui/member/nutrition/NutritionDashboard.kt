@@ -102,9 +102,8 @@ internal fun NutritionDashboard(
                         Text(tr("Nhật ký ăn uống", "Food diary"),
                             style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
                         val notice = when {
-                            state.sync == IntakeSyncStatus.Offline -> tr("Ngoại tuyến · lưu trên thiết bị", "Offline · saved on device")
                             state.sync in setOf(IntakeSyncStatus.Denied, IntakeSyncStatus.Invalid, IntakeSyncStatus.Error) ->
-                                tr("Chưa đồng bộ · dữ liệu vẫn ở thiết bị", "Sync pending · data stays on device")
+                                tr("Không thể đồng bộ nhật ký", "Couldn't sync food diary")
                             state.conflicts > 0 -> tr("Có thay đổi trùng · đã giữ bản khác trên thiết bị",
                                 "Conflicting changes · other versions kept on this device")
                             else -> null
@@ -175,8 +174,6 @@ internal fun NutritionDashboard(
                         Text("›", color = p.accent, style = MaterialTheme.typography.titleLarge)
                     }
                 }
-                if (state.data != null) Text(tr("Nhật ký lưu trên thiết bị này", "Diary saved on this device"),
-                    Modifier.padding(top = 9.dp), style = MaterialTheme.typography.labelSmall, color = p.muted)
             }
         }
     }

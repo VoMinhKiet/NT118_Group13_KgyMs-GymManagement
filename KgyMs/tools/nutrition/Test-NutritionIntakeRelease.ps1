@@ -3,6 +3,7 @@
 param(
     [string] $RulesExport,
     [string] $ResumeDirectory,
+    [switch] $Calendar,
     [switch] $Build,
     [string] $Jbr = 'C:\Program Files\Android\Android Studio\jbr'
 )
@@ -10,6 +11,12 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
 if ($ResumeDirectory -and $RulesExport) { throw 'Supply either -ResumeDirectory or -RulesExport.' }
+if ($ResumeDirectory) {
+    $resumeReceipt = Join-Path $ResumeDirectory 'emulator-validation.json'
+    $resumeScope = (Get-Content -LiteralPath $resumeReceipt -Raw | ConvertFrom-Json).scope
+    if ($Calendar -and $resumeScope -cne 'Calendar') { throw 'This review does not cover the calendar.' }
+    $Calendar = $resumeScope -ceq 'Calendar'
+}
 $out = if ($ResumeDirectory) { (Resolve-Path -LiteralPath $ResumeDirectory).Path } else {
     $path = Join-Path ([IO.Path]::GetTempPath()) ('KgyMs-M4-review-' + [guid]::NewGuid().ToString('n'))
     (New-Item -ItemType Directory -Path $path).FullName
@@ -75,17 +82,24 @@ function BuildReleaseAndPilot {
     if ($release.Count -eq 0) { throw 'Release build did not produce an APK.' }
     foreach ($apk in $release) { Note "Release APK: $($apk.FullName)" }
 
-    Gradle 'pilot-apk' @(':app:assembleDebug', '-PnutritionIntakeSync=true',
+    $pilotTasks = @(':app:assembleDebug', '-PnutritionIntakeSync=true',
         '-PmemberRemotePhotos=true', '-PnutritionRemotePhotos=true')
+    $flags = @('NUTRITION_INTAKE_SYNC', 'NUTRITION_REMOTE_PHOTOS', 'EXERCISE_REMOTE_PHOTOS')
+    if ($Calendar) {
+        $pilotTasks += '-PnutritionCalendarSync=true'
+        $flags += 'NUTRITION_CALENDAR_SYNC'
+    }
+    Gradle 'pilot-apk' $pilotTasks
     $buildConfig = Get-Content -LiteralPath '.\app\build\generated\source\buildConfig\debug\com\kgyms\app\BuildConfig.java' -Raw
-    foreach ($flag in @('NUTRITION_INTAKE_SYNC', 'NUTRITION_REMOTE_PHOTOS', 'EXERCISE_REMOTE_PHOTOS')) {
+    foreach ($flag in $flags) {
         if ($buildConfig -notmatch ('\b' + $flag + '\s*=\s*true\s*;')) {
             throw "Pilot APK is missing required flag $flag."
         }
     }
-    $pilot = Join-Path $out 'app-nutrition-intake-pilot.apk'
+    $pilotName = if ($Calendar) { 'app-nutrition-calendar-pilot.apk' } else { 'app-nutrition-intake-pilot.apk' }
+    $pilot = Join-Path $out $pilotName
     Copy-Item -LiteralPath '.\app\build\outputs\apk\debug\app-debug.apk' -Destination $pilot
-    Note "PASS pilot build flags for M4 intake sync and M3 remote photos. APK: $pilot"
+    Note "PASS pilot build flags ($($flags -join ', ')). APK: $pilot"
 }
 
 $previousHost = $env:FIREBASE_DATABASE_EMULATOR_HOST
@@ -119,10 +133,11 @@ try {
     }
     $RulesExport = (Resolve-Path -LiteralPath $RulesExport).Path
     $review = Join-Path $out 'rules-review'
-    node .\firebase-tests\scripts\build-nutrition-intake-rules.mjs $RulesExport $review
-    Check 'additive two-branch merge' $LASTEXITCODE
+    $builder = if ($Calendar) { 'build-nutrition-calendar-rules.mjs' } else { 'build-nutrition-intake-rules.mjs' }
+    node (Join-Path $repo "firebase-tests/scripts/$builder") $RulesExport $review
+    Check 'additive Nutrition Rules merge' $LASTEXITCODE
     $diff = git -c color.ui=never diff --no-index -- "$review\rules-baseline.json" "$review\nutrition-intake.rules.json"
-    if ($LASTEXITCODE -ne 1) { throw 'Expected a Git diff containing only the two added branches.' }
+    if ($LASTEXITCODE -ne 1) { throw 'Expected a Git diff for the added Nutrition Rules.' }
     [IO.File]::WriteAllLines((Join-Path $review 'nutrition-intake.rules.diff'), [string[]]$diff, $utf8)
 
     $env:JAVA_HOME = $Jbr
@@ -134,11 +149,18 @@ try {
     if (Test-Path -LiteralPath $emulatorCache) { $env:FIREBASE_EMULATORS_PATH = $emulatorCache }
     $env:XDG_CONFIG_HOME = Join-Path $out 'isolated-firebase-config'
     $suiteFile = Join-Path $repo 'firebase-tests/test/nutrition-intake-rules.test.mjs'
-    $suite = 'node --test --test-reporter=tap "' + $suiteFile + '"'
+    $suite = 'node --test --test-concurrency=1 --test-reporter=tap "' + $suiteFile + '"'
+    if ($Calendar) {
+        $calendarSuite = Join-Path $repo 'firebase-tests/test/nutrition-calendar-rules.test.mjs'
+        $suite += ' "' + $calendarSuite + '"'
+        $calendarSuiteHash = (Get-FileHash -LiteralPath $calendarSuite).Hash.ToLowerInvariant()
+    }
     $candidate = Join-Path $review 'nutrition-intake.rules.json'
     $candidateHash = (Get-FileHash -LiteralPath $candidate).Hash.ToLowerInvariant()
     $suiteHash = (Get-FileHash -LiteralPath $suiteFile).Hash.ToLowerInvariant()
     $emulatorLog = Join-Path $out 'firebase-emulator.log'
+    $logArgs = @($emulatorLog)
+    if ($Calendar) { $logArgs += 'Calendar' }
     Push-Location $review
     try {
         $prior = $ErrorActionPreference
@@ -148,7 +170,7 @@ try {
         $code = $LASTEXITCODE
         $ErrorActionPreference = $prior
         if ($code -ne 0) { throw "Isolated Database Emulator failed (exit $code)." }
-        node (Join-Path $repo 'firebase-tests/scripts/nutrition-intake-production.mjs') ValidateLog $emulatorLog
+        node $runner ValidateLog @logArgs
         Check 'isolated Database Emulator' $LASTEXITCODE
     } finally { Pop-Location }
     if ((Get-FileHash -LiteralPath $candidate).Hash.ToLowerInvariant() -cne $candidateHash -or
@@ -160,6 +182,13 @@ try {
         rulesSha256 = $candidateHash
         suiteSha256 = $suiteHash
         emulatorLogSha256 = (Get-FileHash -LiteralPath $emulatorLog).Hash.ToLowerInvariant()
+    }
+    if ($Calendar) {
+        if ((Get-FileHash -LiteralPath $calendarSuite).Hash.ToLowerInvariant() -cne $calendarSuiteHash) {
+            throw 'Calendar Rules suite changed during the Emulator run.'
+        }
+        $receipt['scope'] = 'Calendar'
+        $receipt['calendarSuiteSha256'] = $calendarSuiteHash
     }
     [IO.File]::WriteAllText((Join-Path $out 'emulator-validation.json'), ($receipt | ConvertTo-Json), $utf8)
 

@@ -61,9 +61,14 @@ internal fun MemberNutritionTab(
         }
         var chosenDate by rememberSaveable { mutableStateOf<String?>(null) }
         val date = chosenDate ?: today
-        LaunchedEffect(intake, date) { intake?.watch(date) }
         val scheduled = remember(mealCalendar, date) { mealCalendar?.on(date)?.mapValues { it.value.mealId }.orEmpty() }
         var page by rememberSaveable { mutableStateOf("dashboard") }
+        val showingDashboard = page == "dashboard"
+        LaunchedEffect(intake, date, showingDashboard) { if (showingDashboard) intake?.watch(date) }
+        if (showingDashboard) DisposableEffect(calendarRepository, date) {
+            calendarRepository?.selectWeek(date)
+            onDispose { calendarRepository?.clearWeek(date) }
+        }
         var foodId by rememberSaveable { mutableStateOf<String?>(null) }
         var foodParent by rememberSaveable { mutableStateOf("dashboard") }
         var addSlot by rememberSaveable { mutableStateOf<MealSlot?>(null) }

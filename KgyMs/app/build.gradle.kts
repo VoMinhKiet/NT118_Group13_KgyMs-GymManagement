@@ -10,6 +10,7 @@ val memberIntegrationEmulatorTests = providers.gradleProperty("memberIntegration
 val memberRemotePhotos = providers.gradleProperty("memberRemotePhotos").map { it.toBooleanStrict() }.orElse(true).get()
 val nutritionRemotePhotos = providers.gradleProperty("nutritionRemotePhotos").map { it.toBooleanStrict() }.orElse(memberRemotePhotos).get()
 val nutritionIntakeSync = providers.gradleProperty("nutritionIntakeSync").map { it.toBooleanStrict() }.orElse(false).get()
+val nutritionCalendarSync = providers.gradleProperty("nutritionCalendarSync").map { it.toBooleanStrict() }.orElse(false).get()
 require(!(personalPlanEmulatorTests && memberIntegrationEmulatorTests)) {
     "Select one emulator test build type."
 }
@@ -37,6 +38,7 @@ android {
         buildConfigField("boolean", "NUTRITION_REMOTE_PHOTOS", nutritionRemotePhotos.toString())
         buildConfigField("boolean", "EXERCISE_REMOTE_PHOTOS", memberRemotePhotos.toString())
         buildConfigField("boolean", "NUTRITION_INTAKE_SYNC", nutritionIntakeSync.toString())
+        buildConfigField("boolean", "NUTRITION_CALENDAR_SYNC", nutritionCalendarSync.toString())
 
         testInstrumentationRunner = if (memberIntegrationEmulatorTests) {
             "com.kgyms.app.integration.MemberEmulatorRunner"
@@ -56,6 +58,7 @@ android {
             buildConfigField("boolean", "NUTRITION_REMOTE_PHOTOS", "false")
             buildConfigField("boolean", "EXERCISE_REMOTE_PHOTOS", "false")
             buildConfigField("boolean", "NUTRITION_INTAKE_SYNC", "false")
+            buildConfigField("boolean", "NUTRITION_CALENDAR_SYNC", "false")
         }
         create("memberIntegrationEmulator") {
             initWith(getByName("debug"))
@@ -66,6 +69,7 @@ android {
             buildConfigField("boolean", "NUTRITION_REMOTE_PHOTOS", "false")
             buildConfigField("boolean", "EXERCISE_REMOTE_PHOTOS", "false")
             buildConfigField("boolean", "NUTRITION_INTAKE_SYNC", "false")
+            buildConfigField("boolean", "NUTRITION_CALENDAR_SYNC", "false")
         }
         release {
             optimization {

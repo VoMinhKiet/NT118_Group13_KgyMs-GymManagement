@@ -136,6 +136,10 @@ private fun NutritionContent(uid: String?, onBack: () -> Unit, onHome: () -> Uni
         }
     }
     var selected by rememberSaveable(uid, initialDate) { mutableStateOf(initialDate ?: today) }
+    DisposableEffect(repository, selected) {
+        repository?.selectWeek(selected)
+        onDispose { repository?.clearWeek(selected) }
+    }
     val setupState = rememberSaveableStateHolder()
     var from by rememberSaveable(uid) { mutableStateOf(selected) }
     var to by rememberSaveable(uid) { mutableStateOf(selected) }
@@ -149,6 +153,7 @@ private fun NutritionContent(uid: String?, onBack: () -> Unit, onHome: () -> Uni
     var chooseManualSlot by remember(uid) { mutableStateOf(false) }
     var deleteRange by remember(uid) { mutableStateOf<Pair<String, String>?>(null) }
     var showConflict by remember(uid) { mutableStateOf(false) }
+    var slotConflict by remember(uid) { mutableStateOf<DatedMealTarget?>(null) }
     var working by remember(uid) { mutableStateOf(false) }
     var error by remember(uid) { mutableStateOf(false) }
 
@@ -300,6 +305,18 @@ private fun NutritionContent(uid: String?, onBack: () -> Unit, onHome: () -> Uni
                 WeekToolbar(dates.first(), dates.last(), ::shiftWeek)
                 DayPicker(en, dates.indexOf(selected), dates, today, plannedDays, ::shiftWeek) { selected = dates[it] }
                 SelectedDayHeading(dateHeading(selected, today))
+                if (state?.sync in setOf(IntakeSyncStatus.Error, IntakeSyncStatus.Denied, IntakeSyncStatus.Invalid)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr("Chưa đồng bộ được thực đơn. Dữ liệu trên máy vẫn an toàn.", "Could not sync the calendar. Your device copy is safe."),
+                            color = p.danger, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = repository::retrySync) { Text(tr("Thử lại", "Retry")) }
+                    }
+                }
+                calendar.sync?.conflicts?.keys?.filter { it.date == selected }?.forEach { target ->
+                    TextButton(onClick = { error = false; slotConflict = target }) {
+                        Text(tr("Xem thay đổi trùng · ${target.slot.vi}", "Review conflicting changes · ${target.slot.en}"))
+                    }
+                }
                 if (day.isEmpty()) {
                     Surface(shape = RoundedCornerShape(18.dp), color = p.card, border = BorderStroke(1.dp, p.border),
                         modifier = Modifier.fillMaxWidth().testTag("nutrition_calendar_empty")) {
@@ -414,6 +431,10 @@ private fun NutritionContent(uid: String?, onBack: () -> Unit, onHome: () -> Uni
                     DateRangeFields(range.first, range.second, { deleteRange = it to maxOf(it, range.second) },
                         { deleteRange = range.first to it }, !working, "nutrition_delete")
                     Text(tr("Nhật ký đã ăn được giữ nguyên.", "Your food diary is retained."), style = MaterialTheme.typography.bodySmall)
+                    if (state?.sync == IntakeSyncStatus.Offline) {
+                        Text(tr("Ngoại tuyến: chỉ xóa các món có trên thiết bị.", "Offline: only meals available on this device will be removed."),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
                     if (error) Text(tr("Chưa xóa được. Hãy thử lại.", "Could not delete. Try again."), color = p.danger)
                 }
             },
@@ -449,6 +470,49 @@ private fun NutritionContent(uid: String?, onBack: () -> Unit, onHome: () -> Uni
                 } catch (_: Exception) {
                     error = true
                 }
+            }
+        },
+    )
+    val target = slotConflict
+    val changed = target?.let { calendar.sync?.conflicts?.get(it) }
+    if (target != null && changed != null) {
+        val confirmed = calendar.sync?.confirmed?.get(target)?.meal
+        CalendarSlotConflictDialog(target, changed.meal, confirmed, working, error,
+            onDismiss = { slotConflict = null; error = false },
+            onResolve = { keepLocal ->
+                working = true
+                error = false
+                scope.launch {
+                    try {
+                        if (repository.resolve(target, keepLocal)) slotConflict = null else error = true
+                    } finally {
+                        working = false
+                    }
+                }
+            })
+    }
+}
+
+@Composable
+private fun CalendarSlotConflictDialog(target: DatedMealTarget, local: ScheduledMeal?, synced: ScheduledMeal?,
+    busy: Boolean, error: Boolean, onDismiss: () -> Unit, onResolve: (Boolean) -> Unit) {
+    @Composable fun label(meal: ScheduledMeal?): String =
+        meal?.mealId?.let(NutritionMealCatalog::byId)?.let { tr(it.vi, it.en) } ?: tr("Xóa món", "Remove meal")
+    AlertDialog(onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(tr("Chọn thay đổi cho ${target.slot.vi.lowercase(Locale.ROOT)}", "Choose the change for ${target.slot.en}")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(PlanDates.display(target.date))
+                Text(tr("Bản của bạn · ${label(local)}", "Your change · ${label(local)}"))
+                Text(tr("Bản đã đồng bộ · ${label(synced)}", "Synced change · ${label(synced)}"))
+                if (error) Text(tr("Chưa lưu được lựa chọn.", "Could not save your choice."), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                TextButton(onClick = { onResolve(true) }, enabled = !busy) { Text(tr("Dùng bản của tôi", "Use my change")) }
+                TextButton(onClick = { onResolve(false) }, enabled = !busy) { Text(tr("Giữ bản đã đồng bộ", "Keep synced version")) }
+                TextButton(onClick = onDismiss, enabled = !busy) { Text(tr("Để sau", "Decide later")) }
             }
         },
     )

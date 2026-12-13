@@ -439,8 +439,9 @@ class NutritionUiTest {
         @Volatile private var value: NutritionCalendar? = null
         @Volatile var failWrites = false
         override suspend fun read() = value
-        override suspend fun write(value: NutritionCalendar) {
+        override suspend fun write(expected: NutritionCalendar?, value: NutritionCalendar) {
             check(!failWrites) { "Simulated local write failure" }
+            check(this.value == expected)
             this.value = value
         }
     }
