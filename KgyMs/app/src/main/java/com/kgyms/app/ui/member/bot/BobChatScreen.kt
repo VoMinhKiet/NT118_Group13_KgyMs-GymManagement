@@ -50,7 +50,9 @@ fun BobChatScreen(
     var userInput by remember { mutableStateOf("") }
     val messages by viewModel.messages.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val isClearing by viewModel.isClearing.collectAsState()
     val statusMessage by viewModel.statusMessage.collectAsState()
+    val canSend = userInput.isNotBlank() && !isLoading && !isClearing
     val listState = rememberLazyListState()
     var showClearDialog by remember { mutableStateOf(false) }
 
@@ -105,7 +107,7 @@ fun BobChatScreen(
             }
 
             // Nút xóa lịch sử chat
-            IconButton(onClick = { showClearDialog = true }) {
+            IconButton(onClick = { showClearDialog = true }, enabled = !isClearing) {
                 Icon(
                     imageVector = Icons.Default.Delete,
                     contentDescription = tr("Xóa lịch sử", "Clear history"),
@@ -143,7 +145,7 @@ fun BobChatScreen(
                             color = if (isUser) BobOrange else MaterialTheme.colorScheme.surfaceVariant
                         ) {
                             Text(
-                                text = parseMarkdown(message.text),
+                                text = if (isUser) AnnotatedString(message.text) else parseMarkdown(message.text),
                                 modifier = Modifier.padding(12.dp),
                                 color = if (isUser) Color.White else MaterialTheme.colorScheme.onSurface,
                                 fontSize = 14.sp
@@ -198,10 +200,11 @@ fun BobChatScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        statusMessage?.let { message ->
+        val visibleStatus = if (isClearing) tr("Đang xóa lịch sử…", "Clearing history…") else statusMessage
+        visibleStatus?.let { message ->
             Text(
                 text = message,
-                color = MaterialTheme.colorScheme.error,
+                color = if (isClearing) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
@@ -221,13 +224,12 @@ fun BobChatScreen(
                     .height(56.dp),
                 shape = RoundedCornerShape(28.dp),
                 singleLine = true,
-                enabled = !isLoading,
+                enabled = !isLoading && !isClearing,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(
                     onSend = {
-                        val message = userInput.trim()
-                        if (message.isNotEmpty() && !isLoading) {
-                            viewModel.sendMessage(message)
+                        if (canSend) {
+                            viewModel.sendMessage(userInput)
                             userInput = ""
                         }
                     }
@@ -236,24 +238,24 @@ fun BobChatScreen(
             Spacer(modifier = Modifier.width(8.dp))
             IconButton(
                 onClick = {
-                    if (userInput.isNotBlank() && !isLoading) {
-                        viewModel.sendMessage(userInput.trim())
+                    if (canSend) {
+                        viewModel.sendMessage(userInput)
                         userInput = ""
                     }
                 },
-                enabled = userInput.isNotBlank() && !isLoading,
+                enabled = canSend,
                 modifier = Modifier
                     .size(56.dp)
                     .clip(CircleShape)
                     .background(
-                        if (userInput.isNotBlank() && !isLoading) BobOrange
+                        if (canSend) BobOrange
                         else MaterialTheme.colorScheme.surfaceVariant
                     )
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Send,
                     contentDescription = tr("Gửi", "Send"),
-                    tint = if (userInput.isNotBlank() && !isLoading) Color.White
+                    tint = if (canSend) Color.White
                     else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -287,7 +289,6 @@ fun BobChatScreen(
 
 @Composable
 private fun SearchSuggestions(renderedHtml: String) {
-    val context = androidx.compose.ui.platform.LocalContext.current
     AndroidView(
         modifier = Modifier
             .fillMaxWidth()
@@ -303,7 +304,7 @@ private fun SearchSuggestions(renderedHtml: String) {
                         val uri = request?.url ?: return true
                         if (uri.scheme == "https" || uri.scheme == "http") {
                             runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                viewContext.startActivity(Intent(Intent.ACTION_VIEW, uri))
                             }
                         }
                         return true
@@ -318,21 +319,23 @@ private fun SearchSuggestions(renderedHtml: String) {
                 webView.tag = renderedHtml
                 webView.loadDataWithBaseURL("https://www.google.com", renderedHtml, "text/html", "UTF-8", null)
             }
-        }
+        },
+        onRelease = { it.destroy() }
     )
 }
 
 fun parseMarkdown(text: String): AnnotatedString {
     val builder = AnnotatedString.Builder()
-    val parts = text.split("**")
-    for (i in parts.indices) {
-        if (i % 2 == 1) {
-            builder.pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
-            builder.append(parts[i])
-            builder.pop()
-        } else {
-            builder.append(parts[i])
-        }
+    var start = 0
+    for (match in boldText.findAll(text)) {
+        builder.append(text.substring(start, match.range.first))
+        builder.pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
+        builder.append(match.groupValues[1])
+        builder.pop()
+        start = match.range.last + 1
     }
+    builder.append(text.substring(start))
     return builder.toAnnotatedString()
 }
+
+private val boldText = Regex("\\*\\*(.+?)\\*\\*")

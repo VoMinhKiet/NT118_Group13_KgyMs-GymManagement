@@ -37,111 +37,122 @@ class ChatViewModel(
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+    private val _isClearing = MutableStateFlow(false)
+    val isClearing: StateFlow<Boolean> = _isClearing.asStateFlow()
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
     // Never write an unauthenticated session into a shared Firebase demo account.
-    private val uid: String = repository.currentUid ?: "guest-${UUID.randomUUID()}"
+    private val uid = repository.currentUid
     private var listener: ValueEventListener? = null
     private var activeRequest: Job? = null
-    private var receivedInitialSnapshot = false
-    private var welcomeStarted = false
+    private var remoteMessages = emptyList<ChatMessageDto>()
+    private val pendingMessages = linkedMapOf<String, ChatMessageDto>()
+    private val savedMessageIds = mutableSetOf<String>()
+    private var welcome: ChatMessageDto? = null
+    private var historyVersion = 0
+    private var lastMessageTimestamp = 0L
     // Avoid repeating a Google Search request that has already hit the project's quota.
     private var googleSearchUnavailableForSession = false
 
     init {
-        listener = repository.observeHistory(uid, ::onHistoryUpdated)
-        if (listener == null) {
-            showWelcome(INITIAL_WELCOME)
-            _statusMessage.value = "Không tải được lịch sử chat. Tin nhắn mới có thể chưa được lưu."
+        listener = uid?.let { repository.observeHistory(it, ::onHistoryUpdated, ::onHistoryUnavailable) }
+        when {
+            uid == null -> showWelcome(INITIAL_WELCOME)
+            listener == null -> onHistoryUnavailable()
         }
     }
 
-    private fun onHistoryUpdated(remoteMessages: List<ChatMessageDto>) {
-        if (!receivedInitialSnapshot) {
-            receivedInitialSnapshot = true
-            if (remoteMessages.isEmpty()) {
-                showWelcome(INITIAL_WELCOME)
-                return
-            }
+    private fun onHistoryUpdated(messages: List<ChatMessageDto>) {
+        remoteMessages = messages
+        messages.forEach { message ->
+            if (savedMessageIds.remove(message.id)) pendingMessages.remove(message.id)
         }
+        if (messages.isEmpty() && pendingMessages.isEmpty() && welcome == null && !_isClearing.value) {
+            showWelcome(INITIAL_WELCOME)
+        } else {
+            publishHistory()
+        }
+    }
 
-        // Giữ tin nhắn lạc quan trên giao diện cho tới khi Firebase xác nhận đã lưu.
-        val pending = _messages.value.filter { it.id.startsWith(LOCAL_ID_PREFIX) }
-            .filterNot { local ->
-                remoteMessages.any { remote ->
-                    remote.text == local.text &&
-                        remote.isMessageFromUser == local.isMessageFromUser &&
-                        kotlin.math.abs(remote.timestamp - local.timestamp) < PENDING_MATCH_WINDOW_MS
-                }
-            }
-        _messages.value = (remoteMessages + pending).distinctBy { it.id }.sortedBy { it.timestamp }
+    private fun onHistoryUnavailable() {
+        if (_messages.value.isEmpty()) showWelcome(INITIAL_WELCOME)
+        _statusMessage.value = "Không tải được lịch sử chat. Tin nhắn mới có thể chưa được lưu."
+    }
+
+    private fun publishHistory() {
+        _messages.value = (listOfNotNull(welcome) + remoteMessages + pendingMessages.values)
+            .distinctBy { it.id }
+            .sortedBy { it.timestamp }
     }
 
     private fun showWelcome(text: String) {
-        if (welcomeStarted) return
-        welcomeStarted = true
-        val localWelcome = ChatMessageDto(
-            id = "$LOCAL_ID_PREFIX${UUID.randomUUID()}",
+        welcome = ChatMessageDto(
+            id = UUID.randomUUID().toString(),
             text = text,
             sender = "bot",
             isUser = false,
             timestamp = System.currentTimeMillis()
         )
-        _messages.value = listOf(localWelcome)
+        publishHistory()
+    }
+
+    private fun addMessage(message: ChatMessageDto) {
+        pendingMessages[message.id] = message
+        publishHistory()
+        val accountUid = uid ?: return
+        val version = historyVersion
         viewModelScope.launch {
-            repository.saveMessage(uid, text, isUser = false)?.let { saved ->
-                _messages.value = _messages.value.map { if (it.id == localWelcome.id) saved else it }
+            val saved = repository.saveMessage(accountUid, message)
+            if (version != historyVersion) return@launch
+            when {
+                !saved -> if (!_isClearing.value) {
+                    _statusMessage.value = "Không lưu được tin nhắn vào lịch sử chat."
+                }
+                remoteMessages.any { it.id == message.id } -> pendingMessages.remove(message.id)
+                else -> savedMessageIds.add(message.id)
             }
         }
     }
 
+    private fun nextMessageTimestamp(): Long {
+        lastMessageTimestamp = maxOf(System.currentTimeMillis(), lastMessageTimestamp + 1)
+        return lastMessageTimestamp
+    }
+
     fun sendMessage(userText: String) {
         val messageText = userText.trim()
-        if (messageText.isEmpty() || _isLoading.value) return
+        if (messageText.isEmpty() || _isLoading.value || _isClearing.value) return
 
+        _isLoading.value = true
         activeRequest = viewModelScope.launch {
-            _isLoading.value = true
             _statusMessage.value = null
             val conversationBeforeMessage = _messages.value
-                .filterNot { it.id.startsWith(LOCAL_ID_PREFIX) }
+                .filterNot { it.id == welcome?.id }
                 .takeLast(MAX_HISTORY_MESSAGES)
             val localUserMessage = ChatMessageDto(
-                id = "$LOCAL_ID_PREFIX${UUID.randomUUID()}",
+                id = UUID.randomUUID().toString(),
                 text = messageText,
                 sender = "user",
                 isUser = true,
-                timestamp = System.currentTimeMillis()
+                senderIsUser = true,
+                timestamp = nextMessageTimestamp()
             )
-            _messages.value = _messages.value + localUserMessage
-
             try {
-                launch {
-                    repository.saveMessage(uid, messageText, isUser = true)
-                }
+                addMessage(localUserMessage)
                 val reply = generateGeminiResponse(messageText, conversationBeforeMessage)
 
                 val localBotMessage = ChatMessageDto(
-                    id = "$LOCAL_ID_PREFIX${UUID.randomUUID()}",
+                    id = UUID.randomUUID().toString(),
                     text = reply.text,
                     sender = "bot",
                     isUser = false,
-                    timestamp = System.currentTimeMillis(),
+                    senderIsUser = false,
+                    timestamp = nextMessageTimestamp(),
                     groundingSources = reply.groundingSources,
                     searchEntryPointHtml = reply.searchEntryPointHtml
                 )
-                _messages.value = _messages.value + localBotMessage
-                launch {
-                    repository.saveMessage(
-                        uid = uid,
-                        text = reply.text,
-                        isUser = false,
-                        groundingSources = reply.groundingSources,
-                        searchEntryPointHtml = reply.searchEntryPointHtml
-                    )?.let { saved ->
-                        replaceMessage(localBotMessage.id, saved)
-                    }
-                }
+                addMessage(localBotMessage)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -153,10 +164,6 @@ class ChatViewModel(
                 _isLoading.value = false
             }
         }
-    }
-
-    private fun replaceMessage(localId: String, savedMessage: ChatMessageDto) {
-        _messages.value = _messages.value.map { if (it.id == localId) savedMessage else it }
     }
 
     private suspend fun generateGeminiResponse(
@@ -400,31 +407,37 @@ class ChatViewModel(
     }
 
     fun clearHistory() {
+        if (_isClearing.value) return
+        _isClearing.value = true
         viewModelScope.launch {
-            activeRequest?.cancelAndJoin()
-            activeRequest = null
-            _isLoading.value = false
-            if (!repository.clearHistory(uid)) {
-                _statusMessage.value = "Không xóa được lịch sử. Kiểm tra kết nối rồi thử lại nhé."
-                return@launch
+            try {
+                activeRequest?.cancelAndJoin()
+                activeRequest = null
+                _isLoading.value = false
+                if (uid != null && !repository.clearHistory(uid)) {
+                    _statusMessage.value = "Không xóa được lịch sử. Kiểm tra kết nối rồi thử lại nhé."
+                    return@launch
+                }
+                historyVersion++
+                remoteMessages = emptyList()
+                pendingMessages.clear()
+                savedMessageIds.clear()
+                _statusMessage.value = null
+                showWelcome("Xin chào! Lịch sử trò chuyện đã được làm mới. Bạn có thể hỏi Bob về KgyMs hoặc các kiến thức chung như học tập, toán, khoa học và công nghệ.")
+            } finally {
+                _isClearing.value = false
             }
-            _messages.value = emptyList()
-            _statusMessage.value = null
-            welcomeStarted = false
-            showWelcome("Xin chào! Lịch sử trò chuyện đã được làm mới. Bạn có thể hỏi Bob về KgyMs hoặc các kiến thức chung như học tập, toán, khoa học và công nghệ.")
         }
     }
 
     override fun onCleared() {
-        repository.removeListener(uid, listener)
+        uid?.let { repository.removeListener(it, listener) }
     }
 
     private companion object {
         const val TAG = "BOB_CHAT_VM"
         const val MODEL_NAME = "gemini-4-hydrogen"
         const val MAX_HISTORY_MESSAGES = 15
-        const val LOCAL_ID_PREFIX = "local-"
-        const val PENDING_MATCH_WINDOW_MS = 30_000L
         val WEB_SEARCH_INTENTS = setOf(
             "tong thong", "thu tuong", "president", "prime minister", "election", "elections",
             "news", "tin tuc", "moi nhat", "hien nay", "hien tai", "cap nhat", "latest",

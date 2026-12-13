@@ -39,8 +39,12 @@ export async function canSend(ctx: Ctx, { memberUid, trainerUid }: Pair): Promis
   if ((await ctx.db.get(`users/${trainerUid}/isStaff`)) !== true) return false;
   const today = vnDay(ctx.now());
   return Object.values(await ctx.db.queryByChild('memberships', 'uid', memberUid)).map(record).some((m) => {
+    if (m.status !== MembershipStatus.ACTIVE || m.trainerUid !== trainerUid) return false;
+    const start = parseDay(m.startDate);
     const end = parseDay(m.endDate);
-    return m.status === MembershipStatus.ACTIVE && m.trainerUid === trainerUid && (end === null || end >= today);
+    const hasStarted = start === null ? m.startDate == null || m.startDate === '' : start <= today;
+    const hasNotEnded = end === null ? m.endDate == null || m.endDate === '' : end >= today;
+    return hasStarted && hasNotEnded;
   });
 }
 

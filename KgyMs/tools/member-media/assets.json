@@ -104,8 +104,8 @@
   {"kind":"exercise","id":"suitcase-carry","file":"KgyMs/app/src/main/res/drawable-nodpi/exercise_suitcase_carry.jpg","publicId":"exercise-images/suitcase-carry","width":800,"height":600,"bytes":36953,"sha256":"87272c57676661aed0994e07eaf437a2853fec226162a71460f2cd79dfa4472d","fallback":{"width":320,"height":240,"bytes":7605,"sha256":"dcae1f88639898426aa7af373f3811b5dae4d4b8ec4f7fb004d0b665526a35c9"}},
   {"kind":"exercise","id":"db-squat-to-press","file":"KgyMs/app/src/main/res/drawable-nodpi/exercise_db_squat_to_press.jpg","publicId":"exercise-images/db-squat-to-press","width":800,"height":600,"bytes":42683,"sha256":"63002ca73c2179836101f30666d743a9279b83fb76c00bd1f7c5dac522f72e8c","fallback":{"width":320,"height":240,"bytes":9470,"sha256":"efe97fd1277c29158a0078f4ead2129be979bc28cb106065c26c84f7f3ad6567"}}
 ],"localOnlyHeroes":[
-  {"file":"KgyMs/app/src/main/res/drawable-nodpi/plan_hero_rest.jpg","bytes":69741,"sha256":"160c834ff11ad87b1ab3c6686624f4729617147dfb6381de2653dde69c8768ba"},
+  {"file":"KgyMs/app/src/main/res/drawable-nodpi/member_plan_recovery_light.jpg","bytes":65277,"sha256":"d94809d496453575645173221d147e22dec5ca3da6c48c6333f6c00ba4923196"},
   {"file":"KgyMs/app/src/main/res/drawable-nodpi/plan_hero_rest_dark.jpg","bytes":66509,"sha256":"84c65c79ccd2dd87f04ebb8b279b99cfc5e44a0b09c463cc27f3df8fc1a45019"},
-  {"file":"KgyMs/app/src/main/res/drawable-nodpi/plan_hero_workout.jpg","bytes":68169,"sha256":"80f82537b138693c797d71c4650e14bdb8a7b9a07199530b0380e09ff2f5ec94"},
+  {"file":"KgyMs/app/src/main/res/drawable-nodpi/member_plan_training_light.jpg","bytes":69656,"sha256":"1f8d2cb0a1ff979535c29f05e458cc9aec3381bf57a309f4d96287050fc43c31"},
   {"file":"KgyMs/app/src/main/res/drawable-nodpi/plan_hero_workout_dark.jpg","bytes":58703,"sha256":"b8f0e8f1903055a5c0d78d429610d5ffe0ac4959cf69d79d65a039bafc677941"}
 ]}

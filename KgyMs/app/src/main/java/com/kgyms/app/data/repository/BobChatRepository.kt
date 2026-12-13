@@ -4,6 +4,7 @@ import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.DatabaseException
 import com.google.firebase.database.Exclude
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
@@ -56,48 +57,44 @@ class BobChatRepository(
 
     suspend fun saveMessage(
         uid: String,
-        text: String,
-        isUser: Boolean,
-        groundingSources: List<ChatGroundingSource> = emptyList(),
-        searchEntryPointHtml: String? = null
-    ): ChatMessageDto? {
+        message: ChatMessageDto
+    ): Boolean {
         return try {
-            val ref = historyRef(uid).push()
-            val messageId = ref.key ?: System.currentTimeMillis().toString()
-            val message = ChatMessageDto(
-                id = messageId,
-                text = text,
-                sender = if (isUser) "user" else "bot",
-                isUser = isUser,
-                senderIsUser = isUser,
-                timestamp = System.currentTimeMillis(),
-                groundingSources = groundingSources,
-                searchEntryPointHtml = searchEntryPointHtml
-            )
-            ref.setValue(message).await()
-            message
+            historyRef(uid).child(message.id).setValue(message).await()
+            true
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {
             Log.e("BobChatRepo", "saveMessage failed: ${e.message}", e)
-            null
+            false
         }
     }
 
-    fun observeHistory(uid: String, onUpdate: (List<ChatMessageDto>) -> Unit): ValueEventListener? {
+    fun observeHistory(
+        uid: String,
+        onUpdate: (List<ChatMessageDto>) -> Unit,
+        onUnavailable: () -> Unit
+    ): ValueEventListener? {
         return try {
             val listener = object : ValueEventListener {
                 override fun onDataChange(snapshot: DataSnapshot) {
                     val list = mutableListOf<ChatMessageDto>()
                     for (child in snapshot.children) {
-                        val message = child.getValue(ChatMessageDto::class.java)
-                        if (message != null) list.add(message.withFallbackId(child.key))
+                        val key = child.key ?: continue
+                        val message = try {
+                            child.getValue(ChatMessageDto::class.java)
+                        } catch (error: DatabaseException) {
+                            Log.w("BobChatRepo", "Skipping malformed chat history row", error)
+                            null
+                        }
+                        if (message != null) list.add(message.copy(id = key))
                     }
                     onUpdate(list.sortedBy { it.timestamp })
                 }
 
                 override fun onCancelled(error: DatabaseError) {
                     Log.e("BobChatRepo", "observeHistory cancelled: ${error.message}")
+                    onUnavailable()
                 }
             }
             historyRef(uid).addValueEventListener(listener)
@@ -129,6 +126,3 @@ class BobChatRepository(
         }
     }
 }
-
-private fun ChatMessageDto.withFallbackId(firebaseKey: String?): ChatMessageDto =
-    if (id.isBlank()) copy(id = firebaseKey.orEmpty()) else this
