@@ -99,8 +99,6 @@ internal fun EditProfileScreen(
                 Text(profileText("Ảnh đại diện đang dùng chữ viết tắt của bạn.", "Your initials are used as your profile picture."), style = MaterialTheme.typography.bodySmall)
             }
         }
-        Text(profileText("Ảnh đại diện được lưu theo tài khoản của bạn.", "Your photo is saved to your account."),
-            style = MaterialTheme.typography.bodySmall, color = LocalProfilePalette.current.muted)
         if (avatar?.busy == true) Text(profileText("Đang xử lý ảnh…", "Processing photo…"), style = MaterialTheme.typography.bodySmall)
         if (avatar?.failed == true) Text(
             profileText("Không thể cập nhật ảnh. Vui lòng chọn lại.", "Could not update photo. Please try again."),

@@ -56,6 +56,8 @@ import com.kgyms.app.ui.member.nutrition.MemberNutritionTab
 import com.kgyms.app.ui.member.nutrition.rememberNutritionIntakeRepository
 import com.kgyms.app.ui.member.nutrition.NutritionRecipeScreen
 import com.kgyms.app.ui.member.nutrition.LocalNutritionRepository
+import com.kgyms.app.ui.member.nutrition.LocalNutritionCalendar
+import com.kgyms.app.ui.member.nutrition.rememberNutritionCalendar
 import com.kgyms.app.ui.member.nutrition.rememberNutritionRepository
 import com.kgyms.app.ui.member.progress.MemberProgressScreen
 import com.kgyms.app.ui.member.plan.LocalPersonalPlans
@@ -101,12 +103,15 @@ fun MemberApp(
         val plans=LocalPersonalPlans.current ?: rememberPersonalPlanState(uid)
         val history=LocalWorkoutHistory.current ?: rememberWorkoutHistoryState(uid)
         val nutrition = LocalNutritionRepository.current ?: rememberNutritionRepository(uid)
+        val mealCalendar = LocalNutritionCalendar.current?.takeIf { it.uid == uid }
+            ?: rememberNutritionCalendar(uid, nutrition)
         val mediaLinks = rememberMemberMediaLinks(uid)
         val memberships = membershipViewModel ?: uid?.let { viewModel<MembershipViewModel>(key = "member-memberships") }
         val preferences=rememberMemberPreferences(uid,plans.active?.config?.sessionsPerWeek)
         CompositionLocalProvider(LocalMemberPreferences provides preferences,LocalMemberAvatar provides avatar,
             LocalPersonalPlans provides plans, LocalWorkoutHistory provides history, LocalMembershipModel provides memberships,
-            LocalNutritionRepository provides nutrition, LocalMemberMediaLinks provides mediaLinks) {
+            LocalNutritionRepository provides nutrition, LocalNutritionCalendar provides mealCalendar,
+            LocalMemberMediaLinks provides mediaLinks) {
             MemberShellAppearance(preferences.dark,preferences.language){MemberShell(modifier, profileContent, onPackageCheckout)}
         }
     }
@@ -317,11 +322,8 @@ private fun MemberShell(
                                     planSetup = false; workoutEntry = "session:${action.sessionId}"; workoutRequest++
                                     planSection = MemberPlanSection.Workout.name; MemberTab.Plan
                                 }
-                                MemberHomeAction.Workouts, is MemberHomeAction.RecommendedWorkout -> {
-                                    workoutEntry = when (action) {
-                                        is MemberHomeAction.RecommendedWorkout -> "workout:${action.workoutId}"
-                                        else -> "hub"
-                                    }
+                                MemberHomeAction.Workouts -> {
+                                    workoutEntry = "hub"
                                     workoutRequest++
                                     planSection = MemberPlanSection.Workout.name; MemberTab.Plan
                                 }
@@ -508,4 +510,3 @@ private fun MemberTab.icon(): ImageVector =
             }
         }
     }.build()
-

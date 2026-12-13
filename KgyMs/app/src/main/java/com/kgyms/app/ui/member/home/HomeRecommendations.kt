@@ -17,7 +17,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -29,7 +28,6 @@ import com.kgyms.app.R
 import com.kgyms.app.data.model.MealSlot
 import com.kgyms.app.data.model.NutritionMeal
 import com.kgyms.app.data.model.NutritionValues
-import com.kgyms.app.ui.member.MemberPhoto
 import com.kgyms.app.ui.member.memberElevatedSurface
 import com.kgyms.app.ui.member.nutrition.mealPhoto
 import com.kgyms.app.ui.member.MemberContentPhoto

@@ -24,7 +24,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.kgyms.app.ui.member.isMemberLightTheme
 import com.kgyms.app.ui.member.plan.PersonalCalendarIcon
 import com.kgyms.app.data.model.*
 import com.kgyms.app.data.repository.NutritionIntakeState
@@ -43,11 +42,14 @@ internal fun NutritionDashboard(
     planned: Map<MealSlot, String>,
     onDate: () -> Unit,
     onLibrary: (MealSlot?) -> Unit,
-    onFood: (String, MealSlot?) -> Unit,
+    onFood: (String) -> Unit,
     onEntry: (String) -> Unit,
     onGoal: () -> Unit,
     onMenu: () -> Unit,
     onRetry: () -> Unit,
+    plannedSaving: Set<PlannedMealIntake> = emptySet(),
+    plannedFailed: Set<PlannedMealIntake> = emptySet(),
+    onLogPlanned: (PlannedMealIntake) -> Unit,
 ) {
     val p = LocalProfilePalette.current
     val day = remember(state.data, date) { state.data?.on(date).orEmpty() }
@@ -102,9 +104,8 @@ internal fun NutritionDashboard(
                         Text(tr("Nhật ký ăn uống", "Food diary"),
                             style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
                         val notice = when {
-                            state.sync == IntakeSyncStatus.Offline -> tr("Ngoại tuyến · lưu trên thiết bị", "Offline · saved on device")
                             state.sync in setOf(IntakeSyncStatus.Denied, IntakeSyncStatus.Invalid, IntakeSyncStatus.Error) ->
-                                tr("Chưa đồng bộ · dữ liệu vẫn ở thiết bị", "Sync pending · data stays on device")
+                                tr("Không thể đồng bộ nhật ký", "Couldn't sync food diary")
                             state.conflicts > 0 -> tr("Có thay đổi trùng · đã giữ bản khác trên thiết bị",
                                 "Conflicting changes · other versions kept on this device")
                             else -> null
@@ -120,13 +121,17 @@ internal fun NutritionDashboard(
                     }
                 }
                 items(MealSlot.entries, key = { it.name }) { slot ->
-                    val menuItem = planned[slot]?.let { NutritionFoodCatalog.find("meal:$it") }
+                    val entries = groups[slot].orEmpty()
+                    val source = planned[slot]?.let { PlannedMealIntake(date, slot, it) }
+                        ?.takeUnless { meal -> entries.any(meal::matches) }
                     DiaryMeal(
                         slot = slot,
-                        entries = groups[slot].orEmpty(),
-                        planned = menuItem,
+                        entries = entries,
+                        planned = source?.let { NutritionFoodCatalog.find(it.foodId) },
+                        loggingPlanned = source in plannedSaving,
+                        plannedFailed = source in plannedFailed,
                         onAdd = { onLibrary(slot) },
-                        onPlanned = { food -> onFood(food, slot) },
+                        onLogPlanned = { source?.let(onLogPlanned) },
                         onEntry = onEntry,
                     )
                 }
@@ -151,7 +156,7 @@ internal fun NutritionDashboard(
                         val tileWidth = (maxWidth - 9.dp) / 2
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                             items(featured, key = { it.id }) { food ->
-                                ExplorerFoodTile(food, Modifier.width(tileWidth)) { onFood(food.id, null) }
+                                ExplorerFoodTile(food, Modifier.width(tileWidth)) { onFood(food.id) }
                             }
                         }
                     }
@@ -171,8 +176,6 @@ internal fun NutritionDashboard(
                         Text("›", color = p.accent, style = MaterialTheme.typography.titleLarge)
                     }
                 }
-                if (state.data != null) Text(tr("Nhật ký lưu trên thiết bị này", "Diary saved on this device"),
-                    Modifier.padding(top = 9.dp), style = MaterialTheme.typography.labelSmall, color = p.muted)
             }
         }
     }
@@ -195,7 +198,7 @@ private fun IntakeEnergyCard(totals: IntakeTotals, empty: Boolean, goal: Int?, o
         macro.isNotEmpty() -> tr("Tỷ lệ năng lượng từ macro", "Macro energy share")
         else -> tr("Chưa có dữ liệu", "No breakdown")
     }
-    val gradient = Brush.linearGradient(if (isMemberLightTheme()) listOf(Color(0xFF5E1D3C), Color(0xFF7D2751), Color(0xFF47152D)) else listOf(Color(0xFF4A2616), Color(0xFF6B3320), Color(0xFF3A1D10)))
+    val gradient = Brush.linearGradient(listOf(Color(0xFF097449), Color(0xFF065337), Color(0xFF24884A)))
     val ringGradient = if (progress == null) null else Brush.sweepGradient(listOf(NutritionGold, NutritionOrange, NutritionGold))
     Surface(shape = RoundedCornerShape(24.dp), shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().background(gradient).testTag("nutrition_intake_energy")) {
@@ -206,7 +209,7 @@ private fun IntakeEnergyCard(totals: IntakeTotals, empty: Boolean, goal: Int?, o
                 val drawRing: @Composable () -> Unit = {
                     IntakeRing(
                         slices, ringLabel, Modifier.size(ringSize),
-                        track = Color(0xFFFFD9C7), gradient = ringGradient, thickness = 17.dp,
+                        track = Color(0xFFC5EAD2), gradient = ringGradient, thickness = 17.dp,
                     ) {
                         Text(percent ?: if (macro.isNotEmpty()) "P · C · F" else "—", color = Color.White,
                             style = if (percent == null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
@@ -235,7 +238,7 @@ private fun IntakeEnergyCard(totals: IntakeTotals, empty: Boolean, goal: Int?, o
                     if (partial || (percent == null && macro.isNotEmpty())) {
                         Text(
                             if (partial) tr("Tổng chưa đủ dữ liệu", "Totals are incomplete") else ringLabel,
-                            color = Color(0xFFFFE9DF), style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xFFE0F4E6), style = MaterialTheme.typography.labelMedium,
                         )
                     }
                 }
@@ -253,7 +256,7 @@ private fun EnergyFigures(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(tr("Đã ghi nhận · kcal", "Logged intake · kcal"), color = Color(0xFFFFE9DF),
+        Text(tr("Đã ghi nhận · kcal", "Logged intake · kcal"), color = Color(0xFFE0F4E6),
             style = MaterialTheme.typography.labelLarge)
         Text(amount, color = Color.White, style = MaterialTheme.typography.displaySmall,
             fontWeight = FontWeight.ExtraBold, modifier = Modifier.testTag("nutrition_logged_kcal"))
@@ -282,8 +285,10 @@ private fun DiaryMeal(
     slot: MealSlot,
     entries: List<NutritionIntakeEntry>,
     planned: NutritionFood?,
+    loggingPlanned: Boolean,
+    plannedFailed: Boolean,
     onAdd: () -> Unit,
-    onPlanned: (String) -> Unit,
+    onLogPlanned: () -> Unit,
     onEntry: (String) -> Unit,
 ) {
     val palette = LocalProfilePalette.current
@@ -322,21 +327,46 @@ private fun DiaryMeal(
                 }
             }
             planned?.let { food ->
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
-                        .background(palette.background).clickable(role = Role.Button) { onPlanned(food.id) }
-                        .padding(horizontal = 11.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(PersonalCalendarIcon, null, Modifier.size(16.dp), tint = palette.muted)
-                    Text(tr("Từ thực đơn · ", "From meal plan · ") + tr(food.vi, food.en), Modifier.weight(1f),
-                        color = palette.muted, style = MaterialTheme.typography.bodySmall)
-                    Text("›", color = palette.muted)
-                }
+                PlannedMealCard(food, slot, loggingPlanned, plannedFailed, onLogPlanned)
             }
             entries.forEach { row ->
                 HorizontalDivider(color = palette.border)
                 LoggedFoodRow(row) { onEntry(row.id) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlannedMealCard(food: NutritionFood, slot: MealSlot, logging: Boolean, failed: Boolean, onLog: () -> Unit) {
+    val palette = LocalProfilePalette.current
+    val energy = food.reference[FoodNutrient.ENERGY]
+    Surface(
+        color = palette.background, shape = RoundedCornerShape(13.dp),
+        border = BorderStroke(1.dp, palette.border),
+        modifier = Modifier.fillMaxWidth().testTag("nutrition_planned_${slot.name}"),
+    ) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FoodPhoto(food, Modifier.size(width = 60.dp, height = 54.dp).clip(RoundedCornerShape(10.dp)))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(tr("Từ thực đơn", "From meal plan"), color = palette.accent, style = MaterialTheme.typography.labelMedium)
+                    Text(tr(food.vi, food.en), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    val plannedEnergy = if (energy == null) tr("Chưa có kcal", "Energy unavailable")
+                        else tr("${number(energy, 0)} kcal dự kiến", "${number(energy, 0)} kcal planned")
+                    Text("1 ${portionLabel(food.portion)} · $plannedEnergy",
+                        color = palette.muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (failed) Text(tr("Chưa lưu được. Hãy thử lại.", "Could not save. Try again."),
+                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            FilledTonalButton(
+                onClick = onLog, enabled = !logging,
+                modifier = Modifier.align(Alignment.End).testTag("nutrition_log_planned_${slot.name}"),
+            ) {
+                Icon(Icons.Default.Add, null, Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (logging) tr("Đang ghi…", "Logging…") else tr("Ghi nhận", "Log meal"))
             }
         }
     }

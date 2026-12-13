@@ -21,8 +21,7 @@ internal fun WorkoutHistorySyncNotice(state:WorkoutHistoryState) {
     if(state.loading || state.failed)return
     val pending=state.archive.pending.isNotEmpty()
     val text=when(state.sync) {
-        HistorySyncState.LocalOnly, HistorySyncState.Syncing, HistorySyncState.Synced -> null
-        HistorySyncState.Pending -> if(pending)tr("Kết quả đã được giữ trên máy, sẽ lưu vào tài khoản khi có kết nối.", "Your results are kept on this device and will be saved to your account when connected.") else null
+        HistorySyncState.LocalOnly, HistorySyncState.Syncing, HistorySyncState.Synced, HistorySyncState.Pending -> null
         HistorySyncState.AccessDenied, HistorySyncState.Error -> if(pending)
             tr("Chưa lưu được vào tài khoản. Kết quả trên máy vẫn được giữ lại.", "Could not save to your account. Your results are safe on this device.")
             else tr("Chưa tải được lịch sử tập luyện. Hãy thử lại.", "Could not load your workout history. Please retry.")

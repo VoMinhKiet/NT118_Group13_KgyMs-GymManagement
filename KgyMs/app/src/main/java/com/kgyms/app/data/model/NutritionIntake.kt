@@ -33,6 +33,26 @@ internal data class NutritionIntake(val entries: List<NutritionIntakeEntry> = em
     fun on(date: String): List<NutritionIntakeEntry> = entries.filter { it.date == date }
 }
 
+/** Source identity carried by the existing entry key, so it round-trips through schema v1. */
+internal data class PlannedMealIntake(val date: String, val slot: MealSlot, val mealId: String) {
+    val foodId get() = "meal:$mealId"
+    private val prefix get() = "plan_${slot.name}_${mealId}_"
+
+    fun matches(entry: NutritionIntakeEntry): Boolean =
+        entry.date == date && entry.slot == slot && entry.foodId == foodId && generation(entry.id) != null
+
+    fun nextId(keys: Sequence<IntakeKey>): String {
+        val last = keys.filter { it.date == date }.mapNotNull { generation(it.id) }.maxOrNull() ?: -1L
+        // Keep tombstones immutable. An explicit re-log after deletion gets the next key.
+        return "$prefix${last + 1}"
+    }
+
+    private fun generation(id: String): Long? =
+        id.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.toLongOrNull()?.takeIf {
+            it >= 0 && "$prefix$it" == id
+        }
+}
+
 internal data class IntakeTotals(val known: FoodNutrition, val missing: Set<FoodNutrient>) {
     fun complete(nutrient: FoodNutrient): Double? = known[nutrient]?.takeUnless { nutrient in missing }
 }

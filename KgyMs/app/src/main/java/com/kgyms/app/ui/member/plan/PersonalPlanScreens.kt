@@ -6,8 +6,6 @@ import com.kgyms.app.ui.member.MemberButton as Button
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -61,8 +59,8 @@ import com.kgyms.app.ui.member.MemberTextButton as TextButton
 
 @Composable
 private fun storageNotice(state: PersonalPlanState): String? = if (state.repository is SyncedPersonalPlanRepository) when (state.syncStatus) {
-    PersonalPlanSyncStatus.Device, PersonalPlanSyncStatus.Syncing, PersonalPlanSyncStatus.Synced -> null
-    PersonalPlanSyncStatus.Pending -> if (state.archive.plans.isNotEmpty()) tr("Đang lưu tạm trên máy, sẽ tự đồng bộ khi có mạng.", "Saved on device, will sync when connected.") else null
+    PersonalPlanSyncStatus.Device, PersonalPlanSyncStatus.Syncing, PersonalPlanSyncStatus.Synced,
+    PersonalPlanSyncStatus.Pending -> null
     PersonalPlanSyncStatus.Failed, PersonalPlanSyncStatus.AccessDenied -> tr("Chưa đồng bộ được lên tài khoản. Lịch trên máy vẫn được giữ.", "Could not sync to account. Your device copy is safe.")
     PersonalPlanSyncStatus.Conflict -> tr("Có lịch khác trên thiết bị khác. Hãy chọn lịch muốn dùng.", "Another plan was selected elsewhere. Choose one to keep.")
 } else when (state.repository.storage) {
@@ -149,14 +147,6 @@ private fun PersonalPlanActivationNotice(state: PersonalPlanState) {
             PlanActivationFailure.Failed -> tr("Không thể chọn lịch tập. Thử lại nhé.", "Could not select plan. Please retry.")
         }
         Text(message, Modifier.testTag("personal_activation_error"), color = palette.danger, style = MaterialTheme.typography.bodySmall)
-    }
-    if (state.activationSucceeded) {
-        Text(
-            tr("Đã áp dụng lịch tập này.", "Plan applied."),
-            Modifier.testTag("personal_activation_success"),
-            color = palette.accent,
-            style = MaterialTheme.typography.bodySmall,
-        )
     }
 }
 
@@ -339,17 +329,6 @@ private fun PersonalPlanOverviewContent(
                 PlanProgressLink(onProgress)
             }
             else -> {
-                if (state.saveNotice) {
-                    Surface(color = palette.tint, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            tr("Đã lưu lịch tập mới!", "Workout plan saved!"),
-                            Modifier.padding(horizontal = 14.dp, vertical = 10.dp).testTag("personal_saved_notice"),
-                            color = palette.accent,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
                 if (state.archive.plans.isEmpty()) {
                     PlanTitle()
                     WorkoutPanel {

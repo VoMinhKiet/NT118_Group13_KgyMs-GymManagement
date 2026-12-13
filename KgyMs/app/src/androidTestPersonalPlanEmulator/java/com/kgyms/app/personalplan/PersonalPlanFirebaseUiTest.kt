@@ -61,8 +61,7 @@ class PersonalPlanFirebaseUiTest {
             compose.waitUntil(5_000){state.archive.plans.size==2}
             println("2B UI: offline edit persisted")
             state.synchronize(); assertEquals(PersonalPlanSyncStatus.Pending,state.syncStatus)
-            compose.onNodeWithTag("workout_list").performScrollToNode(hasTestTag("personal_sync_status"))
-            compose.onNodeWithTag("personal_sync_status").assert(hasText("Lịch đã được giữ trên máy, sẽ lưu vào tài khoản khi có kết nối.") or hasText("Your plan is kept on this device and will be saved to your account when connected."))
+            compose.onNodeWithTag("personal_sync_status").assertDoesNotExist()
             compose.onNodeWithTag("personal_sync_retry").assertDoesNotExist()
             c.setOnline(true)
             compose.waitUntil(15_000) { c.available.value }

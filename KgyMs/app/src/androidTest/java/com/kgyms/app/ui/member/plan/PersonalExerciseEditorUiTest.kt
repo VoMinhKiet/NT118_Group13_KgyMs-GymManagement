@@ -82,7 +82,8 @@ class PersonalExerciseEditorUiTest {
         compose.onNodeWithTag("personal_editor_save").performClick()
         compose.runOnIdle { assertNull(state.active) } // Preview edits have not touched the repository.
         compose.onNodeWithTag("personal_save").performClick()
-        workoutItem("personal_saved_notice")
+        workoutItem("personal_plan_overview")
+        compose.onNodeWithTag("personal_saved_notice").assertDoesNotExist()
         val saved = state.active!!
         val session = saved.sessions.first()
         assertEquals(listOf("curl", "row", "bridge"), session.exerciseIds)

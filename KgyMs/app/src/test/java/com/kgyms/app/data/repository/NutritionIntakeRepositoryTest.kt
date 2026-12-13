@@ -46,6 +46,77 @@ class NutritionIntakeRepositoryTest {
         assertTrue(store.records.getValue("one").visible().entries.isEmpty())
     }
 
+    @Test fun plannedMealIsLoggedOnceForItsDateAndSlotAndCanBeLoggedAgainAfterRemoval() = runBlocking {
+        val store = MemoryStore()
+        val repo = NutritionIntakeRepository("one", store)
+        val source = PlannedMealIntake("2026-12-11", MealSlot.LUNCH, "lu_chicken")
+        repo.load()
+        val manual = NutritionIntakeEntry.fromFood("manual", "one", source.date, source.slot,
+            requireNotNull(NutritionFoodCatalog.find(source.foodId)), .5)
+        assertTrue(repo.add(manual))
+        assertFalse(source.matches(manual))
+        val firstTap = async { repo.logPlannedMeal(source) }
+        val secondTap = async { repo.logPlannedMeal(source) }
+        assertTrue(firstTap.await() && secondTap.await())
+        val original = repo.state.value.data!!.on(source.date).single(source::matches)
+        assertEquals(1.0, original.quantity, 0.0)
+        assertEquals(manual.reference, original.nutrition)
+        assertEquals(source.slot, original.slot)
+        assertFalse(source.copy(date = "2026-12-12").matches(original))
+        assertFalse(source.copy(slot = MealSlot.DINNER).matches(original))
+        assertTrue(repo.changeQuantity(original.id, 1.5, source.date))
+
+        val restored = NutritionIntakeRepository("one", store)
+        restored.load()
+        assertTrue(restored.logPlannedMeal(source))
+        assertEquals(original.copy(quantity = 1.5), restored.state.value.data!!.entries.single(source::matches))
+        assertTrue(restored.remove(original.id, source.date))
+        assertFalse(restored.state.value.data!!.entries.any(source::matches))
+        assertTrue(restored.logPlannedMeal(source))
+        val relogged = restored.state.value.data!!.entries.single(source::matches)
+        assertNotEquals(original.id, relogged.id)
+        assertEquals(1.0, relogged.quantity, 0.0)
+        assertTrue(restored.state.value.data!!.entries.contains(manual))
+    }
+
+    @Test fun changingPlannedMealAndDateDoesNotRewriteIntakeSnapshots() = runBlocking {
+        val repo = NutritionIntakeRepository("one", MemoryStore())
+        repo.load()
+        val first = PlannedMealIntake("2026-12-11", MealSlot.LUNCH, "lu_chicken")
+        assertTrue(repo.logPlannedMeal(first))
+        val original = repo.state.value.data!!.entries.single()
+        val newMeal = first.copy(mealId = "lu_tofu")
+        assertFalse(newMeal.matches(original))
+        assertTrue(repo.logPlannedMeal(newMeal))
+        assertTrue(repo.logPlannedMeal(first.copy(date = "2026-12-12")))
+        assertEquals(original, repo.state.value.data!!.entries.single(first::matches))
+        assertEquals(2, repo.state.value.data!!.on(first.date).size)
+        assertEquals(1, repo.state.value.data!!.on("2026-12-12").size)
+    }
+
+    @Test fun plannedMealKeysDeduplicateAcrossDevicesAndRelogWithoutResurrectingATombstone() = runBlocking {
+        val server = Server()
+        val a = NutritionIntakeRepository("one", MemoryStore(), server)
+        val b = NutritionIntakeRepository("one", MemoryStore(), server)
+        val source = PlannedMealIntake("2026-12-11", MealSlot.BREAKFAST, "bf_oats")
+        a.load()
+        b.load()
+        assertTrue(a.logPlannedMeal(source))
+        assertTrue(b.logPlannedMeal(source))
+        assertEquals(IntakeSyncStatus.Synced, a.syncPending())
+        assertEquals(IntakeSyncStatus.Synced, b.syncPending())
+        assertEquals(1, server.writes)
+        val key = server.items.keys.single()
+        assertTrue(a.remove(key.id, source.date))
+        assertEquals(IntakeSyncStatus.Synced, a.syncPending())
+        b.mergeObserved(server.items.values.toList())
+        assertFalse(b.state.value.data!!.entries.any(source::matches))
+        assertTrue(b.logPlannedMeal(source))
+        assertEquals(IntakeSyncStatus.Synced, b.syncPending())
+        assertNull(server.items.getValue(key).value.entry)
+        assertEquals(1, server.items.values.count { it.value.entry?.let(source::matches) == true })
+    }
+
     @Test fun separatesUsersAndPreservesLastDurableStateOnWriteFailure() = runBlocking {
         val store = MemoryStore()
         val a = NutritionIntakeRepository("a", store)
