@@ -309,12 +309,8 @@ private fun MemberShell(
                                     planSetup = false; workoutEntry = "session:${action.sessionId}"; workoutRequest++
                                     planSection = MemberPlanSection.Workout.name; MemberTab.Plan
                                 }
-                                MemberHomeAction.Workouts, is MemberHomeAction.RecommendedWorkout, MemberHomeAction.AssignedWorkout -> {
-                                    workoutEntry = when (action) {
-                                        is MemberHomeAction.RecommendedWorkout -> "workout:${action.workoutId}"
-                                        MemberHomeAction.AssignedWorkout -> "assigned"
-                                        else -> "hub"
-                                    }
+                                MemberHomeAction.Workouts, MemberHomeAction.AssignedWorkout -> {
+                                    workoutEntry = if (action == MemberHomeAction.AssignedWorkout) "assigned" else "hub"
                                     workoutRequest++
                                     planSection = MemberPlanSection.Workout.name; MemberTab.Plan
                                 }

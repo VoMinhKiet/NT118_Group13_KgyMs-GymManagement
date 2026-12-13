@@ -4,7 +4,6 @@ package com.kgyms.app.ui.member.nutrition
 
 import com.kgyms.app.ui.member.MemberButton as Button
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
