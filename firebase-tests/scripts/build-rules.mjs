@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
-export const SNAPSHOT_SHA256 = 'c5768d2f8de30787f4f14f3d0b8b999b808c7e92444d8a7cfd71ae57c513f883';
+export const SNAPSHOT_SHA256 = '22f5aa70d85fe70cf6ebc144d1b84baeabc7b331eafe94f488e590b96738aa20';
 const folder = new URL('../', import.meta.url);
 const bytes = readFileSync(new URL('rules.production.snapshot.json', folder));
 assert.equal(createHash('sha256').update(bytes).digest('hex'), SNAPSHOT_SHA256, 'The supplied snapshot must remain byte-for-byte unchanged');

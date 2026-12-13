@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kgyms.app.BuildConfig
 import com.kgyms.app.ui.admin.components.AdminAppearance
 import com.kgyms.app.ui.admin.components.AdminBottomBar
 import com.kgyms.app.ui.admin.components.AdminColors
@@ -66,6 +67,8 @@ import com.kgyms.app.ui.admin.screens.TrafficScreen
 import com.kgyms.app.ui.admin.screens.TransactionsScreen
 import com.kgyms.app.viewmodel.admin.BillingViewModel
 import com.kgyms.app.viewmodel.admin.NotificationAdminViewModel
+import com.kgyms.app.ui.member.bot.BobChatLauncher
+import com.kgyms.app.ui.member.bot.BobChatSheet
 
 /** Các màn thuộc tab chính (Báo cáo gồm Doanh thu và Ra vào) có bottom bar; còn lại là màn phụ. */
 private val primaryRoutes = listOf(
@@ -106,15 +109,15 @@ private fun AdminRoute.title(): String = when (this) {
 }
 
 @Composable
-fun AdminNavHost(onLogout: () -> Unit = {}) {
+fun AdminNavHost(accountUid: String? = null, onLogout: () -> Unit = {}) {
     // Cùng MaterialTheme và màu status bar với Member.
     AdminAppearance {
-        AdminNavHostContent(onLogout)
+        AdminNavHostContent(accountUid, onLogout)
     }
 }
 
 @Composable
-private fun AdminNavHostContent(onLogout: () -> Unit) {
+private fun AdminNavHostContent(accountUid: String?, onLogout: () -> Unit) {
     // Mỗi lần admin vào app: tự quét và gửi nhắc hết hạn gói (nếu đang bật).
     val notificationViewModel: NotificationAdminViewModel = viewModel()
     LaunchedEffect(Unit) { notificationViewModel.runAutoRemindersOnce() }
@@ -124,6 +127,8 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
     var feedback by rememberSaveable { mutableStateOf<String?>(null) }
 
     var currentRoute by rememberSaveable(stateSaver = AdminRouteSaver) { mutableStateOf<AdminRoute>(AdminRoute.Dashboard) }
+    var bobChatOpen by rememberSaveable(accountUid) { mutableStateOf(false) }
+    val showBob = BuildConfig.BOB_CHAT_ENABLED && currentRoute == AdminRoute.Dashboard
     // Tab chính đã mở màn phụ hiện tại (để nút back quay đúng tab).
     var primaryParent by rememberSaveable(stateSaver = AdminRouteSaver) { mutableStateOf<AdminRoute>(AdminRoute.Dashboard) }
 
@@ -153,6 +158,7 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
     // Hướng chuyển màn gần nhất, để hiệu ứng trượt đúng chiều.
 
     fun navigate(target: AdminRoute) {
+        if (target != AdminRoute.Dashboard) bobChatOpen = false
         if (target in primaryRoutes) primaryParent = target
         else if (currentRoute in primaryRoutes) primaryParent = currentRoute
         when (target) {
@@ -228,10 +234,14 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
                 }
                 screenState.SaveableStateProvider("${route.route}:$recordKey") {
                     when (route) {
-                        AdminRoute.Dashboard -> DashboardScreen(onNavigate = ::navigate, onAwaitingTrainer = {
-                            memberViewModel.onFilterSelected(MemberViewModel.FILTER_NO_TRAINER)
-                            navigate(AdminRoute.Members)
-                        })
+                        AdminRoute.Dashboard -> DashboardScreen(
+                            onNavigate = ::navigate,
+                            onAwaitingTrainer = {
+                                memberViewModel.onFilterSelected(MemberViewModel.FILTER_NO_TRAINER)
+                                navigate(AdminRoute.Members)
+                            },
+                            hasFloatingAction = BuildConfig.BOB_CHAT_ENABLED,
+                        )
                         AdminRoute.Members -> MemberScreen(onMemberClick = { memberId = it; navigate(AdminRoute.MemberDetail) })
                         AdminRoute.MemberDetail -> MemberDetailScreen(
                             memberId = memberId,
@@ -273,6 +283,11 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
                     }
                 }
                 }
+                BobChatLauncher(
+                    visible = showBob,
+                    onClick = { bobChatOpen = true },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                )
             }
 
             if (showBottomBar) {
@@ -289,6 +304,10 @@ private fun AdminNavHostContent(onLogout: () -> Unit) {
             AdminToastHost(toast)
         }
       } }
+    }
+
+    if (showBob && bobChatOpen) {
+        BobChatSheet(onDismissRequest = { bobChatOpen = false }, accountUid = accountUid)
     }
 
     if (showAccount) {

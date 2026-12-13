@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,28 +35,53 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kgyms.app.ui.member.LocalMemberAccount
+import com.kgyms.app.ui.member.MemberDesignAppearance
 import com.kgyms.app.ui.member.profile.profileText as tr
 import com.kgyms.app.viewmodel.member.ChatViewModel
 import com.kgyms.app.ui.member.MemberTextButton as TextButton
 import com.kgyms.app.ui.member.MemberIconButton as IconButton
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun BobChatSheet(
+    onDismissRequest: () -> Unit,
+    accountUid: String? = LocalMemberAccount.current?.uid,
+) {
+    MemberDesignAppearance {
+        ModalBottomSheet(
+            onDismissRequest = onDismissRequest,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            BobChatScreen(
+                onHome = onDismissRequest,
+                modifier = Modifier.fillMaxSize(),
+                viewModel = bobChatViewModel(accountUid),
+            )
+        }
+    }
+}
+
+@Composable
 fun BobChatScreen(
     onHome: () -> Unit = {},
     modifier: Modifier = Modifier,
-    viewModel: ChatViewModel = viewModel(
-        key = LocalMemberAccount.current?.uid?.let { "bob-$it" } ?: "bob-guest"
-    )
+    viewModel: ChatViewModel = bobChatViewModel(LocalMemberAccount.current?.uid)
 ) {
-    var userInput by remember { mutableStateOf("") }
+    var userInput by rememberSaveable(viewModel) { mutableStateOf("") }
     val messages by viewModel.messages.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val isHistoryLoading by viewModel.isHistoryLoading.collectAsState()
+    val isClearing by viewModel.isClearing.collectAsState()
     val statusMessage by viewModel.statusMessage.collectAsState()
+    val historyWarning by viewModel.historyWarning.collectAsState()
+    val failedRequest by viewModel.failedRequest.collectAsState()
+    val canSend = userInput.isNotBlank() && !isLoading && !isClearing && !isHistoryLoading
+    val send = { if (viewModel.sendMessage(userInput)) userInput = "" }
     val listState = rememberLazyListState()
-    var showClearDialog by remember { mutableStateOf(false) }
+    var showClearDialog by rememberSaveable(viewModel) { mutableStateOf(false) }
 
     // Tự động cuộn xuống tin nhắn mới nhất
-    LaunchedEffect(messages.size, isLoading) {
+    LaunchedEffect(messages.lastOrNull()?.id, messages.size, isLoading) {
         if (messages.isNotEmpty() || isLoading) {
             val lastIndex = if (isLoading) messages.size else messages.lastIndex
             listState.animateScrollToItem(lastIndex)
@@ -105,7 +131,7 @@ fun BobChatScreen(
             }
 
             // Nút xóa lịch sử chat
-            IconButton(onClick = { showClearDialog = true }) {
+            IconButton(onClick = { showClearDialog = true }, enabled = !isClearing) {
                 Icon(
                     imageVector = Icons.Default.Delete,
                     contentDescription = tr("Xóa lịch sử", "Clear history"),
@@ -143,7 +169,7 @@ fun BobChatScreen(
                             color = if (isUser) BobOrange else MaterialTheme.colorScheme.surfaceVariant
                         ) {
                             Text(
-                                text = parseMarkdown(message.text),
+                                text = if (isUser) AnnotatedString(message.text) else parseMarkdown(message.text),
                                 modifier = Modifier.padding(12.dp),
                                 color = if (isUser) Color.White else MaterialTheme.colorScheme.onSurface,
                                 fontSize = 14.sp
@@ -198,13 +224,24 @@ fun BobChatScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        statusMessage?.let { message ->
+        val visibleStatus = when {
+            isClearing -> tr("Đang xóa lịch sử…", "Clearing history…")
+            isHistoryLoading -> tr("Đang tải lịch sử…", "Loading history…")
+            else -> statusMessage
+        }
+        listOfNotNull(visibleStatus, historyWarning.takeUnless { isClearing }).forEach { message ->
             Text(
                 text = message,
-                color = MaterialTheme.colorScheme.error,
+                color = if (isClearing || isHistoryLoading) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.error,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
+        }
+        if (failedRequest != null && !isClearing && !isLoading) {
+            TextButton(onClick = viewModel::retryReply) {
+                Text(tr("Thử trả lời lại", "Retry reply"))
+            }
         }
 
         // Input row
@@ -221,39 +258,28 @@ fun BobChatScreen(
                     .height(56.dp),
                 shape = RoundedCornerShape(28.dp),
                 singleLine = true,
-                enabled = !isLoading,
+                enabled = !isClearing,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(
-                    onSend = {
-                        val message = userInput.trim()
-                        if (message.isNotEmpty() && !isLoading) {
-                            viewModel.sendMessage(message)
-                            userInput = ""
-                        }
-                    }
+                    onSend = { send() }
                 )
             )
             Spacer(modifier = Modifier.width(8.dp))
             IconButton(
-                onClick = {
-                    if (userInput.isNotBlank() && !isLoading) {
-                        viewModel.sendMessage(userInput.trim())
-                        userInput = ""
-                    }
-                },
-                enabled = userInput.isNotBlank() && !isLoading,
+                onClick = send,
+                enabled = canSend,
                 modifier = Modifier
                     .size(56.dp)
                     .clip(CircleShape)
                     .background(
-                        if (userInput.isNotBlank() && !isLoading) BobOrange
+                        if (canSend) BobOrange
                         else MaterialTheme.colorScheme.surfaceVariant
                     )
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Send,
                     contentDescription = tr("Gửi", "Send"),
-                    tint = if (userInput.isNotBlank() && !isLoading) Color.White
+                    tint = if (canSend) Color.White
                     else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -286,8 +312,13 @@ fun BobChatScreen(
 }
 
 @Composable
+private fun bobChatViewModel(accountUid: String?): ChatViewModel = viewModel(
+    key = accountUid?.let { "bob-account-$it" } ?: "bob-guest",
+    factory = ChatViewModel.factory(accountUid),
+)
+
+@Composable
 private fun SearchSuggestions(renderedHtml: String) {
-    val context = androidx.compose.ui.platform.LocalContext.current
     AndroidView(
         modifier = Modifier
             .fillMaxWidth()
@@ -301,9 +332,13 @@ private fun SearchSuggestions(renderedHtml: String) {
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                         val uri = request?.url ?: return true
-                        if (uri.scheme == "https" || uri.scheme == "http") {
+                        if (request.isForMainFrame && request.hasGesture() &&
+                            (uri.scheme == "https" || uri.scheme == "http")
+                        ) {
                             runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                viewContext.startActivity(
+                                    Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+                                )
                             }
                         }
                         return true
@@ -318,21 +353,23 @@ private fun SearchSuggestions(renderedHtml: String) {
                 webView.tag = renderedHtml
                 webView.loadDataWithBaseURL("https://www.google.com", renderedHtml, "text/html", "UTF-8", null)
             }
-        }
+        },
+        onRelease = { it.destroy() }
     )
 }
 
 fun parseMarkdown(text: String): AnnotatedString {
     val builder = AnnotatedString.Builder()
-    val parts = text.split("**")
-    for (i in parts.indices) {
-        if (i % 2 == 1) {
-            builder.pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
-            builder.append(parts[i])
-            builder.pop()
-        } else {
-            builder.append(parts[i])
-        }
+    var start = 0
+    for (match in boldText.findAll(text)) {
+        builder.append(text.substring(start, match.range.first))
+        builder.pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
+        builder.append(match.groupValues[1])
+        builder.pop()
+        start = match.range.last + 1
     }
+    builder.append(text.substring(start))
     return builder.toAnnotatedString()
 }
+
+private val boldText = Regex("\\*\\*(.+?)\\*\\*")

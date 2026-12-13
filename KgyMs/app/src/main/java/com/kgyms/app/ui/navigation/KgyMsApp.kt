@@ -269,6 +269,7 @@ private fun KgyMsAppContent(
         composable("admin") {
             RoutePage("admin") {
                 AdminNavHost(
+                    accountUid = state.restoredUser?.uid,
                     onLogout = session::logout
                 )
             }

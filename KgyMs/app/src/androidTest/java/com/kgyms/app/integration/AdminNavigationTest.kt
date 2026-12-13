@@ -4,8 +4,11 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.espresso.Espresso
+import com.kgyms.app.BuildConfig
 import com.kgyms.app.ui.admin.navigation.AdminNavHost
 import com.kgyms.app.ui.theme.KgyMsTheme
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -24,6 +27,25 @@ class AdminNavigationTest {
         node.performClick()
     }
     private fun more(text: String) { compose.onNodeWithTag("admin_more").performClick(); click(text) }
+
+    @Test fun dashboardBobBubbleOpensChatAndStaysOutOfOtherScreens() {
+        assumeTrue(BuildConfig.BOB_CHAT_ENABLED)
+        start()
+        val bubble = compose.onNodeWithTag("bob_chat_bubble").assertIsDisplayed()
+        val members = compose.onNodeWithTag("admin_tab_members")
+        assertTrue(bubble.fetchSemanticsNode().boundsInRoot.bottom <= members.fetchSemanticsNode().boundsInRoot.top)
+
+        bubble.performClick()
+        compose.onNodeWithText("Nhắn gì đó cho Bob...").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Về trang chủ").performClick()
+        compose.onNodeWithText("Nhắn gì đó cho Bob...").assertDoesNotExist()
+        bubble.assertIsDisplayed()
+
+        members.performClick()
+        bubble.assertDoesNotExist()
+        compose.onNodeWithTag("admin_tab_dashboard").performClick()
+        bubble.assertIsDisplayed()
+    }
 
     @Test fun dashboardMetricsPrimaryListsAndDetailsReturnToTheirParents() {
         start(); route("dashboard")

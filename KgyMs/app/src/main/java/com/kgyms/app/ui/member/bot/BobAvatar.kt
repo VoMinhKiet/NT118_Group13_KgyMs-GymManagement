@@ -1,5 +1,10 @@
 package com.kgyms.app.ui.member.bot
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,12 +26,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kgyms.app.ui.member.profile.profileText as tr
 
 /**
  * Gương mặt của Bob: một "bạn tập" mặt tròn đeo băng đô thể thao, mắt và nụ cười đơn giản.
@@ -34,6 +41,25 @@ import androidx.compose.ui.unit.dp
  */
 /** Cam đất nung #E07A52: màu của Bob ở cả giao diện sáng và tối. */
 internal val BobOrange = Color(0xFFE07A52)
+
+@Composable
+internal fun BobChatLauncher(visible: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = fadeIn() + scaleIn(initialScale = 0.8f),
+        exit = fadeOut() + scaleOut(targetScale = 0.8f),
+    ) {
+        BobChatButton(
+            label = tr("Hỏi Bob", "Ask Bob"),
+            description = tr("Mở trò chuyện với Bob", "Chat with Bob"),
+            container = BobOrange,
+            content = Color.White,
+            onClick = onClick,
+            modifier = Modifier.testTag("bob_chat_bubble"),
+        )
+    }
+}
 
 @Composable
 fun BobAvatar(size: Dp, color: Color, modifier: Modifier = Modifier, ink: Color = Color.White) {
