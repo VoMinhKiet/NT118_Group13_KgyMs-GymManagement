@@ -78,7 +78,8 @@ fun DashboardScreen(
     onNavigate: (AdminRoute) -> Unit,
     /** Mở danh sách hội viên đã lọc sẵn "Chờ gán PT". */
     onAwaitingTrainer: () -> Unit = { onNavigate(AdminRoute.Members) },
-    viewModel: DashboardViewModel = viewModel()
+    viewModel: DashboardViewModel = viewModel(),
+    hasFloatingAction: Boolean = false,
 ) {
     val state by viewModel.state.collectAsState()
 
@@ -177,6 +178,7 @@ fun DashboardScreen(
                 Spacer(modifier = Modifier.height(6.dp))
             }
         }
+        if (hasFloatingAction) Spacer(Modifier.height(64.dp))
     }
 }
 

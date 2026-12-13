@@ -1,0 +1,3 @@
+/firebase-tests/*.rules.json text eol=lf
+/firebase-tests/rules.production.snapshot.json text eol=lf
+/firebase-tests/KgyMs-RTDB-Rules-*.json text eol=lf

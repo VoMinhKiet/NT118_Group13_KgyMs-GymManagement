@@ -40,4 +40,19 @@ describe('chat hội viên và PT', () => {
     expect((await request(app).post('/chat/u1_pt1/open').set(as('u1'))).body.canSend).toBe(false);
     expect((await request(app).post('/chat/u1_pt1/read').set(as('u1'))).status).toBe(200);
   });
+
+  it('chỉ cho nhắn khi ngày hiện tại nằm trong thời hạn gói', async () => {
+    const db = seed();
+    const { app } = makeApp(db);
+    const send = () => request(app).post('/chat/u1_pt1/messages').set(as('u1')).send({ text: 'Chào PT' });
+
+    await db.update({ 'memberships/m1/startDate': '20/11/2026' });
+    expect((await send()).body.error).toBe('chat_closed');
+
+    await db.update({ 'memberships/m1/startDate': '19/11/2026', 'memberships/m1/endDate': '31/11/2026' });
+    expect((await send()).body.error).toBe('chat_closed');
+
+    await db.update({ 'memberships/m1/endDate': '19/11/2026' });
+    expect((await send()).status).toBe(200);
+  });
 });
