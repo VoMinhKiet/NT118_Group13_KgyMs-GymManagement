@@ -82,14 +82,25 @@ class MemberPhotoResourcesTest {
             val design = memberDesignColors(dark)
             val scheme = memberDesignColorScheme(dark)
             val palette = design.palette
-            assertEquals(Color(if (dark) 0xFF101A16 else 0xFFF8FBF8), nutritionFoundationPalette(dark).background)
-            assertEquals(Color(if (dark) 0xFF0D1715 else 0xFFF0F5F3), palette.background)
-            assertEquals(Color(if (dark) 0xFF82E7AA else 0xFF087846), scheme.primary)
-            assertEquals(Color(if (dark) 0xFF20302A else 0xFFFFFFFF), scheme.surface)
+            assertEquals(Color(if (dark) 0xFF141414 else 0xFFF8FBF8), nutritionFoundationPalette(dark).background)
+            assertEquals(Color(if (dark) 0xFF141414 else 0xFFF0F5F3), palette.background)
+            assertEquals(Color(if (dark) 0xFFE07A52 else 0xFF087846), scheme.primary)
+            assertEquals(Color(if (dark) 0xFF1E1E1E else 0xFFFFFFFF), scheme.surface)
             assertEquals(palette.border, scheme.outlineVariant)
             assertEquals(palette.danger, scheme.error)
             assertEquals(design.activity.fill, scheme.secondary)
             assertEquals(design.success.fill, scheme.tertiary)
+            if (dark) {
+                assertEquals(Color(0xFF79D6DF), scheme.secondary)
+                MemberDarkFeatureGradient.forEach { stop ->
+                    listOf(MemberFeatureInk, MemberDarkFeatureMuted).forEach { ink ->
+                        val contrast = (ink.luminance() + .05f) / (stop.luminance() + .05f)
+                        assertTrue("Banner contrast: $contrast", contrast >= 4.5f)
+                    }
+                }
+            } else {
+                assertEquals(Color(0xFF82E7AA), scheme.inversePrimary)
+            }
             val pairs = mapOf(
                 "primary action" to (scheme.onPrimary to scheme.primary),
                 "selected filter" to (scheme.onSecondaryContainer to scheme.secondaryContainer),

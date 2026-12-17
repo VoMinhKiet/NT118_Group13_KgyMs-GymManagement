@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.kgyms.app.ui.member.isMemberLightTheme
 import com.kgyms.app.ui.member.plan.PersonalCalendarIcon
 import com.kgyms.app.data.model.*
 import com.kgyms.app.data.repository.NutritionIntakeState
@@ -198,7 +199,12 @@ private fun IntakeEnergyCard(totals: IntakeTotals, empty: Boolean, goal: Int?, o
         macro.isNotEmpty() -> tr("Tỷ lệ năng lượng từ macro", "Macro energy share")
         else -> tr("Chưa có dữ liệu", "No breakdown")
     }
-    val gradient = Brush.linearGradient(listOf(Color(0xFF097449), Color(0xFF065337), Color(0xFF24884A)))
+    val dark = !isMemberLightTheme()
+    val gradient = Brush.linearGradient(
+        if (dark) listOf(Color(0xFF4A2616), Color(0xFF6B3320), Color(0xFF3A1D10))
+        else listOf(Color(0xFF097449), Color(0xFF065337), Color(0xFF24884A)),
+    )
+    val captionColor = if (dark) Color(0xFFFFE9DF) else Color(0xFFE0F4E6)
     val ringGradient = if (progress == null) null else Brush.sweepGradient(listOf(NutritionGold, NutritionOrange, NutritionGold))
     Surface(shape = RoundedCornerShape(24.dp), shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().background(gradient).testTag("nutrition_intake_energy")) {
@@ -209,7 +215,7 @@ private fun IntakeEnergyCard(totals: IntakeTotals, empty: Boolean, goal: Int?, o
                 val drawRing: @Composable () -> Unit = {
                     IntakeRing(
                         slices, ringLabel, Modifier.size(ringSize),
-                        track = Color(0xFFC5EAD2), gradient = ringGradient, thickness = 17.dp,
+                        track = if (dark) Color(0xFFFFD9C7) else Color(0xFFC5EAD2), gradient = ringGradient, thickness = 17.dp,
                     ) {
                         Text(percent ?: if (macro.isNotEmpty()) "P · C · F" else "—", color = Color.White,
                             style = if (percent == null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
@@ -220,7 +226,7 @@ private fun IntakeEnergyCard(totals: IntakeTotals, empty: Boolean, goal: Int?, o
                     }
                 }
                 val figures: @Composable (Modifier) -> Unit = { modifier ->
-                    EnergyFigures(amount, goal, progress, onGoal, modifier)
+                    EnergyFigures(amount, goal, progress, onGoal, captionColor, modifier)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (stacked) {
@@ -238,7 +244,7 @@ private fun IntakeEnergyCard(totals: IntakeTotals, empty: Boolean, goal: Int?, o
                     if (partial || (percent == null && macro.isNotEmpty())) {
                         Text(
                             if (partial) tr("Tổng chưa đủ dữ liệu", "Totals are incomplete") else ringLabel,
-                            color = Color(0xFFE0F4E6), style = MaterialTheme.typography.labelMedium,
+                            color = captionColor, style = MaterialTheme.typography.labelMedium,
                         )
                     }
                 }
@@ -253,10 +259,11 @@ private fun EnergyFigures(
     goal: Int?,
     progress: IntakeGoalProgress?,
     onGoal: () -> Unit,
+    captionColor: Color,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(tr("Đã ghi nhận · kcal", "Logged intake · kcal"), color = Color(0xFFE0F4E6),
+        Text(tr("Đã ghi nhận · kcal", "Logged intake · kcal"), color = captionColor,
             style = MaterialTheme.typography.labelLarge)
         Text(amount, color = Color.White, style = MaterialTheme.typography.displaySmall,
             fontWeight = FontWeight.ExtraBold, modifier = Modifier.testTag("nutrition_logged_kcal"))
