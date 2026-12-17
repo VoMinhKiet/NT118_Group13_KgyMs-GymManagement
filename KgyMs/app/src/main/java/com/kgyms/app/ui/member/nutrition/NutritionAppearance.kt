@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.kgyms.app.ui.member.DashboardDarkPalette
 import com.kgyms.app.ui.member.DashboardLightPalette
 import com.kgyms.app.ui.member.LocalMemberDesign
+import com.kgyms.app.ui.member.isMemberLightTheme
 import com.kgyms.app.ui.member.memberColorScheme
 import com.kgyms.app.ui.member.memberDesignColors
 import com.kgyms.app.ui.member.nutritionFoundationPalette
@@ -87,8 +88,9 @@ internal fun NutritionSearchField(query: String?, onChange: (String) -> Unit, on
 
 @Composable
 internal fun BotanicalPattern(modifier: Modifier = Modifier, strong: Boolean = true) {
+    val color = if (!isMemberLightTheme()) Color(0xFFFFB38F)
+        else if (strong) Color(0xFF96E68F) else Color(0xFF8EDDA2)
     Canvas(modifier) {
-        val color = if (strong) Color(0xFF96E68F) else Color(0xFF8EDDA2)
         val leaves = listOf(Triple(.62f, .14f, -58f), Triple(.73f, .04f, 40f),
             Triple(.89f, .25f, -35f), Triple(.98f, .41f, 35f), Triple(.87f, .70f, -50f),
             Triple(.77f, .94f, 32f), Triple(.99f, .96f, -30f), Triple(.43f, .34f, -32f))

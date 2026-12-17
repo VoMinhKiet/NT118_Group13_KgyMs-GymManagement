@@ -403,6 +403,7 @@ private fun MemberBottomBar(selected: MemberTab, onSelect: (MemberTab) -> Unit) 
     PlanAppearance {
         val p = LocalProfilePalette.current
         val colors = MaterialTheme.colorScheme
+        val dark = !isMemberLightTheme()
         Surface(shape = RoundedCornerShape(topStart = 23.dp, topEnd = 23.dp), color = p.card,
             border = BorderStroke(1.dp, p.border), shadowElevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().navigationBarsPadding().selectableGroup().padding(horizontal = 5.dp, vertical = 3.dp),
@@ -412,9 +413,10 @@ private fun MemberBottomBar(selected: MemberTab, onSelect: (MemberTab) -> Unit) 
                         val icon = remember(tab) { tab.icon() }
                         val isQr = tab == MemberTab.QR
                         val tint = if (active) p.accent else p.muted
+                        val cyanQr = isQr && (dark || !active)
                         val iconBackground = when {
+                            cyanQr -> colors.secondary
                             active -> colors.primary
-                            isQr -> colors.secondary
                             else -> Color.Transparent
                         }
                         Column(
@@ -433,8 +435,8 @@ private fun MemberBottomBar(selected: MemberTab, onSelect: (MemberTab) -> Unit) 
                                     contentAlignment = Alignment.Center) {
                                     Icon(icon, null, Modifier.size(if (isQr) 26.dp else 23.dp),
                                         tint = when {
+                                            cyanQr -> colors.onSecondary
                                             active -> colors.onPrimary
-                                            isQr -> colors.onSecondary
                                             else -> tint
                                         })
                                 }

@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kgyms.app.ui.member.isMemberLightTheme
 import com.kgyms.app.ui.member.profile.profileText as tr
 
 /**
@@ -54,9 +55,10 @@ internal fun BobChatLauncher(visible: Boolean, onClick: () -> Unit, modifier: Mo
             label = tr("Hỏi Bob", "Ask Bob"),
             description = tr("Mở trò chuyện với Bob", "Chat with Bob"),
             container = BobOrange,
-            content = Color.White,
+            content = if (isMemberLightTheme()) Color.White else MaterialTheme.colorScheme.onPrimary,
             onClick = onClick,
             modifier = Modifier.testTag("bob_chat_bubble"),
+            avatarColor = Color.White,
         )
     }
 }
@@ -88,7 +90,7 @@ fun BobAvatar(size: Dp, color: Color, modifier: Modifier = Modifier, ink: Color 
 /** Nút mở chat với Bob ở Trang chủ: viên thuốc gồm mặt Bob và chữ "Hỏi Bob". */
 @Composable
 fun BobChatButton(label: String, description: String, container: Color, content: Color,
-                  onClick: () -> Unit, modifier: Modifier = Modifier) {
+                  onClick: () -> Unit, modifier: Modifier = Modifier, avatarColor: Color = content) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(50),
@@ -99,7 +101,7 @@ fun BobChatButton(label: String, description: String, container: Color, content:
     ) {
         Row(Modifier.padding(start = 6.dp, end = 18.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            BobAvatar(36.dp, color = content, ink = container)
+            BobAvatar(36.dp, color = avatarColor, ink = container)
             Spacer(Modifier.width(10.dp))
             Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         }
