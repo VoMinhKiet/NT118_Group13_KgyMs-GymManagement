@@ -9,8 +9,8 @@ val personalPlanEmulatorTests = providers.gradleProperty("personalPlanEmulatorTe
 val memberIntegrationEmulatorTests = providers.gradleProperty("memberIntegrationEmulatorTests").orNull == "true"
 val memberRemotePhotos = providers.gradleProperty("memberRemotePhotos").map { it.toBooleanStrict() }.orElse(true).get()
 val nutritionRemotePhotos = providers.gradleProperty("nutritionRemotePhotos").map { it.toBooleanStrict() }.orElse(memberRemotePhotos).get()
-val nutritionIntakeSync = providers.gradleProperty("nutritionIntakeSync").map { it.toBooleanStrict() }.orElse(false).get()
-val nutritionCalendarSync = providers.gradleProperty("nutritionCalendarSync").map { it.toBooleanStrict() }.orElse(false).get()
+val nutritionIntakeSync = providers.gradleProperty("nutritionIntakeSync").map { it.toBooleanStrict() }.orElse(true).get()
+val nutritionCalendarSync = providers.gradleProperty("nutritionCalendarSync").map { it.toBooleanStrict() }.orElse(true).get()
 require(!(personalPlanEmulatorTests && memberIntegrationEmulatorTests)) {
     "Select one emulator test build type."
 }
