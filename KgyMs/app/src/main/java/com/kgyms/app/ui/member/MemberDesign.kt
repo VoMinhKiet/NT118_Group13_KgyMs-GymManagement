@@ -29,8 +29,11 @@ import com.kgyms.app.ui.member.profile.ProfilePalette
 internal val MemberCardShape = RoundedCornerShape(22.dp)
 internal val MemberCompactCardShape = RoundedCornerShape(18.dp)
 internal val MemberFeatureInk = Color(0xFFF9FFFD)
-internal val MemberFeatureMuted = Color(0xFFD6EAE6)
-internal val MemberFeatureHighlight = Color(0xFFFFCD73)
+internal val MemberDarkFeatureMuted = Color(0xFFFFF6EF)
+internal val MemberFeatureMuted: Color
+    @Composable get() = if (isMemberLightTheme()) Color(0xFFD6EAE6) else MemberDarkFeatureMuted
+internal val MemberFeatureHighlight: Color
+    @Composable get() = if (isMemberLightTheme()) Color(0xFFFFCD73) else Color(0xFFFFE09A)
 
 internal data class MemberDesignColors(
     val palette: ProfilePalette,
@@ -48,10 +51,11 @@ private val lightFoundation = DashboardLightPalette.copy(
     accent = Color(0xFF087846), tint = Color(0xFFE5F5E9),
     text = Color(0xFF112217), muted = Color(0xFF526659),
 )
-private val darkFoundation = DashboardDarkPalette.copy(
-    background = Color(0xFF101A16), card = Color(0xFF1B2A22), border = Color(0xFF334C3E),
-    accent = Color(0xFF82E7AA), tint = Color(0xFF203E30),
-    text = Color(0xFFEFFAF2), muted = Color(0xFFB5CABB),
+private val darkFoundation = ProfilePalette(
+    background = Color(0xFF141414), card = Color(0xFF1E1E1E), border = Color(0xFF2E2E2E),
+    accent = Color(0xFFE07A52), text = Color(0xFFF5F2EE), muted = Color(0xFFA39E97),
+    tint = Color(0xFF33241D), danger = Color(0xFFFF7A8A), dangerBackground = Color(0xFF45202A),
+    avatarStart = Color(0xFF33241D), avatarEnd = Color(0xFF262626),
 )
 
 internal fun nutritionFoundationPalette(dark: Boolean) = if (dark) darkFoundation else lightFoundation
@@ -70,13 +74,10 @@ private val lightDesign = MemberDesignColors(
 )
 
 private val darkDesign = MemberDesignColors(
-    palette = darkFoundation.copy(
-        background = Color(0xFF0D1715), card = Color(0xFF20302A), border = Color(0xFF3B5048),
-        avatarStart = Color(0xFF2B503D), avatarEnd = Color(0xFF203329),
-    ),
-    onPrimary = Color(0xFF072619),
-    neutralElevated = Color(0xFF2A3C34),
-    mediaMatte = Color(0xFF23312A),
+    palette = darkFoundation,
+    onPrimary = Color(0xFF1A0A03),
+    neutralElevated = Color(0xFF2A2A2A),
+    mediaMatte = Color(0xFF242424),
     success = FitnessTone(Color(0xFF71E1A6), Color(0xFF1D4232), Color(0xFFA1EAC1)),
     activity = FitnessTone(Color(0xFF79D6DF), Color(0xFF1D3D43), Color(0xFFA2E9F0)),
     energy = FitnessTone(Color(0xFFFFC878), Color(0xFF4B3420), Color(0xFFFFD79C)),
@@ -111,7 +112,8 @@ internal fun memberDesignColorScheme(dark: Boolean): ColorScheme {
         surfaceContainerHigh = design.neutralElevated, surfaceContainerHighest = design.neutralElevated,
         outline = p.muted, outlineVariant = p.border, surfaceTint = Color.Transparent,
         inverseSurface = p.text, inverseOnSurface = p.background,
-        inversePrimary = memberDesignColors(!dark).palette.accent,
+        // Preserve the light snackbar action independently of the dark accent.
+        inversePrimary = if (dark) Color(0xFF98401E) else Color(0xFF82E7AA),
         error = p.danger, errorContainer = p.dangerBackground,
     )
 }
@@ -182,10 +184,12 @@ internal fun memberPtBrush(): Brush? = LocalMemberDesign.current?.let {
 }
 
 /** Dải màu thương hiệu đã dùng trong giao diện Member. */
+internal val MemberDarkFeatureGradient = listOf(Color(0xFFB4532F), Color(0xFF913D24))
+
 @Composable
 internal fun memberBrandColors(): List<Color> =
     if (isMemberLightTheme()) listOf(Color(0xFF104D48), Color(0xFF09615A), Color(0xFF154849))
-    else listOf(Color(0xFF103934), Color(0xFF114744), Color(0xFF0C302D))
+    else MemberDarkFeatureGradient
 
 @Composable
 internal fun memberBrandBrush(): Brush = Brush.linearGradient(memberBrandColors())

@@ -9,6 +9,7 @@ import com.kgyms.app.ui.member.MemberFeatureCard
 import com.kgyms.app.ui.member.MemberFeatureHighlight
 import com.kgyms.app.ui.member.MemberFeatureInk
 import com.kgyms.app.ui.member.MemberFeatureMuted
+import com.kgyms.app.ui.member.isMemberLightTheme
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -125,7 +126,8 @@ internal fun ProgressWeeklyCard(stats: ProgressAnalytics, date: DateFormat, load
                     if (remaining != null) Text(
                         if (remaining == 0) tr("Đạt mục tiêu!", "Goal reached!") else tr("Còn $remaining buổi", "$remaining left"),
                         Modifier.testTag("progress_weekly_remaining"),
-                        style = MaterialTheme.typography.labelLarge, color = MemberFeatureHighlight,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isMemberLightTheme()) MemberFeatureHighlight else MemberFeatureMuted,
                     )
                 }
             }
